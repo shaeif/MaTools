@@ -72,11 +72,15 @@ export class FakeServiceClient implements ServiceClient {
   }
 
   async request<T>(method: string, params?: unknown): Promise<T> {
-    this.recordedRequests.push(params === undefined ? { method } : { method, params });
+    this.recordedRequests.push(
+      params === undefined ? { method } : { method, params: JSON.parse(JSON.stringify(params)) },
+    );
     if (this.currentStatus.state === 'not_running') throw new ServiceError('not_running');
     const answer = this.answers.get(method);
     if (!answer) throw new ServiceError('unknown_method', method);
-    return structuredClone(answer(params)) as T;
+    // Through JSON, as the real client's messages go.
+    const reply = answer(params === undefined ? undefined : JSON.parse(JSON.stringify(params)));
+    return (reply === undefined ? undefined : JSON.parse(JSON.stringify(reply))) as T;
   }
 
   onEvent(listener: (event: string, data: unknown) => void): () => void {

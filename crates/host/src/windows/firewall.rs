@@ -2,8 +2,10 @@
 
 use std::io;
 
+use windows::Win32::Foundation::VARIANT_TRUE;
 use windows::Win32::NetworkManagement::WindowsFirewall::{
-    INetFwPolicy2, INetFwRule, INetFwRules, NetFwPolicy2,
+    INetFwPolicy2, INetFwRule, INetFwRules, NET_FW_ACTION_ALLOW, NET_FW_PROFILE2_DOMAIN,
+    NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_IN, NetFwPolicy2, NetFwRule,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
@@ -14,11 +16,49 @@ use windows::core::{BSTR, Interface};
 
 use super::WindowsHost;
 use crate::Firewall;
+use crate::firewall::{InboundRule, NetworkProfiles, RuleProtocol};
 
 impl Firewall for WindowsHost {
     fn firewall_rule_names(&self) -> io::Result<Vec<String>> {
         let _com = Com::init();
         rule_names(&rules()?).map_err(io::Error::other)
+    }
+
+    fn add_firewall_rule(&self, wanted: &InboundRule) -> io::Result<()> {
+        let _com = Com::init();
+        let rules = rules()?;
+        let (protocol, icmp) = match wanted.protocol {
+            RuleProtocol::IcmpV4Echo => (1, "8:*"),
+            RuleProtocol::IcmpV6Echo => (58, "128:*"),
+        };
+        unsafe {
+            let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
+            rule.SetName(&BSTR::from(wanted.name.as_str()))?;
+            rule.SetDescription(&BSTR::from(wanted.description.as_str()))?;
+            rule.SetGrouping(&BSTR::from("MaTools"))?;
+            rule.SetProtocol(protocol)?;
+            rule.SetIcmpTypesAndCodes(&BSTR::from(icmp))?;
+            rule.SetDirection(NET_FW_RULE_DIR_IN)?;
+            rule.SetAction(NET_FW_ACTION_ALLOW)?;
+            rule.SetProfiles(profile_mask(wanted.profiles))?;
+            rule.SetEnabled(VARIANT_TRUE)?;
+            rules.Add(&rule)?;
+        }
+        Ok(())
+    }
+
+    fn firewall_rule_profiles(&self, name: &str) -> io::Result<Option<NetworkProfiles>> {
+        let _com = Com::init();
+        let mut found = None;
+        for_each_rule(&rules()?, |rule| {
+            if unsafe { rule.Name() }? == name {
+                let profiles = profiles_from_mask(unsafe { rule.Profiles() }?);
+                found = Some(found.map_or(profiles, |f: NetworkProfiles| f.union(profiles)));
+            }
+            Ok(())
+        })
+        .map_err(io::Error::other)?;
+        Ok(found)
     }
 
     fn remove_firewall_rules_named(&self, name: &str) -> io::Result<()> {
@@ -63,24 +103,39 @@ fn rules() -> io::Result<INetFwRules> {
 }
 
 fn rule_names(rules: &INetFwRules) -> windows::core::Result<Vec<String>> {
-    let rules: IEnumVARIANT = unsafe { rules._NewEnum() }?.cast()?;
     let mut names = Vec::new();
+    for_each_rule(rules, |rule| {
+        names.push(unsafe { rule.Name() }?.to_string());
+        Ok(())
+    })?;
+    Ok(names)
+}
+
+/// Calls `visit` with every rule, in the order Windows lists them.
+fn for_each_rule(
+    rules: &INetFwRules,
+    mut visit: impl FnMut(&INetFwRule) -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    let rules: IEnumVARIANT = unsafe { rules._NewEnum() }?.cast()?;
     loop {
         let mut item = [VARIANT::default()];
         let mut fetched = 0u32;
         unsafe { rules.Next(&mut item, &mut fetched) }.ok()?;
         if fetched == 0 {
-            return Ok(names);
+            return Ok(());
         }
-        let name = rule_name(&item[0]);
+        let rule = as_rule(&item[0]);
+        let visited = match rule {
+            Ok(Some(rule)) => visit(&rule),
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
         unsafe { VariantClear(&mut item[0]) }?;
-        if let Some(name) = name? {
-            names.push(name);
-        }
+        visited?;
     }
 }
 
-fn rule_name(item: &VARIANT) -> windows::core::Result<Option<String>> {
+fn as_rule(item: &VARIANT) -> windows::core::Result<Option<INetFwRule>> {
     unsafe {
         let inner = &item.Anonymous.Anonymous;
         if inner.vt != VT_DISPATCH {
@@ -89,7 +144,28 @@ fn rule_name(item: &VARIANT) -> windows::core::Result<Option<String>> {
         let Some(dispatch) = inner.Anonymous.pdispVal.as_ref() else {
             return Ok(None);
         };
-        let rule: INetFwRule = dispatch.cast()?;
-        Ok(Some(rule.Name()?.to_string()))
+        Ok(Some(dispatch.cast()?))
+    }
+}
+
+fn profile_mask(profiles: NetworkProfiles) -> i32 {
+    let mut mask = 0;
+    if profiles.domain {
+        mask |= NET_FW_PROFILE2_DOMAIN.0;
+    }
+    if profiles.private {
+        mask |= NET_FW_PROFILE2_PRIVATE.0;
+    }
+    if profiles.public {
+        mask |= NET_FW_PROFILE2_PUBLIC.0;
+    }
+    mask
+}
+
+fn profiles_from_mask(mask: i32) -> NetworkProfiles {
+    NetworkProfiles {
+        domain: mask & NET_FW_PROFILE2_DOMAIN.0 != 0,
+        private: mask & NET_FW_PROFILE2_PRIVATE.0 != 0,
+        public: mask & NET_FW_PROFILE2_PUBLIC.0 != 0,
     }
 }

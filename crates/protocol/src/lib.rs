@@ -10,6 +10,7 @@
 //! parameter, reply and event types in its own module. The enums in this file
 //! only list them.
 
+pub mod firewall;
 pub mod ip_config;
 pub mod service;
 
@@ -66,6 +67,12 @@ pub enum Request {
     IpConfigRenamePreset(ip_config::RenamePresetRequest),
     #[serde(rename = "ip_config.delete_preset")]
     IpConfigDeletePreset(ip_config::DeletePresetRequest),
+    /// Whether this PC answers pings.
+    #[serde(rename = "firewall.ping")]
+    FirewallPing,
+    /// Allow or block ping, for these Network profiles.
+    #[serde(rename = "firewall.set_ping")]
+    FirewallSetPing(firewall::PingSettings),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -89,6 +96,9 @@ pub enum Reply {
     /// The Presets, after any change the request made.
     #[serde(rename = "ip_config.presets")]
     IpConfigPresets(ip_config::PresetsReply),
+    /// Reply to both ping requests: the settings now.
+    #[serde(rename = "firewall.ping")]
+    FirewallPing(firewall::PingSettings),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -109,6 +119,9 @@ pub enum Event {
     /// A Preset was saved, renamed or deleted. Carries every Preset.
     #[serde(rename = "ip_config.presets_changed")]
     IpConfigPresetsChanged(ip_config::PresetsReply),
+    /// Ping was allowed or blocked, or its profiles changed.
+    #[serde(rename = "firewall.ping_changed")]
+    FirewallPingChanged(firewall::PingSettings),
 }
 
 /// Why a request could not be carried out.

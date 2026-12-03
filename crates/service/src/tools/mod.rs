@@ -4,4 +4,5 @@
 //! them.
 
 pub mod ip_config;
+pub mod ping;
 pub mod presets;

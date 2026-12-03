@@ -28,9 +28,10 @@ struct State {
     answering: Vec<std::net::Ipv4Addr>,
     /// Stored documents by name.
     documents: std::collections::HashMap<String, String>,
-    /// Names of the firewall rules on the PC, one per rule.
-    firewall_rules: Vec<String>,
+    /// The firewall rules on the PC: name and Network profiles, one per rule.
+    firewall_rules: Vec<(String, crate::firewall::NetworkProfiles)>,
     firewall_rule_removals: Vec<String>,
+    firewall_rule_additions: Vec<crate::firewall::InboundRule>,
 }
 
 impl FakeHost {
@@ -50,6 +51,7 @@ impl FakeHost {
                 documents: Default::default(),
                 firewall_rules: Vec::new(),
                 firewall_rule_removals: Vec::new(),
+                firewall_rule_additions: Vec::new(),
             }),
         }
     }

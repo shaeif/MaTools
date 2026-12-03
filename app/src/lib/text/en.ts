@@ -39,6 +39,18 @@ export const en = {
     tools: 'Tools',
     running: 'Running',
     unavailable: 'Not available yet',
+    ping: {
+      title: 'Allow ping',
+      on: 'On',
+      off: 'Off',
+      blocked: 'Blocked: this PC won’t answer pings',
+      answers: (profiles: string, ipv6: boolean) =>
+        `Answers pings on ${profiles} · ${ipv6 ? 'IPv4 + IPv6' : 'IPv4'}`,
+      profilesLabel: 'Firewall profiles for ping',
+      profiles: { domain: 'Domain', private: 'Private', public: 'Public' },
+      ipv6: 'IPv6',
+      failed: 'Windows Firewall did not accept the change.',
+    },
   },
   ipConfig: {
     title: 'IP Config',
