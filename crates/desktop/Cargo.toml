@@ -10,3 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_System_Registry"] }
