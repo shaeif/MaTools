@@ -1,6 +1,7 @@
 //! The real host on Windows. Each area is a thin wrapper over Windows APIs,
 //! one file per area; logic belongs in the service or `matools-netlogic`.
 
+mod adapters;
 mod clock;
 mod firewall;
 

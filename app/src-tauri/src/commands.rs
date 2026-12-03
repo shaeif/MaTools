@@ -5,7 +5,7 @@
 
 use matools_client::{Client, ClientError};
 use matools_protocol::service::{Server, StatusReply};
-use matools_protocol::{DEFAULT_ENDPOINT, PROTOCOL_VERSION, Reply, Request};
+use matools_protocol::{DEFAULT_ENDPOINT, ErrorReply, PROTOCOL_VERSION, Reply, Request};
 
 use crate::status::{self, ServiceStatus};
 
@@ -63,5 +63,71 @@ pub async fn start_service() -> bool {
             tracing::warn!(%error, "starting the MaTools Service did not finish");
             false
         }
+    }
+}
+
+/// Sends one request to the MaTools Service and returns its reply's data.
+/// Behind `ServiceClient.request` in the widgets, so a new service request
+/// needs no command of its own. Fails with the service's `{code, detail}`,
+/// or `not_running` / `failed` when it could not be asked.
+#[tauri::command]
+pub async fn service_request(request: Request) -> Result<serde_json::Value, ErrorReply> {
+    let mut client = Client::connect(DEFAULT_ENDPOINT)
+        .await
+        .map_err(request_failed)?;
+    let reply = client.request(request).await.map_err(request_failed)?;
+    Ok(reply_data(&reply))
+}
+
+/// The `data` of a reply as the service sends it (`{"reply": …, "data": …}`).
+fn reply_data(reply: &Reply) -> serde_json::Value {
+    match serde_json::to_value(reply) {
+        Ok(serde_json::Value::Object(mut fields)) => {
+            fields.remove("data").unwrap_or(serde_json::Value::Null)
+        }
+        _ => serde_json::Value::Null,
+    }
+}
+
+fn request_failed(error: ClientError) -> ErrorReply {
+    match error {
+        ClientError::Refused(reply) => reply,
+        ClientError::NotRunning => ErrorReply {
+            code: "not_running".into(),
+            detail: error.to_string(),
+        },
+        other => {
+            tracing::warn!(error = %other, "a request to the MaTools Service failed");
+            ErrorReply {
+                code: "failed".into(),
+                detail: other.to_string(),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matools_protocol::service::RunningServersReply;
+
+    #[test]
+    fn hands_the_widget_only_the_reply_data() {
+        let reply = Reply::RunningServers(RunningServersReply {
+            running: vec![Server::Tftp],
+        });
+
+        assert_eq!(
+            reply_data(&reply),
+            serde_json::json!({ "running": ["tftp"] })
+        );
+    }
+
+    #[test]
+    fn widgets_send_requests_as_method_and_params() {
+        let request: Request =
+            serde_json::from_value(serde_json::json!({ "method": "ip_config.adapters" })).unwrap();
+
+        assert_eq!(request, Request::IpConfigAdapters);
     }
 }

@@ -32,6 +32,7 @@ pub async fn run(
     stop: impl Future<Output = ()>,
 ) -> io::Result<()> {
     let service = Service::new(host);
+    service.start_watching();
     let listener = transport::Listener::bind(endpoint)?;
     transport::serve(service, listener, stop).await
 }
@@ -67,7 +68,17 @@ impl Service {
                     running: Vec::new(),
                 },
             )),
+            Request::IpConfigAdapters => {
+                tools::ip_config::adapters(self).map(Reply::IpConfigAdapters)
+            }
         }
+    }
+
+    /// Starts watching the PC for changes the apps want to hear about (e.g.
+    /// adapters), publishing an event for each. Needs a Tokio runtime; the
+    /// watchers stop when the service is dropped.
+    pub fn start_watching(self: &Arc<Self>) {
+        tools::ip_config::watch(self);
     }
 
     /// Receives every event published from now on.

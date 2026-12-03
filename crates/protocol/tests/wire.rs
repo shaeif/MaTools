@@ -34,3 +34,37 @@ fn a_server_starting_or_stopping() {
         "{\"kind\":\"event\",\"body\":{\"event\":\"server.changed\",\"data\":{\"server\":\"syslog\",\"running\":false}}}\n"
     );
 }
+
+#[test]
+fn the_adapters_and_their_changes() {
+    use matools_protocol::ip_config::{Adapter, AdaptersReply, Ipv4Interface};
+    use std::net::Ipv4Addr;
+
+    let request: RequestEnvelope =
+        decode_line(r#"{"id":3,"method":"ip_config.adapters"}"#).unwrap();
+    assert_eq!(request.request, matools_protocol::Request::IpConfigAdapters);
+
+    let adapters = AdaptersReply {
+        adapters: vec![Adapter {
+            id: "{A}".into(),
+            name: "Wi-Fi".into(),
+            description: "Intel(R) Wi-Fi 6 AX201".into(),
+            connected: true,
+            speed_bps: Some(866_000_000),
+            mac: Some("50-E0-85-49-03-50".into()),
+            dhcp: true,
+            addresses: vec![Ipv4Interface {
+                address: Ipv4Addr::new(192, 168, 18, 7),
+                prefix: 24,
+            }],
+            gateway: Some(Ipv4Addr::new(192, 168, 18, 1)),
+            dns: vec![Ipv4Addr::new(192, 168, 18, 1)],
+            dns_automatic: true,
+        }],
+    };
+    let event = ServiceMessage::Event(Event::IpConfigAdaptersChanged(adapters));
+    assert_eq!(
+        encode_line(&event),
+        "{\"kind\":\"event\",\"body\":{\"event\":\"ip_config.adapters_changed\",\"data\":{\"adapters\":[{\"id\":\"{A}\",\"name\":\"Wi-Fi\",\"description\":\"Intel(R) Wi-Fi 6 AX201\",\"connected\":true,\"speed_bps\":866000000,\"mac\":\"50-E0-85-49-03-50\",\"dhcp\":true,\"addresses\":[{\"address\":\"192.168.18.7\",\"prefix\":24}],\"gateway\":\"192.168.18.1\",\"dns\":[\"192.168.18.1\"],\"dns_automatic\":true}]}}}\n"
+    );
+}

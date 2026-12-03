@@ -4,6 +4,7 @@
 //! implementation, and the methods tests use to set the scene (`set_...`,
 //! `advance`) and to read what the service did (`recorded_...`).
 
+mod adapters;
 mod clock;
 mod firewall;
 
@@ -19,6 +20,7 @@ pub struct FakeHost {
 #[derive(Debug)]
 struct State {
     now: SystemTime,
+    adapters: Vec<crate::adapters::Adapter>,
     /// Names of the firewall rules on the PC, one per rule.
     firewall_rules: Vec<String>,
     firewall_rule_removals: Vec<String>,
@@ -34,6 +36,7 @@ impl FakeHost {
         FakeHost {
             state: Mutex::new(State {
                 now: Self::start_time(),
+                adapters: Vec::new(),
                 firewall_rules: Vec::new(),
                 firewall_rule_removals: Vec::new(),
             }),

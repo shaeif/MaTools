@@ -47,6 +47,7 @@ pub fn run() {
             commands::service_status,
             commands::start_service,
             commands::running_servers,
+            commands::service_request,
             widgets::widget_state,
             widgets::widget_show,
             widgets::widget_set_pinned,
