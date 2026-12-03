@@ -61,6 +61,12 @@ impl Service {
     pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
         match request {
             Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
+            // No server exists yet; each server's ticket adds its own.
+            Request::RunningServers => Ok(Reply::RunningServers(
+                matools_protocol::service::RunningServersReply {
+                    running: Vec::new(),
+                },
+            )),
         }
     }
 

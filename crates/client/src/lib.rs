@@ -28,6 +28,9 @@ pub enum ClientError {
     /// The service could not carry out the request.
     #[error("the MaTools Service refused the request: {0:?}")]
     Refused(ErrorReply),
+    /// The service answered with a reply for another kind of request.
+    #[error("unexpected reply from the MaTools Service: {0:?}")]
+    UnexpectedReply(Box<Reply>),
     #[error("unreadable message from the MaTools Service: {0}")]
     BadMessage(#[from] serde_json::Error),
     #[error(transparent)]

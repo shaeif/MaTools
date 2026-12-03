@@ -30,7 +30,10 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
     let mut client = connect().await?;
     println!("connected to {DEFAULT_ENDPOINT}");
 
-    let Reply::ServiceStatus(status) = client.request(Request::ServiceStatus).await?;
+    let reply = client.request(Request::ServiceStatus).await?;
+    let Reply::ServiceStatus(status) = reply else {
+        return Err(format!("expected a status reply, got {reply:?}").into());
+    };
     println!(
         "service {} (protocol {}), up {} s",
         status.version, status.protocol_version, status.uptime_seconds
