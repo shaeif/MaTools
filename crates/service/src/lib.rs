@@ -50,6 +50,7 @@ pub struct Service {
     presets: tools::presets::State,
     servers: servers::Servers,
     syslog: tools::syslog::State,
+    dhcp: tools::dhcp::State,
 }
 
 impl Service {
@@ -64,6 +65,7 @@ impl Service {
             presets: Default::default(),
             servers: Default::default(),
             syslog: Default::default(),
+            dhcp: Default::default(),
         })
     }
 
@@ -113,6 +115,12 @@ impl Service {
                 tools::syslog::set_saving(self, saving).map(Reply::SyslogState)
             }
             Request::SyslogMessages => Ok(Reply::SyslogMessages(tools::syslog::messages(self))),
+            Request::DhcpState => Ok(Reply::DhcpState(tools::dhcp::state(self))),
+            Request::DhcpSaveSettings(settings) => tools::dhcp::save_settings(self, settings)
+                .await
+                .map(Reply::DhcpState),
+            Request::DhcpStart => tools::dhcp::start(self).await.map(Reply::DhcpState),
+            Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
         }
     }
 

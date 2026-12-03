@@ -29,7 +29,9 @@ pub trait UdpSocket: Send + Sync {
 }
 
 pub trait Sockets {
-    /// Opens a UDP socket on this local address and port. Fails with
+    /// Opens a UDP socket on this local address and port, allowed to send
+    /// broadcasts. Bound to one address, it also receives broadcasts
+    /// arriving on that address's interface. Fails with
     /// [`io::ErrorKind::AddrInUse`] if another program has the port, or
     /// [`io::ErrorKind::AddrNotAvailable`] if the PC has no such address.
     /// Call it on a Tokio runtime.

@@ -66,7 +66,7 @@ pub(crate) struct Servers {
 struct Running {
     /// Tells this run apart from a later one of the same server.
     run: u64,
-    task: tokio::task::AbortHandle,
+    task: tokio::task::JoinHandle<()>,
 }
 
 impl Servers {
@@ -141,13 +141,7 @@ pub(crate) async fn start(
             }
         }
     });
-    running.insert(
-        server,
-        Running {
-            run,
-            task: task.abort_handle(),
-        },
-    );
+    running.insert(server, Running { run, task });
     drop(running);
     tracing::info!(?server, address = %opening.address, "server started");
     service.publish(changed(server, true));
@@ -167,6 +161,9 @@ pub(crate) async fn stop(service: &Service, server: Server) {
         return;
     };
     running.task.abort();
+    // Wait until the task is gone, so its socket is closed and the port can
+    // be bound again straight away.
+    let _ = running.task.await;
     remove_rule(service.host_handle(), server).await;
     tracing::info!(?server, "server stopped");
     service.publish(changed(server, false));

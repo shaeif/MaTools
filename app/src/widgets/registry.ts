@@ -9,6 +9,8 @@ import IpConfigMedium from './ip-config/IpConfigMedium.svelte';
 import IpConfigSmall from './ip-config/IpConfigSmall.svelte';
 import Syslog from './syslog/Syslog.svelte';
 import SyslogIcon from './syslog/SyslogIcon.svelte';
+import DhcpIcon from './dhcp/DhcpIcon.svelte';
+import DhcpServer from './dhcp/DhcpServer.svelte';
 import type { Tool } from './tool';
 import Toolbox from './toolbox/Toolbox.svelte';
 import ToolboxIcon from './toolbox/ToolboxIcon.svelte';
@@ -31,6 +33,13 @@ export const tools: Record<string, Tool> = {
       medium: { component: IpConfigMedium, width: 376, height: 180 },
       large: { component: IpConfig, width: 376, height: 480 },
     },
+  },
+  dhcp: {
+    id: 'dhcp',
+    title: text.dhcp.title,
+    label: text.dhcp.widgetLabel,
+    icon: DhcpIcon,
+    sizes: { large: { component: DhcpServer, width: 376, height: 612 } },
   },
   syslog: {
     id: 'syslog',

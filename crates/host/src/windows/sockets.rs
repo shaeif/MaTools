@@ -9,6 +9,8 @@ impl Sockets for WindowsHost {
     fn bind_udp(&self, local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
         let socket = std::net::UdpSocket::bind(local)?;
         socket.set_nonblocking(true)?;
+        // DHCP replies go to 255.255.255.255.
+        socket.set_broadcast(true)?;
         Ok(Box::new(TokioUdp(tokio::net::UdpSocket::from_std(socket)?)))
     }
 }

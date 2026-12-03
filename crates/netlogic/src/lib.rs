@@ -6,6 +6,7 @@
 //! One module per subject (e.g. `subnet.rs`, `dhcp/`). Unit tests sit next to
 //! the code they test.
 
+pub mod dhcp;
 pub mod subnet;
 pub mod syslog;
 pub mod syslog_files;
