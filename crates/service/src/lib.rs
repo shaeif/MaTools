@@ -96,6 +96,10 @@ impl Service {
             Request::IpConfigDeletePreset(request) => {
                 tools::presets::delete(self, request).map(Reply::IpConfigPresets)
             }
+            Request::FirewallPing => tools::ping::get(self).await.map(Reply::FirewallPing),
+            Request::FirewallSetPing(settings) => tools::ping::set(self, settings)
+                .await
+                .map(Reply::FirewallPing),
         }
     }
 

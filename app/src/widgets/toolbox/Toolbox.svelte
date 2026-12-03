@@ -8,6 +8,7 @@
   import { useWidgetWindow } from '../../lib/window/context';
   import type { WidgetSize } from '../../lib/window/widget-window';
   import { tools } from '../registry';
+  import AllowPing from './AllowPing.svelte';
   import { tiles, type Tile } from './tiles';
 
   // WidgetHost checks the service and shows the not-running and
@@ -96,6 +97,7 @@
     </li>
   {/each}
 </ul>
+<AllowPing />
 <span id={unavailableId} hidden>{text.toolbox.unavailable}</span>
 <span id={runningId} hidden>{text.toolbox.running}</span>
 
