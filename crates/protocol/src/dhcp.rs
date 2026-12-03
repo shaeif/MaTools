@@ -1,0 +1,39 @@
+//! DHCP Server: serving addresses on one interface. Mirrored by
+//! `app/src/widgets/dhcp/dhcp.ts`.
+
+use std::net::Ipv4Addr;
+
+use serde::{Deserialize, Serialize};
+
+/// What the server hands out, as set on the Settings tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DhcpSettings {
+    /// The adapter served on.
+    pub adapter_id: String,
+    pub pool_start: Ipv4Addr,
+    pub pool_end: Ipv4Addr,
+    /// The subnet mask, as a prefix length (24 for 255.255.255.0).
+    pub prefix: u8,
+    pub lease_seconds: u32,
+    /// Option 3.
+    pub router: Option<Ipv4Addr>,
+    /// Option 6, in order.
+    pub dns: Vec<Ipv4Addr>,
+    /// Option 15.
+    pub domain: Option<String>,
+    /// Option 44.
+    pub wins: Option<Ipv4Addr>,
+}
+
+/// The server's state. Reply to every DHCP request and the
+/// [`crate::Event::DhcpChanged`] event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DhcpState {
+    pub running: bool,
+    /// The saved settings; `None` until first saved.
+    pub settings: Option<DhcpSettings>,
+    /// This PC's address the server answers from, while running.
+    pub address: Option<Ipv4Addr>,
+    /// Leases granted and not yet run out.
+    pub active_leases: u32,
+}

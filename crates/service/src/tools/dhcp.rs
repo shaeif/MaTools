@@ -1,0 +1,420 @@
+//! DHCP Server: serves addresses from a pool on one interface (UDP 67 of
+//! that interface's address). Settings are saved in the `dhcp` document and
+//! leases in `dhcp-leases`, so clients keep their addresses across a restart
+//! of the service or the PC.
+
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::UNIX_EPOCH;
+
+use matools_host::Host;
+use matools_host::firewall::RuleProtocol;
+use matools_host::sockets::UdpSocket;
+use matools_netlogic::dhcp::packet::{Packet, SERVER_PORT};
+use matools_netlogic::dhcp::server::{Config, Lease, Server};
+use matools_netlogic::subnet::{self, Subnet};
+use matools_protocol::dhcp::{DhcpSettings, DhcpState};
+use matools_protocol::service::Server as ServerName;
+use matools_protocol::{ErrorReply, Event};
+use serde::{Deserialize, Serialize};
+
+use crate::Service;
+use crate::servers::{self, Events, Opening};
+
+const SETTINGS_DOCUMENT: &str = "dhcp";
+const LEASES_DOCUMENT: &str = "dhcp-leases";
+
+/// What the DHCP Server remembers while the service runs.
+#[derive(Clone, Default)]
+pub(crate) struct State {
+    shared: Arc<Mutex<Shared>>,
+}
+
+#[derive(Default)]
+struct Shared {
+    /// The `dhcp` document once read (`Some(None)`: never saved).
+    settings: Option<Option<DhcpSettings>>,
+    /// The leases once read, while the server is stopped.
+    leases: Option<Vec<Lease>>,
+    /// The server's decisions and leases, while it runs.
+    engine: Option<Server>,
+    /// The address it answers from, while it runs.
+    address: Option<Ipv4Addr>,
+}
+
+impl State {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().expect("dhcp")
+    }
+}
+
+impl Shared {
+    fn settings(&mut self, host: &dyn Host) -> Option<DhcpSettings> {
+        self.settings
+            .get_or_insert_with(|| {
+                let document = host.load(SETTINGS_DOCUMENT).ok().flatten()?;
+                serde_json::from_str::<SettingsDocument>(&document)
+                    .ok()
+                    .map(|d| d.settings)
+            })
+            .clone()
+    }
+
+    fn leases(&mut self, host: &dyn Host) -> Vec<Lease> {
+        if let Some(engine) = &self.engine {
+            return engine.leases().to_vec();
+        }
+        self.leases
+            .get_or_insert_with(|| {
+                host.load(LEASES_DOCUMENT)
+                    .ok()
+                    .flatten()
+                    .and_then(|d| serde_json::from_str::<LeasesDocument>(&d).ok())
+                    .map(|d| d.leases.into_iter().map(Lease::from).collect())
+                    .unwrap_or_default()
+            })
+            .clone()
+    }
+
+    fn state(&mut self, host: &dyn Host, running: bool) -> DhcpState {
+        let now = seconds(host);
+        let active_leases = self
+            .leases(host)
+            .iter()
+            .filter(|l| l.bound && l.expires > now)
+            .count() as u32;
+        DhcpState {
+            running,
+            settings: self.settings(host),
+            address: if running { self.address } else { None },
+            active_leases,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SettingsDocument {
+    version: u32,
+    settings: DhcpSettings,
+}
+
+#[derive(Serialize, Deserialize)]
+struct LeasesDocument {
+    version: u32,
+    leases: Vec<SavedLease>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedLease {
+    mac: String,
+    address: Ipv4Addr,
+    hostname: Option<String>,
+    expires: u64,
+    bound: bool,
+}
+
+impl From<SavedLease> for Lease {
+    fn from(saved: SavedLease) -> Lease {
+        Lease {
+            mac: saved.mac,
+            address: saved.address,
+            hostname: saved.hostname,
+            expires: saved.expires,
+            bound: saved.bound,
+        }
+    }
+}
+
+pub(crate) fn state(service: &Service) -> DhcpState {
+    let running = service.servers.is_running(ServerName::Dhcp);
+    service.dhcp.lock().state(service.host(), running)
+}
+
+pub(crate) async fn save_settings(
+    service: &Service,
+    settings: DhcpSettings,
+) -> Result<DhcpState, ErrorReply> {
+    let settings = check(settings).map_err(|reason| ErrorReply {
+        code: "invalid_settings".into(),
+        detail: reason.into(),
+    })?;
+    let document = serde_json::to_string_pretty(&SettingsDocument {
+        version: 1,
+        settings: settings.clone(),
+    })
+    .expect("dhcp settings serialise");
+    service
+        .host()
+        .save(SETTINGS_DOCUMENT, &document)
+        .map_err(|error| ErrorReply {
+            code: "save_failed".into(),
+            detail: error.to_string(),
+        })?;
+    let previous = {
+        let mut shared = service.dhcp.lock();
+        let previous = shared.settings(service.host());
+        shared.settings = Some(Some(settings.clone()));
+        previous
+    };
+    tracing::info!(?settings, "DHCP settings saved");
+
+    if service.servers.is_running(ServerName::Dhcp) {
+        let same_interface = previous.is_some_and(|p| p.adapter_id == settings.adapter_id);
+        let reloaded = same_interface && {
+            let mut shared = service.dhcp.lock();
+            match (shared.address, shared.engine.take()) {
+                (Some(address), Some(engine))
+                    if Subnet {
+                        address,
+                        prefix: settings.prefix,
+                    }
+                    .contains(settings.pool_start) =>
+                {
+                    let leases = engine.leases().to_vec();
+                    shared.engine = Some(Server::new(config(&settings, address), leases));
+                    true
+                }
+                (_, engine) => {
+                    shared.engine = engine;
+                    false
+                }
+            }
+        };
+        if !reloaded {
+            stop(service).await;
+            return start(service).await;
+        }
+        tracing::info!("DHCP Server reloaded its settings");
+    }
+    let now = state(service);
+    service.publish(Event::DhcpChanged(now.clone()));
+    Ok(now)
+}
+
+pub(crate) async fn start(service: &Service) -> Result<DhcpState, ErrorReply> {
+    let settings = service
+        .dhcp
+        .lock()
+        .settings(service.host())
+        .ok_or_else(|| ErrorReply {
+            code: "no_settings".into(),
+            detail: "save the settings first".into(),
+        })?;
+    let adapter = crate::tools::ip_config::adapters(service)
+        .await?
+        .adapters
+        .into_iter()
+        .find(|a| a.id == settings.adapter_id)
+        .ok_or_else(|| ErrorReply {
+            code: "adapter_not_found".into(),
+            detail: format!("no adapter {}", settings.adapter_id),
+        })?;
+    if adapter.dhcp {
+        return Err(ErrorReply {
+            code: "interface_uses_dhcp".into(),
+            detail: format!("{} gets its own address from DHCP", adapter.name),
+        });
+    }
+    let address = adapter
+        .addresses
+        .iter()
+        .map(|a| a.address)
+        .find(|&address| {
+            Subnet {
+                address,
+                prefix: settings.prefix,
+            }
+            .contains(settings.pool_start)
+        })
+        .ok_or_else(|| ErrorReply {
+            code: "pool_outside_interface".into(),
+            detail: format!("{} has no address in the pool's subnet", adapter.name),
+        })?;
+
+    servers::stop(service, ServerName::Dhcp).await;
+    let socket = service
+        .host()
+        .bind_udp(SocketAddr::from((address, SERVER_PORT)))
+        .map_err(|error| {
+            let code = if error.kind() == io::ErrorKind::AddrInUse {
+                "port_in_use"
+            } else {
+                "start_failed"
+            };
+            tracing::warn!(%error, %address, "could not open the DHCP port");
+            ErrorReply {
+                code: code.into(),
+                detail: error.to_string(),
+            }
+        })?;
+    {
+        let host = service.host();
+        let mut shared = service.dhcp.lock();
+        let leases = shared.leases(host);
+        shared.engine = Some(Server::new(config(&settings, address), leases));
+        shared.address = Some(address);
+    }
+    let serving = serve(
+        socket,
+        service.host_handle(),
+        service.events_handle(),
+        service.dhcp.clone(),
+    );
+    if let Err(error) = servers::start(
+        service,
+        ServerName::Dhcp,
+        Opening {
+            protocol: RuleProtocol::Udp(SERVER_PORT),
+            address,
+        },
+        serving,
+    )
+    .await
+    {
+        park(&mut service.dhcp.lock());
+        return Err(error);
+    }
+    let now = state(service);
+    service.publish(Event::DhcpChanged(now.clone()));
+    Ok(now)
+}
+
+pub(crate) async fn stop(service: &Service) -> DhcpState {
+    servers::stop(service, ServerName::Dhcp).await;
+    park(&mut service.dhcp.lock());
+    let now = state(service);
+    service.publish(Event::DhcpChanged(now.clone()));
+    now
+}
+
+/// Keeps the leases of a stopped server.
+fn park(shared: &mut Shared) {
+    if let Some(engine) = shared.engine.take() {
+        shared.leases = Some(engine.leases().to_vec());
+    }
+    shared.address = None;
+}
+
+/// Answers clients until the socket fails or the server is stopped.
+async fn serve(
+    socket: Box<dyn UdpSocket>,
+    host: Arc<dyn Host>,
+    events: Events,
+    state: State,
+) -> io::Result<()> {
+    let mut buffer = vec![0u8; 65_536];
+    loop {
+        let (length, _from) = socket.recv_from(&mut buffer).await?;
+        let Ok(packet) = Packet::parse(&buffer[..length]) else {
+            continue;
+        };
+        let now = seconds(host.as_ref());
+        let (reply, changed) = {
+            let mut shared = state.lock();
+            let Some(engine) = shared.engine.as_mut() else {
+                continue;
+            };
+            let handled = engine.handle(&packet, now);
+            let changed = handled.leases_changed.then(|| engine.leases().to_vec());
+            (handled.reply, changed)
+        };
+        if let Some(reply) = reply {
+            tracing::debug!(to = %reply.to, kind = ?reply.packet.message_type(), mac = %packet.mac(), address = %reply.packet.yiaddr, "DHCP reply");
+            if let Err(error) = socket
+                .send_to(&reply.packet.encode(), SocketAddr::V4(reply.to))
+                .await
+            {
+                tracing::warn!(%error, to = %reply.to, "could not send a DHCP reply");
+            }
+        }
+        if let Some(leases) = changed {
+            save_leases(host.as_ref(), &leases);
+            let now_state = state.lock().state(host.as_ref(), true);
+            tracing::info!(mac = %packet.mac(), active = now_state.active_leases, "DHCP leases changed");
+            let _ = events.send(Event::DhcpChanged(now_state));
+        }
+    }
+}
+
+fn save_leases(host: &dyn Host, leases: &[Lease]) {
+    let document = LeasesDocument {
+        version: 1,
+        leases: leases
+            .iter()
+            .map(|l| SavedLease {
+                mac: l.mac.clone(),
+                address: l.address,
+                hostname: l.hostname.clone(),
+                expires: l.expires,
+                bound: l.bound,
+            })
+            .collect(),
+    };
+    let text = serde_json::to_string_pretty(&document).expect("leases serialise");
+    if let Err(error) = host.save(LEASES_DOCUMENT, &text) {
+        tracing::warn!(%error, "could not save the DHCP leases");
+    }
+}
+
+fn config(settings: &DhcpSettings, server: Ipv4Addr) -> Config {
+    Config {
+        server,
+        prefix: settings.prefix,
+        pool_start: settings.pool_start,
+        pool_end: settings.pool_end,
+        lease_seconds: settings.lease_seconds,
+        router: settings.router,
+        dns: settings.dns.clone(),
+        domain: settings.domain.clone(),
+        wins: settings.wins,
+        extra_options: Vec::new(),
+        authoritative: true,
+    }
+}
+
+/// The settings cleaned up, or why they can't work.
+fn check(settings: DhcpSettings) -> Result<DhcpSettings, &'static str> {
+    if !(1..=30).contains(&settings.prefix) {
+        return Err("the subnet mask must leave room for clients");
+    }
+    let pool = Subnet {
+        address: settings.pool_start,
+        prefix: settings.prefix,
+    };
+    if !pool.contains(settings.pool_end) {
+        return Err("the pool start and end are in different subnets");
+    }
+    if u32::from(settings.pool_start) > u32::from(settings.pool_end) {
+        return Err("the pool ends before it starts");
+    }
+    for end in [settings.pool_start, settings.pool_end] {
+        if end == pool.network() || end == pool.broadcast() || !subnet::is_host_address(end) {
+            return Err("the pool holds an address clients can't use");
+        }
+    }
+    if settings.lease_seconds < 60 {
+        return Err("leases last at least a minute");
+    }
+    let usable = |a: &Ipv4Addr| subnet::is_host_address(*a);
+    if !settings.router.iter().all(usable)
+        || !settings.dns.iter().all(usable)
+        || !settings.wins.iter().all(usable)
+    {
+        return Err("a router, DNS or WINS address is not usable");
+    }
+    let domain = settings
+        .domain
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty());
+    if domain.as_ref().is_some_and(|d| d.len() > 255) {
+        return Err("the domain name is too long");
+    }
+    Ok(DhcpSettings { domain, ..settings })
+}
+
+fn seconds(host: &dyn Host) -> u64 {
+    host.now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}

@@ -10,6 +10,7 @@
 //! parameter, reply and event types in its own module. The enums in this file
 //! only list them.
 
+pub mod dhcp;
 pub mod firewall;
 pub mod ip_config;
 pub mod service;
@@ -88,6 +89,17 @@ pub enum Request {
     /// The messages received so far.
     #[serde(rename = "syslog.messages")]
     SyslogMessages,
+    /// The DHCP Server's state.
+    #[serde(rename = "dhcp.state")]
+    DhcpState,
+    /// Save the DHCP Server's settings; a running server reloads them.
+    #[serde(rename = "dhcp.save_settings")]
+    DhcpSaveSettings(dhcp::DhcpSettings),
+    /// Start serving with the saved settings.
+    #[serde(rename = "dhcp.start")]
+    DhcpStart,
+    #[serde(rename = "dhcp.stop")]
+    DhcpStop,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -119,6 +131,9 @@ pub enum Reply {
     SyslogState(syslog::SyslogState),
     #[serde(rename = "syslog.messages")]
     SyslogMessages(syslog::MessagesReply),
+    /// Reply to every DHCP request: the state now.
+    #[serde(rename = "dhcp.state")]
+    DhcpState(dhcp::DhcpState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -148,6 +163,10 @@ pub enum Event {
     /// A syslog message arrived.
     #[serde(rename = "syslog.message")]
     SyslogMessage(syslog::SyslogMessage),
+    /// The DHCP Server started, stopped, reloaded or granted or ended a
+    /// lease.
+    #[serde(rename = "dhcp.changed")]
+    DhcpChanged(dhcp::DhcpState),
 }
 
 /// Why a request could not be carried out.
