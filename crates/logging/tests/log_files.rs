@@ -18,7 +18,10 @@ fn the_service_writes_its_log_lines_to_a_dated_service_log_file() {
     assert_eq!(files.len(), 1, "files: {files:?}");
     let name = &files[0];
     // service.YYYY-MM-DD.log
-    assert!(name.starts_with("service.") && name.ends_with(".log"), "{name}");
+    assert!(
+        name.starts_with("service.") && name.ends_with(".log"),
+        "{name}"
+    );
     let date = &name["service.".len()..name.len() - ".log".len()];
     assert!(
         date.len() == 10 && date.chars().filter(|c| *c == '-').count() == 2,

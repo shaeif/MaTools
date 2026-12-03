@@ -2,6 +2,7 @@
 //! one file per area; logic belongs in the service or `matools-netlogic`.
 
 mod clock;
+mod firewall;
 
 /// The PC the service is running on.
 #[derive(Debug, Default)]

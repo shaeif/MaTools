@@ -1,7 +1,9 @@
 name: ci
 
 # Every push and pull request: tests on Linux, then build and test on
-# Windows x64 and ARM64. The Windows builds are kept as artifacts.
+# Windows x64 and ARM64. Each Windows job builds the NSIS setup program,
+# keeps it (and the bare programs) as artifacts, and smoke-tests it: install,
+# connect to the MaTools Service, read state, uninstall.
 on:
   push:
   pull_request:
@@ -81,9 +83,23 @@ jobs:
         run: cargo test --workspace --target ${{ matrix.target }}
       - name: Build the MaTools Service
         run: cargo build -p matools-service --release --target ${{ matrix.target }}
-      - name: Build the desktop app
+      # The setup program carries the service next to the desktop app; Tauri
+      # expects it under binaries/ with the target in its name.
+      - name: Place the service for the setup program
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force app/src-tauri/binaries | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/matools-service.exe `
+            app/src-tauri/binaries/matools-service-${{ matrix.target }}.exe
+      - name: Build the desktop app and the setup program
         working-directory: app
-        run: npm run tauri -- build --no-bundle --target ${{ matrix.target }}
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles nsis --config src-tauri/tauri.installer.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matools-setup-windows-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: matools-windows-${{ matrix.arch }}
@@ -92,3 +108,11 @@ jobs:
             target/${{ matrix.target }}/release/matools.exe
           if-no-files-found: error
           retention-days: 14
+      - name: Build the smoke test client
+        run: cargo build -p matools-client --example smoke --release --target ${{ matrix.target }}
+      - name: Smoke test (install, connect, read state, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          ./.github/scripts/smoke-test.ps1 -Setup $setup.FullName `
+            -SmokeClient (Resolve-Path target/${{ matrix.target }}/release/examples/smoke.exe)

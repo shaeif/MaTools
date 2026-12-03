@@ -5,6 +5,7 @@
 //! `advance`) and to read what the service did (`recorded_...`).
 
 mod clock;
+mod firewall;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -18,6 +19,9 @@ pub struct FakeHost {
 #[derive(Debug)]
 struct State {
     now: SystemTime,
+    /// Names of the firewall rules on the PC, one per rule.
+    firewall_rules: Vec<String>,
+    firewall_rule_removals: Vec<String>,
 }
 
 impl FakeHost {
@@ -30,6 +34,8 @@ impl FakeHost {
         FakeHost {
             state: Mutex::new(State {
                 now: Self::start_time(),
+                firewall_rules: Vec::new(),
+                firewall_rule_removals: Vec::new(),
             }),
         }
     }
