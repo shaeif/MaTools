@@ -12,6 +12,7 @@
     onpin,
     width,
     height,
+    options,
     children,
   }: {
     tool: Tool;
@@ -19,8 +20,19 @@
     onpin: () => void;
     width: number;
     height: number;
+    /** The More options panel; given a function that closes it and the id it must use. */
+    options: Snippet<[() => void, string]>;
     children: Snippet;
   } = $props();
+
+  const optionsId = $props.id();
+  let optionsOpen = $state(false);
+  let moreButton: HTMLButtonElement;
+
+  function closeOptions() {
+    optionsOpen = false;
+    moreButton.focus();
+  }
 </script>
 
 <section class="card" aria-label={tool.label} style:width="{width}px" style:height="{height}px">
@@ -38,7 +50,22 @@
     >
       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 7 3 3H7l3-3-1-7z"></path><path d="M12 13v8"></path></svg>
     </button>
+    <button
+      class="icon-button"
+      class:on={optionsOpen}
+      aria-label={text.widget.moreOptions}
+      aria-expanded={optionsOpen}
+      aria-controls={optionsOpen ? `${optionsId}-options` : undefined}
+      bind:this={moreButton}
+      onclick={() => (optionsOpen = !optionsOpen)}
+    >
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
+    </button>
   </header>
+
+  {#if optionsOpen}
+    {@render options(closeOptions, `${optionsId}-options`)}
+  {/if}
 
   <div class="body">
     {@render children()}

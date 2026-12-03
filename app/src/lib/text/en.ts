@@ -18,6 +18,14 @@ export const en = {
   },
   widget: {
     keepOnTop: 'Keep on top',
+    moreOptions: 'More options',
+    options: 'Widget options',
+    size: 'Size',
+    sizes: { small: 'Small', medium: 'Medium', large: 'Large' },
+    theme: 'Theme',
+    themes: { system: 'Match Windows', light: 'Light', dark: 'Dark' },
+    restoreAtSignIn: 'Restore widgets at sign-in',
+    close: 'Close widget',
   },
   toolbox: {
     title: 'Network Toolbox',
