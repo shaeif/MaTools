@@ -14,7 +14,17 @@
   /** How often each widget checks the service is still there. */
   const STATUS_POLL_MS = 3_000;
 
-  let { tool, size }: { tool: Tool; size: WidgetSize } = $props();
+  let {
+    tool,
+    size,
+    onsizechange,
+  }: {
+    tool: Tool;
+    /** The size the window opened at. */
+    size: WidgetSize;
+    /** Called after the user picks another size (App keeps the address in step). */
+    onsizechange?: (size: WidgetSize) => void;
+  } = $props();
 
   const window = useWidgetWindow();
   const service = useServiceClient();
