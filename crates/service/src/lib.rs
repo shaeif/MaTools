@@ -11,6 +11,7 @@
 pub mod status;
 pub mod tools;
 pub mod transport;
+pub mod uninstall;
 
 #[cfg(windows)]
 pub mod scm;

@@ -10,6 +10,7 @@
 //! - [`windows::WindowsHost`] (Windows only): the real thing, kept thin.
 
 pub mod clock;
+pub mod firewall;
 
 #[cfg(feature = "fake")]
 pub mod fake;
@@ -18,11 +19,12 @@ pub mod fake;
 pub mod windows;
 
 pub use clock::Clock;
+pub use firewall::Firewall;
 
 /// Everything the service needs from the PC.
 ///
 /// To add an area: write its trait in a new module, add it to the bounds
 /// here, and implement it for [`fake::FakeHost`] and [`windows::WindowsHost`].
-pub trait Host: Clock + Send + Sync + 'static {}
+pub trait Host: Clock + Firewall + Send + Sync + 'static {}
 
-impl<T: Clock + Send + Sync + 'static> Host for T {}
+impl<T: Clock + Firewall + Send + Sync + 'static> Host for T {}
