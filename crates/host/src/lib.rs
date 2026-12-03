@@ -12,6 +12,7 @@
 pub mod adapters;
 pub mod clock;
 pub mod firewall;
+pub mod storage;
 
 #[cfg(feature = "fake")]
 pub mod fake;
@@ -22,11 +23,12 @@ pub mod windows;
 pub use adapters::Adapters;
 pub use clock::Clock;
 pub use firewall::Firewall;
+pub use storage::Storage;
 
 /// Everything the service needs from the PC.
 ///
 /// To add an area: write its trait in a new module, add it to the bounds
 /// here, and implement it for [`fake::FakeHost`] and [`windows::WindowsHost`].
-pub trait Host: Adapters + Clock + Firewall + Send + Sync + 'static {}
+pub trait Host: Adapters + Clock + Firewall + Storage + Send + Sync + 'static {}
 
-impl<T: Adapters + Clock + Firewall + Send + Sync + 'static> Host for T {}
+impl<T: Adapters + Clock + Firewall + Storage + Send + Sync + 'static> Host for T {}

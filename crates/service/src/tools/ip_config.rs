@@ -43,7 +43,7 @@ pub(crate) async fn apply(
     service: &Service,
     request: ApplyRequest,
 ) -> Result<AdaptersReply, ErrorReply> {
-    let settings = settings(&request).map_err(|reason| ErrorReply {
+    let settings = settings(request.address, &request.dns).map_err(|reason| ErrorReply {
         code: "invalid_settings".into(),
         detail: reason.into(),
     })?;
@@ -110,9 +110,14 @@ pub(crate) async fn check_address(
     Ok(CheckAddressReply { result })
 }
 
-/// The host's settings for a request, or why they can't work.
-fn settings(request: &ApplyRequest) -> Result<Ipv4Settings, &'static str> {
-    let address = match request.address {
+/// The host's settings for an address and DNS choice, or why they can't
+/// work.
+pub(crate) fn settings(
+    address: AddressSettings,
+    dns: &Option<Vec<std::net::Ipv4Addr>>,
+) -> Result<Ipv4Settings, &'static str> {
+    let requested = address;
+    let address = match requested {
         AddressSettings::Dhcp => HostAddress::Dhcp,
         AddressSettings::Static {
             address,
@@ -129,7 +134,7 @@ fn settings(request: &ApplyRequest) -> Result<Ipv4Settings, &'static str> {
             }
         }
     };
-    let dns = match (&request.dns, request.address) {
+    let dns = match (dns, requested) {
         (None, AddressSettings::Dhcp) => DnsSettings::Automatic,
         (None, AddressSettings::Static { .. }) => {
             return Err("a fixed address needs its DNS servers typed in");

@@ -22,6 +22,6 @@ export const tools: Record<string, Tool> = {
     title: text.ipConfig.title,
     label: text.ipConfig.widgetLabel,
     icon: IpConfigIcon,
-    sizes: { large: { component: IpConfig, width: 376, height: 460 } },
+    sizes: { large: { component: IpConfig, width: 376, height: 480 } },
   },
 };

@@ -56,6 +56,16 @@ pub enum Request {
     /// Whether another device answers on an address.
     #[serde(rename = "ip_config.check_address")]
     IpConfigCheckAddress(ip_config::CheckAddressRequest),
+    /// The saved Presets.
+    #[serde(rename = "ip_config.presets")]
+    IpConfigPresets,
+    /// Save address settings as a new Preset.
+    #[serde(rename = "ip_config.save_preset")]
+    IpConfigSavePreset(ip_config::SavePresetRequest),
+    #[serde(rename = "ip_config.rename_preset")]
+    IpConfigRenamePreset(ip_config::RenamePresetRequest),
+    #[serde(rename = "ip_config.delete_preset")]
+    IpConfigDeletePreset(ip_config::DeletePresetRequest),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -76,6 +86,9 @@ pub enum Reply {
     IpConfigRenewed(ip_config::AdaptersReply),
     #[serde(rename = "ip_config.check_address")]
     IpConfigAddressChecked(ip_config::CheckAddressReply),
+    /// The Presets, after any change the request made.
+    #[serde(rename = "ip_config.presets")]
+    IpConfigPresets(ip_config::PresetsReply),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -93,6 +106,9 @@ pub enum Event {
     /// removed. Carries every adapter as they are now.
     #[serde(rename = "ip_config.adapters_changed")]
     IpConfigAdaptersChanged(ip_config::AdaptersReply),
+    /// A Preset was saved, renamed or deleted. Carries every Preset.
+    #[serde(rename = "ip_config.presets_changed")]
+    IpConfigPresetsChanged(ip_config::PresetsReply),
 }
 
 /// Why a request could not be carried out.

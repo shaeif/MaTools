@@ -91,3 +91,39 @@ pub enum AddressCheck {
 pub struct CheckAddressReply {
     pub result: AddressCheck,
 }
+
+/// A saved, named set of address settings, shared by every user of the PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preset {
+    /// Stable while the Preset exists, e.g. `p3`.
+    pub id: String,
+    pub name: String,
+    pub address: AddressSettings,
+    /// As in [`ApplyRequest::dns`].
+    pub dns: Option<Vec<Ipv4Addr>>,
+}
+
+/// The Presets, in the order they were saved. Reply to every Preset request
+/// and the [`crate::Event::IpConfigPresetsChanged`] event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresetsReply {
+    pub presets: Vec<Preset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavePresetRequest {
+    pub name: String,
+    pub address: AddressSettings,
+    pub dns: Option<Vec<Ipv4Addr>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenamePresetRequest {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeletePresetRequest {
+    pub id: String,
+}

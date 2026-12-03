@@ -18,7 +18,15 @@
     type Adapter,
     type Ipv4Settings,
   } from './adapters';
-  import { formFor, readForm, type AddressForm } from './form';
+  import { formFor, formFromSettings, readForm, type AddressForm } from './form';
+  import {
+    deletePreset,
+    onPresetsChanged,
+    presets as readPresets,
+    renamePreset,
+    savePreset,
+    type Preset,
+  } from './presets';
 
   const t = text.ipConfig;
   const client = useServiceClient();
@@ -36,6 +44,10 @@
   let confirming: { settings: Ipv4Settings; question: string; warning?: string } | undefined =
     $state();
   let done: string | undefined = $state();
+  let presets: Preset[] = $state([]);
+  /** The footer's Preset editor: saving a new one, or renaming/deleting one. */
+  let editor: { kind: 'save' } | { kind: 'edit'; id?: string } | undefined = $state();
+  let presetName = $state('');
   let error: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
@@ -49,7 +61,9 @@
   const isStatic = $derived(form?.mode === 'static');
   const dnsAutomatic = $derived(form ? form.mode === 'dhcp' && form.dnsAutomatic : false);
   const result = $derived(form ? readForm(form) : undefined);
-  const locked = $derived(!service.canChange || busy !== undefined || confirming !== undefined);
+  const locked = $derived(
+    !service.canChange || busy !== undefined || confirming !== undefined || editor !== undefined,
+  );
 
   function show(next: Adapter[]) {
     adapters = next;
@@ -88,9 +102,18 @@
     return t.errors[code] ?? t.errors.other;
   }
 
-  async function startApply() {
-    if (!chosen || !result?.ok) return;
-    const { settings } = result;
+  async function startApply(preset?: Preset) {
+    if (!chosen) return;
+    let settings: Ipv4Settings;
+    if (preset) {
+      settings = { address: preset.address, dns: preset.dns };
+      if (form) form = formFromSettings(settings, form);
+      edited = true;
+    } else if (result?.ok) {
+      settings = result.settings;
+    } else {
+      return;
+    }
     const name = chosen.name;
     done = error = undefined;
     let warning: string | undefined;
@@ -104,8 +127,9 @@
       }
       busy = undefined;
     }
-    const question =
-      settings.address.mode === 'static'
+    const question = preset
+      ? t.confirmPreset(preset.name, name)
+      : settings.address.mode === 'static'
         ? t.confirmStatic(
             name,
             `${settings.address.address}/${settings.address.prefix}`,
@@ -148,7 +172,58 @@
     }
   }
 
-  onMount(() => onAdaptersChanged(client, show));
+  function openEditor(next: typeof editor) {
+    editor = next;
+    presetName = '';
+    done = error = undefined;
+  }
+
+  function pickPreset(preset: Preset) {
+    if (editor?.kind === 'edit') {
+      editor = { kind: 'edit', id: preset.id };
+      presetName = preset.name;
+    } else {
+      startApply(preset);
+    }
+  }
+
+  async function presetChange(change: () => Promise<Preset[]>, message: string) {
+    done = error = undefined;
+    try {
+      presets = await change();
+      editor = undefined;
+      done = message;
+    } catch (reason) {
+      error = failure(reason);
+    }
+  }
+
+  function saveAsPreset() {
+    if (!result?.ok) return;
+    const settings = result.settings;
+    presetChange(() => savePreset(client, presetName.trim(), settings), t.saved);
+  }
+
+  function renameChosenPreset() {
+    if (editor?.kind !== 'edit' || !editor.id) return;
+    const id = editor.id;
+    presetChange(() => renamePreset(client, id, presetName.trim()), t.renamed);
+  }
+
+  function deleteChosenPreset() {
+    if (editor?.kind !== 'edit' || !editor.id) return;
+    const id = editor.id;
+    presetChange(() => deletePreset(client, id), t.deleted);
+  }
+
+  onMount(() => {
+    const stopAdapters = onAdaptersChanged(client, show);
+    const stopPresets = onPresetsChanged(client, (next) => (presets = next));
+    return () => {
+      stopAdapters();
+      stopPresets();
+    };
+  });
 
   // Ask again each time the service (re)connects.
   $effect(() => {
@@ -156,6 +231,10 @@
     readAdapters(client).then(show, (reason) => {
       if (!(reason instanceof ServiceError && reason.code === 'not_running')) failed = true;
     });
+    readPresets(client).then(
+      (next) => (presets = next),
+      () => {},
+    );
   });
 </script>
 
@@ -288,8 +367,69 @@
     <p class="problem" id="{id}-problem">{result.problem}</p>
   {/if}
 
+  <div class="presets" role="group" aria-label={t.presets}>
+    <span class="presets-label" aria-hidden="true">{t.presets}</span>
+    {#each presets as preset (preset.id)}
+      <button
+        class="chip"
+        class:on={editor?.kind === 'edit' && editor.id === preset.id}
+        aria-pressed={editor?.kind === 'edit' ? editor.id === preset.id : undefined}
+        disabled={!service.canChange ||
+          busy !== undefined ||
+          confirming !== undefined ||
+          editor?.kind === 'save'}
+        onclick={() => pickPreset(preset)}>{preset.name}</button
+      >
+    {/each}
+    {#if !editor}
+      <button
+        class="chip add"
+        disabled={locked || !result?.ok}
+        onclick={() => openEditor({ kind: 'save' })}>{t.savePreset}</button
+      >
+      {#if presets.length > 0}
+        <button class="chip add" disabled={locked} onclick={() => openEditor({ kind: 'edit' })}
+          >{t.editPresets}</button
+        >
+      {/if}
+    {/if}
+  </div>
+
   <div class="footer">
-    {#if confirming}
+    {#if editor}
+      <div class="editor">
+        {#if editor.kind === 'edit' && !editor.id}
+          <span class="hint">{t.pickPreset}</span>
+        {:else}
+          <input
+            class="name"
+            aria-label={t.presetName}
+            placeholder={t.presetName}
+            bind:value={presetName}
+            maxlength="40"
+          />
+        {/if}
+        {#if editor.kind === 'save'}
+          <button class="secondary small" onclick={() => (editor = undefined)}>{t.cancel}</button>
+          <button class="primary small" disabled={!presetName.trim()} onclick={saveAsPreset}
+            >{t.save}</button
+          >
+        {:else}
+          {#if editor.id}
+            <button class="secondary small" onclick={deleteChosenPreset}>{t.delete}</button>
+            <button
+              class="primary small"
+              disabled={!presetName.trim()}
+              onclick={renameChosenPreset}>{t.rename}</button
+            >
+          {/if}
+          <button class="secondary small" onclick={() => (editor = undefined)}>{t.done}</button>
+        {/if}
+      </div>
+      {#if error}
+        <span class="error editor-error" role="alert">{error}</span>
+      {/if}
+    {:else if confirming}
       <div class="confirm">
         {#if confirming.warning}
           <p class="warning" role="alert">{confirming.warning}</p>
@@ -307,7 +447,7 @@
         class="primary"
         disabled={locked || !result?.ok}
         aria-describedby={result && !result.ok ? `${id}-problem` : undefined}
-        onclick={startApply}>{t.apply}</button
+        onclick={() => startApply()}>{t.apply}</button
       >
       <button
         class="secondary"
@@ -519,7 +659,65 @@
     font-size: 12px;
     color: var(--danger);
   }
+  .presets {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .presets-label {
+    margin-right: 2px;
+    font-size: 11px;
+    color: var(--sub);
+  }
+  .chip {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 13px;
+    border: 1px solid var(--ctrl-border);
+    background: var(--chip);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .chip.on {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .chip.add {
+    border: 1px dashed var(--ctrl-line);
+    background: transparent;
+    color: var(--sub);
+    font-weight: 400;
+  }
+  .chip:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .editor {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .editor .name {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .hint {
+    flex: 1;
+    font-size: 12px;
+    color: var(--sub);
+  }
   .footer {
+    position: relative;
     margin-top: auto;
     min-height: 34px;
     display: flex;
@@ -584,6 +782,12 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--warning);
+  }
+  .editor-error {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    margin-bottom: 2px;
   }
   .progress,
   .error,

@@ -119,3 +119,26 @@ function network(address: string, prefix: number): number {
 function broadcast(address: string, prefix: number): number {
   return (network(address, prefix) | ~maskNumber(prefix)) >>> 0;
 }
+
+/** The form filled in from saved settings (a Preset), keeping typed DNS if it has none. */
+export function formFromSettings(settings: Ipv4Settings, current: AddressForm): AddressForm {
+  const dns = settings.dns ?? [];
+  if (settings.address.mode === 'dhcp') {
+    return {
+      ...current,
+      mode: 'dhcp',
+      dnsAutomatic: settings.dns === null,
+      dns1: settings.dns === null ? current.dns1 : (dns[0] ?? ''),
+      dns2: settings.dns === null ? current.dns2 : (dns[1] ?? ''),
+    };
+  }
+  return {
+    mode: 'static',
+    ip: settings.address.address,
+    mask: maskFromPrefix(settings.address.prefix),
+    gateway: settings.address.gateway ?? '',
+    dnsAutomatic: false,
+    dns1: dns[0] ?? '',
+    dns2: dns[1] ?? '',
+  };
+}
