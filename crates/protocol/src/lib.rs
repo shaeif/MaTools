@@ -1,0 +1,106 @@
+//! The language spoken between the MaTools Service and the desktop app.
+//!
+//! Every message is one line of compact JSON (newline-delimited JSON).
+//!
+//! - The app sends a [`RequestEnvelope`]: `{"id":1,"method":"service.status"}`.
+//! - The service answers with [`ServiceMessage::Reply`] carrying the same `id`,
+//!   and may push [`ServiceMessage::Event`]s at any time.
+//!
+//! Each area (the service itself, then one module per tool) keeps its own
+//! parameter, reply and event types in its own module. The enums in this file
+//! only list them.
+
+pub mod service;
+
+use serde::{Deserialize, Serialize};
+
+/// Bumped whenever a change would break an older app or service.
+///
+/// Adding a new request, event or an optional (`#[serde(default)]`) field is
+/// not a breaking change and does not bump this.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// The local address the service listens on and the app connects to.
+#[cfg(windows)]
+pub const DEFAULT_ENDPOINT: &str = r"\\.\pipe\matools-service";
+
+/// The local address the service listens on and the app connects to.
+///
+/// Outside Windows a Unix socket is used, so the app and service can be run
+/// together during development.
+#[cfg(not(windows))]
+pub const DEFAULT_ENDPOINT: &str = "/tmp/matools-service.sock";
+
+/// A request from the app to the service.
+///
+/// The wire name (`method`) is `<area>.<action>`, e.g. `service.status`,
+/// `ping.start`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params")]
+pub enum Request {
+    #[serde(rename = "service.status")]
+    ServiceStatus,
+}
+
+/// A successful answer to a [`Request`]. Each request has exactly one reply variant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "reply", content = "data")]
+pub enum Reply {
+    #[serde(rename = "service.status")]
+    ServiceStatus(service::StatusReply),
+}
+
+/// Something the service tells every connected app without being asked.
+///
+/// The wire name (`event`) is `<area>.<what-happened>`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", content = "data")]
+pub enum Event {
+    #[serde(rename = "service.stopping")]
+    ServiceStopping,
+}
+
+/// Why a request could not be carried out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrorReply {
+    /// Stable, machine-readable reason, e.g. `bad_request`. The app maps it to
+    /// text from its catalogue.
+    pub code: String,
+    /// Detail for the log. Not shown to the user as is.
+    pub detail: String,
+}
+
+/// A request with the id the reply will carry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequestEnvelope {
+    pub id: u64,
+    #[serde(flatten)]
+    pub request: Request,
+}
+
+/// The answer to the request with the same id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReplyEnvelope {
+    pub id: u64,
+    pub result: Result<Reply, ErrorReply>,
+}
+
+/// Every line the service writes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "body", rename_all = "snake_case")]
+pub enum ServiceMessage {
+    Reply(ReplyEnvelope),
+    Event(Event),
+}
+
+/// Encodes one message as a single line, newline included.
+pub fn encode_line<T: Serialize>(message: &T) -> String {
+    let mut line = serde_json::to_string(message).expect("protocol types always serialize");
+    line.push('\n');
+    line
+}
+
+/// Decodes one line (with or without its trailing newline).
+pub fn decode_line<T: for<'de> Deserialize<'de>>(line: &str) -> Result<T, serde_json::Error> {
+    serde_json::from_str(line.trim_end())
+}

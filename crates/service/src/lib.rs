@@ -1,0 +1,85 @@
+//! The MaTools Service.
+//!
+//! [`Service`] is the request interface: hand it a [`Request`], get a
+//! [`Reply`]; subscribe to its [`Event`]s. Tests drive it in process with the
+//! fake host. [`transport`] puts it on the local pipe, and the binary
+//! (`main.rs`) runs that either as a Windows service or in a console.
+//!
+//! Request handling is split by area: [`status`] for the service itself, and
+//! one module per tool under [`tools`].
+
+pub mod status;
+pub mod tools;
+pub mod transport;
+
+#[cfg(windows)]
+pub mod scm;
+
+use std::future::Future;
+use std::io;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use matools_host::Host;
+use matools_protocol::{ErrorReply, Event, Reply, Request};
+use tokio::sync::broadcast;
+
+/// Runs the service on `endpoint` until `stop` completes.
+pub async fn run(
+    host: Arc<dyn Host>,
+    endpoint: &str,
+    stop: impl Future<Output = ()>,
+) -> io::Result<()> {
+    let service = Service::new(host);
+    let listener = transport::Listener::bind(endpoint)?;
+    transport::serve(service, listener, stop).await
+}
+
+/// How many unread events a slow app may fall behind before it misses some.
+const EVENT_BACKLOG: usize = 256;
+
+/// The running service: shared state plus the host it acts on.
+pub struct Service {
+    host: Arc<dyn Host>,
+    started_at: SystemTime,
+    events: broadcast::Sender<Event>,
+}
+
+impl Service {
+    pub fn new(host: Arc<dyn Host>) -> Arc<Self> {
+        let started_at = host.now();
+        let (events, _) = broadcast::channel(EVENT_BACKLOG);
+        Arc::new(Service {
+            host,
+            started_at,
+            events,
+        })
+    }
+
+    /// Carries out one request.
+    pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
+        match request {
+            Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
+        }
+    }
+
+    /// Receives every event published from now on.
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// Sends an event to every subscriber. Having none is fine.
+    pub fn publish(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    /// Tells connected apps the service is going away. Call before exiting.
+    pub fn shutdown(&self) {
+        tracing::info!("service stopping");
+        self.publish(Event::ServiceStopping);
+    }
+
+    pub fn host(&self) -> &dyn Host {
+        self.host.as_ref()
+    }
+}

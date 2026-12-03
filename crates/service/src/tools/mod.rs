@@ -1,0 +1,4 @@
+//! Request handling for the tools, one module per tool (e.g. `ping.rs`,
+//! `dhcp_server.rs`). Each module exposes functions that take `&Service` and
+//! the request's parameters and return its reply; `Service::handle` routes to
+//! them. None yet.

@@ -1,0 +1,34 @@
+[package]
+name = "matools-service"
+description = "The MaTools Service: carries out privileged network work for the desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "matools-service"
+path = "src/main.rs"
+
+[dependencies]
+matools-protocol.workspace = true
+matools-host.workspace = true
+matools-logging.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+# Outside Windows the binary is a development build that runs against the fake host.
+matools-host = { workspace = true, features = ["fake"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+] }
+
+[dev-dependencies]
+matools-host = { workspace = true, features = ["fake"] }
+matools-client.workspace = true

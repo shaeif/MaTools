@@ -1,0 +1,12 @@
+[package]
+name = "matools-host"
+description = "What the MaTools Service needs from the PC it runs on, with an in-memory fake for tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# The in-memory fake host. Tests and the non-Windows development build use it.
+fake = []
+
+[dependencies]
