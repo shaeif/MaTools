@@ -32,3 +32,21 @@ fn uninstalling_removes_every_matools_firewall_rule_and_nothing_else() {
         ]
     );
 }
+
+#[test]
+fn rules_sharing_a_name_are_removed_with_one_request() {
+    let host = FakeHost::new();
+    host.set_firewall_rules([
+        "MaTools – Allow ping",
+        "Core Networking - DNS (UDP-Out)",
+        "MaTools – Allow ping",
+    ]);
+
+    uninstall::remove_firewall_rules(&host).expect("rules removed");
+
+    assert_eq!(
+        host.recorded_firewall_rule_removals(),
+        ["MaTools – Allow ping"]
+    );
+    assert_eq!(host.firewall_rules(), ["Core Networking - DNS (UDP-Out)"]);
+}
