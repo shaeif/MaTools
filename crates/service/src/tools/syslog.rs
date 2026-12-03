@@ -1,20 +1,25 @@
 //! Syslog: a receiver on UDP 514 of one adapter's address. Every message is
 //! published as it arrives and kept (the newest [`KEEP`]) so a widget opened
-//! later sees what came in while it was closed.
+//! later sees what came in while it was closed. Messages can also be saved
+//! to files in a chosen folder, with a new file every day, hour or 10 MB,
+//! and files older than a chosen number of days deleted.
 
 use std::collections::VecDeque;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex};
-use std::time::UNIX_EPOCH;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, UNIX_EPOCH};
 
 use matools_host::Host;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
 use matools_netlogic::syslog::{self as parse, Severity as ParsedSeverity};
+use matools_netlogic::syslog_files::{self as files, LocalTime, Rotation};
 use matools_protocol::service::Server;
 use matools_protocol::syslog::{
-    MessagesReply, PORT, Severity, StartRequest, SyslogMessage, SyslogState,
+    MessagesReply, NewFile, PORT, SaveSettings, Severity, StartRequest, SyslogMessage, SyslogState,
+    WritingFile,
 };
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -24,6 +29,9 @@ use crate::servers::{self, Events, Opening};
 
 /// How many messages are kept for widgets that open later.
 pub(crate) const KEEP: usize = 5000;
+
+/// "At 10 MB".
+const SIZE_LIMIT: u64 = 10 * 1024 * 1024;
 
 const DOCUMENT: &str = "syslog";
 
@@ -39,26 +47,72 @@ struct Shared {
     last_id: u64,
     /// The address the receiver listens on, while it runs.
     address: Option<Ipv4Addr>,
+    /// The `syslog` document, once read.
+    settings: Option<Settings>,
+    /// The file being written and its size.
+    writing: Option<(String, u64)>,
+    save_failed: bool,
 }
 
 /// The `syslog` document: the settings kept between runs.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Settings {
     version: u32,
     adapter_id: Option<String>,
+    #[serde(default)]
+    saving: SaveSettings,
+}
+
+impl Shared {
+    /// The settings, read from the document the first time.
+    fn settings(&mut self, host: &dyn Host) -> &mut Settings {
+        self.settings.get_or_insert_with(|| {
+            host.load(DOCUMENT)
+                .ok()
+                .flatten()
+                .and_then(|document| serde_json::from_str(&document).ok())
+                .unwrap_or(Settings {
+                    version: 1,
+                    adapter_id: None,
+                    saving: SaveSettings::default(),
+                })
+        })
+    }
+
+    fn save_settings(&mut self, host: &dyn Host) {
+        let document =
+            serde_json::to_string_pretty(self.settings(host)).expect("syslog settings serialise");
+        if let Err(error) = host.save(DOCUMENT, &document) {
+            tracing::warn!(%error, "could not save the syslog settings");
+        }
+    }
+}
+
+impl State {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().expect("syslog")
+    }
 }
 
 pub(crate) fn state(service: &Service) -> SyslogState {
     let running = service.servers.is_running(Server::Syslog);
-    let address = if running {
-        service.syslog.shared.lock().expect("syslog").address
-    } else {
-        None
+    let mut shared = service.syslog.lock();
+    let settings = shared.settings(service.host()).clone();
+    let writing = match &shared.writing {
+        Some((name, size)) if settings.saving.enabled => Some(WritingFile {
+            name: name.clone(),
+            size: *size,
+        }),
+        _ => None,
     };
+    let save_failed = shared.save_failed && settings.saving.enabled;
     SyslogState {
         running,
-        adapter_id: settings(service.host()).adapter_id,
-        address,
+        adapter_id: settings.adapter_id,
+        address: if running { shared.address } else { None },
+        saving: settings.saving,
+        writing,
+        save_failed,
     }
 }
 
@@ -116,14 +170,14 @@ pub(crate) async fn start(
         receiving,
     )
     .await?;
-    service.syslog.shared.lock().expect("syslog").address = Some(address);
-    save_settings(
-        service.host(),
-        &Settings {
-            version: 1,
-            adapter_id: Some(request.adapter_id),
-        },
-    );
+    {
+        let host = service.host();
+        let mut shared = service.syslog.lock();
+        shared.address = Some(address);
+        shared.settings(host).adapter_id = Some(request.adapter_id);
+        shared.save_settings(host);
+        delete_expired(host, &mut shared);
+    }
     Ok(state(service))
 }
 
@@ -132,17 +186,45 @@ pub(crate) async fn stop(service: &Service) -> SyslogState {
     state(service)
 }
 
+pub(crate) fn set_saving(
+    service: &Service,
+    saving: SaveSettings,
+) -> Result<SyslogState, ErrorReply> {
+    let saving = SaveSettings {
+        folder: saving.folder.trim().to_string(),
+        ..saving
+    };
+    if !is_full_windows_path(&saving.folder) {
+        return Err(ErrorReply {
+            code: "invalid_folder".into(),
+            detail: format!("{:?} is not a full path", saving.folder),
+        });
+    }
+    if saving.keep_days == Some(0) {
+        return Err(ErrorReply {
+            code: "invalid_settings".into(),
+            detail: "files are kept for at least a day".into(),
+        });
+    }
+    {
+        let host = service.host();
+        let mut shared = service.syslog.lock();
+        let before = shared.settings(host).saving.clone();
+        if before.folder != saving.folder || before.new_file != saving.new_file {
+            shared.writing = None;
+        }
+        shared.save_failed = false;
+        tracing::info!(enabled = saving.enabled, folder = %saving.folder, new_file = ?saving.new_file, keep_days = ?saving.keep_days, "syslog saving changed");
+        shared.settings(host).saving = saving;
+        shared.save_settings(host);
+        delete_expired(host, &mut shared);
+    }
+    Ok(state(service))
+}
+
 pub(crate) fn messages(service: &Service) -> MessagesReply {
     MessagesReply {
-        messages: service
-            .syslog
-            .shared
-            .lock()
-            .expect("syslog")
-            .messages
-            .iter()
-            .cloned()
-            .collect(),
+        messages: service.syslog.lock().messages.iter().cloned().collect(),
     }
 }
 
@@ -163,7 +245,7 @@ async fn receive(
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as u64);
         let message = {
-            let mut shared = state.shared.lock().expect("syslog");
+            let mut shared = state.lock();
             shared.last_id += 1;
             let message = SyslogMessage {
                 id: shared.last_id,
@@ -178,9 +260,107 @@ async fn receive(
                 shared.messages.pop_front();
             }
             shared.messages.push_back(message.clone());
+            save(host.as_ref(), &mut shared, &message);
             message
         };
         let _ = events.send(Event::SyslogMessage(message));
+    }
+}
+
+/// Writes a message to the current file, if saving is on, starting a new
+/// file (and deleting expired ones) when it's time.
+fn save(host: &dyn Host, shared: &mut Shared, message: &SyslogMessage) {
+    let saving = shared.settings(host).saving.clone();
+    if !saving.enabled {
+        return;
+    }
+    let offset = host.utc_offset_seconds();
+    let received = LocalTime::at(
+        UNIX_EPOCH + Duration::from_millis(message.received_at),
+        offset,
+    );
+    let current = shared.writing.as_ref().map(|(n, s)| (n.as_str(), *s));
+    let name = files::file_for(rotation(saving.new_file), received, current);
+    let new_file = current.is_none_or(|(n, _)| n != name);
+    let line = files::line(
+        received,
+        &message.from.to_string(),
+        &message.device,
+        severity_name(message.severity),
+        &message.text,
+    );
+    match host.append_to_file(Path::new(&saving.folder), &name, line.as_bytes()) {
+        Ok(size) => {
+            shared.writing = Some((name, size));
+            shared.save_failed = false;
+        }
+        Err(error) => {
+            if !shared.save_failed {
+                tracing::warn!(%error, folder = %saving.folder, "could not save a syslog message");
+            }
+            shared.save_failed = true;
+        }
+    }
+    if new_file {
+        delete_expired(host, shared);
+    }
+}
+
+/// Deletes saved files older than the period to keep them, if saving is on.
+fn delete_expired(host: &dyn Host, shared: &mut Shared) {
+    let saving = shared.settings(host).saving.clone();
+    let (true, Some(keep_days)) = (saving.enabled, saving.keep_days) else {
+        return;
+    };
+    let folder = Path::new(&saving.folder);
+    let listed = match host.list_files(folder) {
+        Ok(listed) => listed,
+        Err(error) => {
+            tracing::warn!(%error, folder = %saving.folder, "could not list the syslog folder");
+            return;
+        }
+    };
+    let listed: Vec<_> = listed.into_iter().map(|f| (f.name, f.modified)).collect();
+    let current = shared.writing.as_ref().map(|(name, _)| name.as_str());
+    for name in files::expired(&listed, keep_days, host.now(), current) {
+        match host.remove_file(folder, name) {
+            Ok(()) => tracing::info!(file = name, "deleted an old syslog file"),
+            Err(error) => {
+                tracing::warn!(%error, file = name, "could not delete an old syslog file")
+            }
+        }
+    }
+}
+
+/// `C:\Logs` or `\\server\share\logs`.
+fn is_full_windows_path(folder: &str) -> bool {
+    let bytes = folder.as_bytes();
+    let drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    drive || folder.starts_with(r"\\")
+}
+
+fn rotation(new_file: NewFile) -> Rotation {
+    match new_file {
+        NewFile::EveryDay => Rotation::Daily,
+        NewFile::EveryHour => Rotation::Hourly,
+        NewFile::At10Mb => Rotation::Size(SIZE_LIMIT),
+        NewFile::Never => Rotation::Never,
+    }
+}
+
+fn severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Emergency => "emergency",
+        Severity::Alert => "alert",
+        Severity::Critical => "critical",
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Notice => "notice",
+        Severity::Info => "info",
+        Severity::Debug => "debug",
     }
 }
 
@@ -194,23 +374,5 @@ fn severity(severity: ParsedSeverity) -> Severity {
         ParsedSeverity::Notice => Severity::Notice,
         ParsedSeverity::Info => Severity::Info,
         ParsedSeverity::Debug => Severity::Debug,
-    }
-}
-
-fn settings(host: &dyn Host) -> Settings {
-    host.load(DOCUMENT)
-        .ok()
-        .flatten()
-        .and_then(|document| serde_json::from_str(&document).ok())
-        .unwrap_or(Settings {
-            version: 1,
-            adapter_id: None,
-        })
-}
-
-fn save_settings(host: &dyn Host, settings: &Settings) {
-    let document = serde_json::to_string_pretty(settings).expect("syslog settings serialise");
-    if let Err(error) = host.save(DOCUMENT, &document) {
-        tracing::warn!(%error, "could not save the syslog settings");
     }
 }

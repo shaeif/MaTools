@@ -23,6 +23,11 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedSizes: WidgetSize[] = [];
   recordedOpens: { tool: string; size: WidgetSize }[] = [];
   recordedCloses = 0;
+  /** Every folder shown in File Explorer, in order. */
+  recordedOpenedFolders: string[] = [];
+  /** Where each folder picker started. */
+  recordedFolderPicks: (string | undefined)[] = [];
+  private picked: string | null = null;
 
   constructor(scene: { pinned?: boolean; preferences?: Partial<Preferences> } = {}) {
     this.pinned = scene.pinned ?? false;
@@ -32,6 +37,20 @@ export class FakeWidgetWindow implements WidgetWindow {
       accent: null,
       ...scene.preferences,
     };
+  }
+
+  /** The folder the technician will choose in the folder picker (`null`: cancel). */
+  setPickedFolder(folder: string | null): void {
+    this.picked = folder;
+  }
+
+  async pickFolder(start?: string): Promise<string | null> {
+    this.recordedFolderPicks.push(start);
+    return this.picked;
+  }
+
+  async openFolder(path: string): Promise<void> {
+    this.recordedOpenedFolders.push(path);
   }
 
   /** Pretends the preferences changed elsewhere (another widget, or Windows). */

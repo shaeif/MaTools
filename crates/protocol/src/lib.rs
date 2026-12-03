@@ -82,6 +82,9 @@ pub enum Request {
     SyslogStart(syslog::StartRequest),
     #[serde(rename = "syslog.stop")]
     SyslogStop,
+    /// Change how messages are saved to files.
+    #[serde(rename = "syslog.set_saving")]
+    SyslogSetSaving(syslog::SaveSettings),
     /// The messages received so far.
     #[serde(rename = "syslog.messages")]
     SyslogMessages,
@@ -111,7 +114,7 @@ pub enum Reply {
     /// Reply to both ping requests: the settings now.
     #[serde(rename = "firewall.ping")]
     FirewallPing(firewall::PingSettings),
-    /// Reply to `syslog.state`, `syslog.start` and `syslog.stop`: the state now.
+    /// Reply to `syslog.state`, `start`, `stop` and `set_saving`: the state now.
     #[serde(rename = "syslog.state")]
     SyslogState(syslog::SyslogState),
     #[serde(rename = "syslog.messages")]

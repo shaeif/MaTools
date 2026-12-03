@@ -158,14 +158,9 @@ async fn starting_adds_the_syslog_rule_limited_to_the_adapters_address() {
 
     let state = syslog(&service, start(ETHERNET)).await.unwrap();
 
-    assert_eq!(
-        state,
-        SyslogState {
-            running: true,
-            adapter_id: Some(ETHERNET.into()),
-            address: Some(ETHERNET_ADDRESS),
-        }
-    );
+    assert!(state.running);
+    assert_eq!(state.adapter_id.as_deref(), Some(ETHERNET));
+    assert_eq!(state.address, Some(ETHERNET_ADDRESS));
     let added = host.recorded_firewall_rule_additions();
     assert_eq!(added.len(), 1);
     assert_eq!(added[0].name, "MaTools – Syslog");
@@ -322,14 +317,9 @@ async fn the_chosen_adapter_is_remembered_after_a_restart() {
     let restarted = Service::new(host.clone());
     let state = syslog(&restarted, Request::SyslogState).await.unwrap();
 
-    assert_eq!(
-        state,
-        SyslogState {
-            running: false,
-            adapter_id: Some(LAB.into()),
-            address: None,
-        }
-    );
+    assert!(!state.running);
+    assert_eq!(state.adapter_id.as_deref(), Some(LAB));
+    assert_eq!(state.address, None);
 }
 
 #[tokio::test]

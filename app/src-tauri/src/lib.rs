@@ -38,6 +38,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             widgets::show_all(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             start(app.handle(), launch)?;
             Ok(())
@@ -48,6 +49,8 @@ pub fn run() {
             commands::start_service,
             commands::running_servers,
             commands::service_request,
+            commands::pick_folder,
+            commands::open_folder,
             widgets::widget_state,
             widgets::widget_show,
             widgets::widget_set_pinned,

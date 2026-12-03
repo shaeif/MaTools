@@ -27,11 +27,28 @@ export interface SyslogState {
   adapter_id: string | null;
   /** The address it listens on, while running. */
   address: string | null;
+  saving: SaveSettings;
+  /** The file being written, once a message was saved. */
+  writing: { name: string; size: number } | null;
+  /** The last message could not be written to the folder. */
+  save_failed: boolean;
+}
+
+export type NewFile = 'every_day' | 'every_hour' | 'at10_mb' | 'never';
+
+export interface SaveSettings {
+  enabled: boolean;
+  /** A full Windows path, e.g. `C:\Logs\Syslog`. */
+  folder: string;
+  new_file: NewFile;
+  /** Files older than this are deleted; `null` keeps them all. */
+  keep_days: number | null;
 }
 
 export const STATE = 'syslog.state';
 export const START = 'syslog.start';
 export const STOP = 'syslog.stop';
+export const SET_SAVING = 'syslog.set_saving';
 export const MESSAGES = 'syslog.messages';
 export const MESSAGE = 'syslog.message';
 
@@ -45,6 +62,10 @@ export function startSyslog(client: ServiceClient, adapterId: string): Promise<S
 
 export function stopSyslog(client: ServiceClient): Promise<SyslogState> {
   return client.request<SyslogState>(STOP);
+}
+
+export function setSaving(client: ServiceClient, saving: SaveSettings): Promise<SyslogState> {
+  return client.request<SyslogState>(SET_SAVING, saving);
 }
 
 export async function syslogMessages(client: ServiceClient): Promise<SyslogMessage[]> {
@@ -66,6 +87,33 @@ export function formatTime(milliseconds: number): string {
   return [time.getHours(), time.getMinutes(), time.getSeconds()]
     .map((n) => String(n).padStart(2, '0'))
     .join(':');
+}
+
+/** The severity chips: which severities each one shows. */
+export type SeverityGroup = 'errors' | 'warnings' | 'info' | 'debug';
+
+export function severityGroup(severity: Severity): SeverityGroup {
+  switch (severity) {
+    case 'emergency':
+    case 'alert':
+    case 'critical':
+    case 'error':
+      return 'errors';
+    case 'warning':
+      return 'warnings';
+    case 'notice':
+    case 'info':
+      return 'info';
+    default:
+      return 'debug';
+  }
+}
+
+/** `2.4 MB`, `12 KB`, `512 B`. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** How a severity looks: its badge colour group. */

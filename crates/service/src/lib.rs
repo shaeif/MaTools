@@ -109,6 +109,9 @@ impl Service {
                 .await
                 .map(Reply::SyslogState),
             Request::SyslogStop => Ok(Reply::SyslogState(tools::syslog::stop(self).await)),
+            Request::SyslogSetSaving(saving) => {
+                tools::syslog::set_saving(self, saving).map(Reply::SyslogState)
+            }
             Request::SyslogMessages => Ok(Reply::SyslogMessages(tools::syslog::messages(self))),
         }
     }
