@@ -3,7 +3,14 @@
 //! - no arguments: started by Windows as the MaTools Service (outside Windows:
 //!   same as `--console`)
 //! - `--console`: run in this terminal until Ctrl+C (development)
-//! - `install` / `uninstall` (Windows): register or remove the Windows service
+//! - `install` (Windows): register the Windows service, or update an existing
+//!   registration, and start it
+//! - `stop` (Windows): stop the service and wait for it (before replacing files)
+//! - `uninstall` (Windows): stop and remove the service, then remove every
+//!   firewall rule named "MaTools – …"
+//!
+//! The setup program runs `install`, `stop` and `uninstall`
+//! (`app/src-tauri/windows/hooks.nsh`).
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -30,13 +37,17 @@ fn main() -> ExitCode {
         #[cfg(windows)]
         Some("install") => matools_service::scm::install(),
         #[cfg(windows)]
-        Some("uninstall") => matools_service::scm::uninstall(),
+        Some("stop") => matools_service::scm::stop(),
+        #[cfg(windows)]
+        Some("uninstall") => matools_service::scm::uninstall(host()),
         Some(other) => Err(format!("unknown argument {other:?}").into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "service failed");
+            // Also on stderr, so the setup program's details log shows it.
+            eprintln!("matools-service: {error}");
             ExitCode::FAILURE
         }
     }

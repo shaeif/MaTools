@@ -11,12 +11,13 @@ use std::time::Duration;
 use matools_host::Host;
 use matools_protocol::DEFAULT_ENDPOINT;
 use windows_service::service::{
-    ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl, ServiceExitCode,
-    ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
+    Service, ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl,
+    ServiceExitCode, ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
 };
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 use windows_service::{define_windows_service, service_dispatcher};
+use windows_sys::Win32::Foundation::ERROR_SERVICE_DOES_NOT_EXIST;
 
 /// The name Windows knows the service by.
 pub const SERVICE_NAME: &str = "MaToolsService";
@@ -94,7 +95,9 @@ fn run_service() -> Result<(), Box<dyn Error>> {
 }
 
 /// Registers this executable as the MaTools Service (starts with Windows,
-/// runs as LocalSystem) and starts it.
+/// runs as LocalSystem) and starts it. If the service is already registered
+/// (installing over an earlier version), it is stopped, pointed at this
+/// executable and started again.
 pub fn install() -> Result<(), Box<dyn Error>> {
     let manager = ServiceManager::local_computer(
         None::<&str>,
@@ -112,31 +115,76 @@ pub fn install() -> Result<(), Box<dyn Error>> {
         account_name: None,
         account_password: None,
     };
-    let service =
-        manager.create_service(&info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)?;
+    let access = ServiceAccess::QUERY_STATUS
+        | ServiceAccess::STOP
+        | ServiceAccess::CHANGE_CONFIG
+        | ServiceAccess::START;
+    let service = match open(&manager, access)? {
+        Some(service) => {
+            stop_and_wait(&service)?;
+            service.change_config(&info)?;
+            service
+        }
+        None => manager.create_service(&info, access)?,
+    };
     service.set_description("Carries out MaTools network changes and runs its servers")?;
     service.start::<&str>(&[])?;
     tracing::info!("service installed and started");
     Ok(())
 }
 
-/// Stops and removes the MaTools Service.
-pub fn uninstall() -> Result<(), Box<dyn Error>> {
+/// Stops the MaTools Service and waits until it has stopped, so its files
+/// can be replaced. Not being registered counts as stopped.
+pub fn stop() -> Result<(), Box<dyn Error>> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    let service = manager.open_service(
-        SERVICE_NAME,
-        ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE,
-    )?;
-    if service.query_status()?.current_state != ServiceState::Stopped {
-        let _ = service.stop();
-        for _ in 0..50 {
-            if service.query_status()?.current_state == ServiceState::Stopped {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        }
+    if let Some(service) = open(&manager, ServiceAccess::QUERY_STATUS | ServiceAccess::STOP)? {
+        stop_and_wait(&service)?;
+        tracing::info!("service stopped");
     }
-    service.delete()?;
-    tracing::info!("service removed");
     Ok(())
+}
+
+/// Stops and removes the MaTools Service, then removes every firewall rule
+/// named "MaTools – …". Not being registered is fine.
+pub fn uninstall(host: Arc<dyn Host>) -> Result<(), Box<dyn Error>> {
+    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let access = ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE;
+    if let Some(service) = open(&manager, access)? {
+        stop_and_wait(&service)?;
+        service.delete()?;
+        tracing::info!("service removed");
+    }
+    crate::uninstall::remove_firewall_rules(host.as_ref())?;
+    Ok(())
+}
+
+/// Opens the MaTools Service, or `None` if it is not registered.
+fn open(
+    manager: &ServiceManager,
+    access: ServiceAccess,
+) -> Result<Option<Service>, Box<dyn Error>> {
+    match manager.open_service(SERVICE_NAME, access) {
+        Ok(service) => Ok(Some(service)),
+        Err(windows_service::Error::Winapi(error))
+            if error.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Asks the service to stop and waits up to 30 s for it.
+fn stop_and_wait(service: &Service) -> Result<(), Box<dyn Error>> {
+    if service.query_status()?.current_state == ServiceState::Stopped {
+        return Ok(());
+    }
+    let _ = service.stop();
+    for _ in 0..150 {
+        if service.query_status()?.current_state == ServiceState::Stopped {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Err("the MaTools Service did not stop within 30 seconds".into())
 }
