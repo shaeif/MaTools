@@ -12,6 +12,18 @@ use serde::{Deserialize, Serialize};
 /// Bumped when the file's layout changes in a way older code cannot read.
 pub const SETTINGS_VERSION: u32 = 1;
 
+/// Tool name of the Toolbox widget.
+pub const TOOLBOX: &str = "toolbox";
+
+/// How the desktop app was started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Launch {
+    /// By Windows when the user signed in (the `--autostarted` argument).
+    AtSignIn,
+    /// By the user, from the Start menu or a shortcut.
+    ByUser,
+}
+
 /// How widgets are coloured.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,6 +179,24 @@ impl SettingsFile {
 
     pub fn set_restore_at_sign_in(&mut self, on: bool) {
         self.settings.restore_at_sign_in = on;
+    }
+
+    /// The widgets to open when the app starts.
+    ///
+    /// At sign-in the saved widgets come back only if restore is on. Started
+    /// by the user, the saved widgets come back and the Toolbox is always
+    /// among them (it is added and remembered if it was closed).
+    pub fn widgets_at_start(&mut self, launch: Launch) -> Vec<OpenWidget> {
+        match launch {
+            Launch::AtSignIn if !self.settings.restore_at_sign_in => Vec::new(),
+            Launch::AtSignIn => self.settings.widgets.clone(),
+            Launch::ByUser => {
+                if !self.settings.widgets.iter().any(|w| w.tool == TOOLBOX) {
+                    self.widget_opened(TOOLBOX, "large");
+                }
+                self.settings.widgets.clone()
+            }
+        }
     }
 
     /// The widget with this id, if it is open.

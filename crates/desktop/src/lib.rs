@@ -6,4 +6,6 @@
 
 pub mod settings;
 
-pub use settings::{DesktopSettings, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, ThemeChoice};
+pub use settings::{
+    DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX, ThemeChoice,
+};

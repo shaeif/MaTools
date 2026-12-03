@@ -50,3 +50,44 @@ fn open_widgets_with_their_place_size_and_pin_are_remembered() {
     assert!(!widgets[1].pinned);
     assert_ne!(ping, dhcp);
 }
+
+#[test]
+fn a_closed_widget_is_not_remembered() {
+    let path = fresh_path("closed");
+    let mut file = SettingsFile::load(path.clone());
+    let ping = file.widget_opened("ping", "large");
+    let dns = file.widget_opened("dns", "large");
+    file.widget_closed(&ping);
+    file.save().unwrap();
+
+    let reloaded = SettingsFile::load(path);
+
+    let ids: Vec<_> = reloaded.settings().widgets.iter().map(|w| w.id.clone()).collect();
+    assert_eq!(ids, vec![dns]);
+}
+
+#[test]
+fn theme_override_and_restore_switch_are_remembered() {
+    let path = fresh_path("choices");
+    let mut file = SettingsFile::load(path.clone());
+    file.set_theme(ThemeChoice::Dark);
+    file.set_restore_at_sign_in(false);
+    file.save().unwrap();
+
+    let reloaded = SettingsFile::load(path);
+
+    assert_eq!(reloaded.settings().theme, ThemeChoice::Dark);
+    assert!(!reloaded.settings().restore_at_sign_in);
+}
+
+#[test]
+fn an_unreadable_file_gives_the_defaults() {
+    let path = fresh_path("unreadable");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "{ not json").unwrap();
+
+    let file = SettingsFile::load(path);
+
+    assert_eq!(file.settings().theme, ThemeChoice::System);
+    assert!(file.settings().widgets.is_empty());
+}
