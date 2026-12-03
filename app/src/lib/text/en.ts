@@ -94,6 +94,9 @@ export const en = {
     renamed: 'Renamed',
     deleted: 'Deleted',
     confirmPreset: (preset: string, adapter: string) => `Apply ${preset} to ${adapter}?`,
+    appliedPreset: (preset: string) => `Applied ${preset}`,
+    openFull: 'Open full settings',
+    edit: 'Edit…',
     problems: {
       address: 'Enter the IP address as four numbers, like 192.168.1.10.',
       mask: 'Enter the subnet mask like 255.255.255.0, or a prefix like 24.',

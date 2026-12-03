@@ -9,20 +9,18 @@
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
   import {
-    adapters as readAdapters,
     apply,
     checkAddress,
     formatSpeed,
-    onAdaptersChanged,
     renew,
     type Adapter,
     type Ipv4Settings,
   } from './adapters';
   import { formFor, formFromSettings, readForm, type AddressForm } from './form';
+  import { useWidgetMemory } from '../../lib/window/context';
+  import { IpConfigLive } from './live.svelte';
   import {
     deletePreset,
-    onPresetsChanged,
-    presets as readPresets,
     renamePreset,
     savePreset,
     type Preset,
@@ -33,10 +31,10 @@
   const service = useServiceState();
   const id = $props.id();
 
-  /** `undefined` until the service first answers. */
-  let adapters: Adapter[] | undefined = $state();
-  let failed = $state(false);
-  let chosenId: string | undefined = $state();
+  const live = new IpConfigLive(client, useWidgetMemory(), (now, choiceChanged) => {
+    if (choiceChanged) edited = false;
+    if (now && !edited) form = formFor(now);
+  });
   let form: AddressForm | undefined = $state();
   /** The technician changed the form: live updates no longer overwrite it. */
   let edited = $state(false);
@@ -44,14 +42,13 @@
   let confirming: { settings: Ipv4Settings; question: string; warning?: string } | undefined =
     $state();
   let done: string | undefined = $state();
-  let presets: Preset[] = $state([]);
   /** The footer's Preset editor: saving a new one, or renaming/deleting one. */
   let editor: { kind: 'save' } | { kind: 'edit'; id?: string } | undefined = $state();
   let presetName = $state('');
   let error: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
-  const chosen = $derived(adapters?.find((a) => a.id === chosenId) ?? adapters?.[0]);
+  const chosen = $derived(live.chosen);
   const main = $derived(chosen?.addresses[0]);
   const link = $derived(
     chosen?.connected
@@ -65,25 +62,8 @@
     !service.canChange || busy !== undefined || confirming !== undefined || editor !== undefined,
   );
 
-  function show(next: Adapter[]) {
-    adapters = next;
-    failed = false;
-    // Keep the adapter the technician picked while it exists. Start on the
-    // one that reaches a network (link and a gateway), not a virtual switch.
-    if (!next.some((a) => a.id === chosenId)) {
-      chosenId = (
-        next.find((a) => a.connected && a.gateway) ??
-        next.find((a) => a.connected) ??
-        next[0]
-      )?.id;
-      edited = false;
-    }
-    const now = next.find((a) => a.id === chosenId);
-    if (now && !edited) form = formFor(now);
-  }
-
   function pick(event: Event) {
-    chosenId = (event.currentTarget as HTMLSelectElement).value;
+    live.choose((event.currentTarget as HTMLSelectElement).value);
     edited = false;
     confirming = undefined;
     done = error = undefined;
@@ -149,7 +129,7 @@
     try {
       const next = await apply(client, chosen.id, settings);
       edited = false;
-      show(next);
+      live.show(next);
       done = t.applied;
     } catch (reason) {
       error = failure(reason);
@@ -163,7 +143,7 @@
     done = error = undefined;
     busy = 'renewing';
     try {
-      show(await renew(client, chosen.id));
+      live.show(await renew(client, chosen.id));
       done = t.renewed;
     } catch (reason) {
       error = failure(reason);
@@ -190,7 +170,7 @@
   async function presetChange(change: () => Promise<Preset[]>, message: string) {
     done = error = undefined;
     try {
-      presets = await change();
+      live.presets = await change();
       editor = undefined;
       done = message;
     } catch (reason) {
@@ -216,42 +196,28 @@
     presetChange(() => deletePreset(client, id), t.deleted);
   }
 
-  onMount(() => {
-    const stopAdapters = onAdaptersChanged(client, show);
-    const stopPresets = onPresetsChanged(client, (next) => (presets = next));
-    return () => {
-      stopAdapters();
-      stopPresets();
-    };
-  });
+  onMount(() => live.listen());
 
   // Ask again each time the service (re)connects.
   $effect(() => {
-    if (!connected) return;
-    readAdapters(client).then(show, (reason) => {
-      if (!(reason instanceof ServiceError && reason.code === 'not_running')) failed = true;
-    });
-    readPresets(client).then(
-      (next) => (presets = next),
-      () => {},
-    );
+    if (connected) live.refresh();
   });
 </script>
 
-{#if adapters === undefined}
-  {#if failed}
+{#if live.adapters === undefined}
+  {#if live.failed}
     <p class="note" role="alert">{t.unavailable}</p>
   {:else if connected}
     <p class="note" role="status">{t.loading}</p>
   {/if}
-{:else if adapters.length === 0 || !chosen || !form}
+{:else if live.adapters.length === 0 || !chosen || !form}
   <p class="note" role="status">{t.noAdapters}</p>
 {:else}
   <div class="adapter">
     <label for="{id}-adapter" class="visually-hidden">{t.adapter}</label>
     <div class="select">
       <select id="{id}-adapter" value={chosen.id} onchange={pick} disabled={busy !== undefined}>
-        {#each adapters as adapter (adapter.id)}
+        {#each live.adapters as adapter (adapter.id)}
           <option value={adapter.id}>{t.adapterOption(adapter.name, adapter.description)}</option>
         {/each}
       </select>
@@ -369,7 +335,7 @@
 
   <div class="presets" role="group" aria-label={t.presets}>
     <span class="presets-label" aria-hidden="true">{t.presets}</span>
-    {#each presets as preset (preset.id)}
+    {#each live.presets as preset (preset.id)}
       <button
         class="chip"
         class:on={editor?.kind === 'edit' && editor.id === preset.id}
@@ -387,7 +353,7 @@
         disabled={locked || !result?.ok}
         onclick={() => openEditor({ kind: 'save' })}>{t.savePreset}</button
       >
-      {#if presets.length > 0}
+      {#if live.presets.length > 0}
         <button class="chip add" disabled={locked} onclick={() => openEditor({ kind: 'edit' })}
           >{t.editPresets}</button
         >

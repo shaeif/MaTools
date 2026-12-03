@@ -2,6 +2,7 @@
 // crates/protocol/src/ip_config.rs.
 
 import type { ServiceClient } from '../../lib/service/client';
+import { text } from '../../lib/text';
 
 export interface Ipv4Interface {
   address: string;
@@ -98,6 +99,13 @@ export function onAdaptersChanged(
 export function maskFromPrefix(prefix: number): string {
   const bits = prefix <= 0 ? 0 : (0xffffffff << (32 - Math.min(prefix, 32))) >>> 0;
   return [24, 16, 8, 0].map((shift) => (bits >>> shift) & 0xff).join('.');
+}
+
+/** `Connected · 1 Gbps` or `Disconnected · no link`. */
+export function describeLink(adapter: Adapter): string {
+  const t = text.ipConfig;
+  if (!adapter.connected) return `${t.disconnected} · ${t.noLink}`;
+  return `${t.connected} · ${adapter.speed_bps ? formatSpeed(adapter.speed_bps) : '—'}`;
 }
 
 /** `1 Gbps`, `2.5 Gbps`, `867 Mbps`, `10 kbps`. */
