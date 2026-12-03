@@ -1,8 +1,17 @@
 //! Which widgets the desktop app opens when it starts.
 
-use std::path::PathBuf;
+use matools_desktop::{Launch, OpenWidget, SettingsFile, launch_from_args};
 
-use matools_desktop::{Launch, OpenWidget, SettingsFile};
+#[test]
+fn started_by_windows_at_sign_in_only_with_the_autostarted_argument() {
+    let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+
+    assert_eq!(
+        launch_from_args(args(&["matools.exe", "--autostarted"])),
+        Launch::AtSignIn
+    );
+    assert_eq!(launch_from_args(args(&["matools.exe"])), Launch::ByUser);
+}
 
 /// A settings file in a fresh folder, with these tools open.
 fn saved(name: &str, restore: bool, tools: &[&str]) -> SettingsFile {
@@ -11,7 +20,7 @@ fn saved(name: &str, restore: bool, tools: &[&str]) -> SettingsFile {
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut file = SettingsFile::load(PathBuf::from(dir).join("desktop.json"));
+    let mut file = SettingsFile::load(dir.join("desktop.json"));
     file.set_restore_at_sign_in(restore);
     for tool in tools {
         file.widget_opened(tool, "large");
@@ -48,7 +57,11 @@ fn started_by_hand_the_saved_widgets_come_back_with_the_toolbox() {
 
     assert_eq!(tools(&open), vec!["ping", "toolbox"]);
     assert_eq!(open[1].size, "large");
-    assert_eq!(file.settings().widgets, open, "the Toolbox is remembered too");
+    assert_eq!(
+        file.settings().widgets,
+        open,
+        "the Toolbox is remembered too"
+    );
 }
 
 #[test]

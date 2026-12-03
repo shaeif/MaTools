@@ -2,8 +2,14 @@
 //
 // Grouped by widget, then shared areas. Use GLOSSARY.md terms. Text with
 // values is a function taking them.
+//
+// The tray icon's menu is drawn by the Rust side of the app before any
+// widget opens, so its text lives in tray.en.json, which both sides read.
+
+import tray from './tray.en.json';
 
 export const en = {
+  tray,
   service: {
     connecting: 'Connecting to MaTools Service…',
     connected: (version: string) => `Connected to MaTools Service v${version}`,

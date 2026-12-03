@@ -6,7 +6,9 @@ use std::io;
 
 use windows_service::service::ServiceAccess;
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
-use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
+use windows_sys::Win32::System::Registry::{
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RegGetValueW, RegSetKeyValueW,
+};
 
 /// Must match `SERVICE_NAME` in `crates/service/src/scm.rs`.
 const SERVICE_NAME: &str = "MaToolsService";
@@ -34,6 +36,31 @@ pub(crate) fn accent_palette() -> Option<Vec<u8>> {
         )
     };
     (status == 0).then(|| buffer[..length as usize].to_vec())
+}
+
+/// Sets `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\MaTools` to
+/// `command`, so Windows runs it when this user signs in.
+pub(crate) fn set_run_at_sign_in(command: &str) -> io::Result<()> {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let name = wide("MaTools");
+    let data = wide(command);
+    // SAFETY: the names are NUL-terminated UTF-16 and `data` is a NUL-terminated
+    // UTF-16 string whose byte length is passed alongside it.
+    let status = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            REG_SZ,
+            data.as_ptr().cast(),
+            (data.len() * 2) as u32,
+        )
+    };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(status as i32))
+    }
 }
 
 pub(crate) fn start_service() -> io::Result<()> {

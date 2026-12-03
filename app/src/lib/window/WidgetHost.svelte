@@ -11,6 +11,7 @@
   import ServiceNotice from '../ui/ServiceNotice.svelte';
   import WidgetFrame from '../ui/WidgetFrame.svelte';
   import WidgetOptions from '../ui/WidgetOptions.svelte';
+  import { themeColours, themeStyle, watchWindowsDark } from './theme';
 
   /** How often each widget checks the service is still there. */
   const STATUS_POLL_MS = 3_000;
@@ -40,6 +41,10 @@
   const sizes = $derived(SIZE_ORDER.filter((s) => tool.sizes[s]));
   const screen = $derived(tool.sizes[size] ?? tool.sizes[sizes[0]]!);
 
+  const windowsTheme = watchWindowsDark((dark) => (windowsDark = dark));
+  let windowsDark = $state(windowsTheme.dark);
+  const colours = $derived(themeStyle(themeColours(preferences, windowsDark)));
+
   let stopped = false;
   async function refreshStatus() {
     const next = await service.status();
@@ -60,6 +65,7 @@
       stopped = true;
       clearInterval(timer);
       stopListening();
+      windowsTheme.stop();
     };
   });
 
@@ -95,7 +101,14 @@
   }
 </script>
 
-<WidgetFrame {tool} {pinned} onpin={togglePin} width={screen.width} height={screen.height}>
+<WidgetFrame
+  {tool}
+  {pinned}
+  {colours}
+  onpin={togglePin}
+  width={screen.width}
+  height={screen.height}
+>
   {#snippet options(close: () => void, id: string)}
     <WidgetOptions
       {id}

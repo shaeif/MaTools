@@ -62,7 +62,12 @@ fn a_closed_widget_is_not_remembered() {
 
     let reloaded = SettingsFile::load(path);
 
-    let ids: Vec<_> = reloaded.settings().widgets.iter().map(|w| w.id.clone()).collect();
+    let ids: Vec<_> = reloaded
+        .settings()
+        .widgets
+        .iter()
+        .map(|w| w.id.clone())
+        .collect();
     assert_eq!(ids, vec![dns]);
 }
 

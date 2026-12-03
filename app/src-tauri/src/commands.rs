@@ -1,23 +1,18 @@
-//! Tauri commands the widget screens call. Each one mirrors a method of the
-//! `ServiceClient` interface in `app/src/lib/service/client.ts`, and its
-//! return type matches the TypeScript type there.
+//! Tauri commands about the MaTools Service. Each one mirrors a method of
+//! the `ServiceClient` interface in `app/src/lib/service/client.ts`, and its
+//! return type matches the TypeScript type there. The widget window commands
+//! are in [`crate::widgets`].
 
 use matools_client::{Client, ClientError};
-use matools_protocol::{DEFAULT_ENDPOINT, Reply, Request};
-use serde::Serialize;
+use matools_protocol::service::StatusReply;
+use matools_protocol::{DEFAULT_ENDPOINT, PROTOCOL_VERSION, Reply, Request};
 
-/// Mirrors `ServiceStatus` in `app/src/lib/service/client.ts`.
-#[derive(Debug, Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum ServiceStatus {
-    Connected { version: String },
-    NotRunning,
-}
+use crate::status::{self, ServiceStatus};
 
 #[tauri::command]
 pub async fn service_status() -> ServiceStatus {
     match ask_status().await {
-        Ok(version) => ServiceStatus::Connected { version },
+        Ok(reply) => status::from_reply(reply, env!("CARGO_PKG_VERSION"), PROTOCOL_VERSION),
         Err(ClientError::NotRunning) => ServiceStatus::NotRunning,
         Err(error) => {
             tracing::warn!(%error, "could not get the service status");
@@ -26,8 +21,25 @@ pub async fn service_status() -> ServiceStatus {
     }
 }
 
-async fn ask_status() -> Result<String, ClientError> {
+async fn ask_status() -> Result<StatusReply, ClientError> {
     let mut client = Client::connect(DEFAULT_ENDPOINT).await?;
     let Reply::ServiceStatus(status) = client.request(Request::ServiceStatus).await?;
-    Ok(status.version)
+    Ok(status)
+}
+
+/// Asks Windows to start the MaTools Service. `false` if it could not.
+#[tauri::command]
+pub async fn start_service() -> bool {
+    let started = tauri::async_runtime::spawn_blocking(matools_desktop::start_service).await;
+    match started {
+        Ok(Ok(())) => true,
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "could not start the MaTools Service");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(%error, "starting the MaTools Service did not finish");
+            false
+        }
+    }
 }

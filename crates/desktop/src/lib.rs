@@ -5,6 +5,7 @@
 //!   restore at sign-in) and which widgets open at start.
 //! - [`appearance`]: the Windows accent colour and keeping widgets on screen.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
+//! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
 
 pub mod appearance;
 pub mod settings;
@@ -13,8 +14,36 @@ mod windows;
 
 pub use appearance::{Accent, Area, on_screen};
 pub use settings::{
-    DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX, ThemeChoice,
+    DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
+    ThemeChoice,
 };
+
+/// The argument Windows passes when it starts the app at sign-in.
+pub const AUTOSTARTED: &str = "--autostarted";
+
+/// How the app was started, from its command-line arguments.
+pub fn launch_from_args<I: IntoIterator<Item = String>>(args: I) -> Launch {
+    if args.into_iter().any(|arg| arg == AUTOSTARTED) {
+        Launch::AtSignIn
+    } else {
+        Launch::ByUser
+    }
+}
+
+/// Makes Windows start the desktop app at `exe` with [`AUTOSTARTED`] each
+/// time the signed-in user signs in. Which widgets then open is up to
+/// [`SettingsFile::widgets_at_start`]: with restore off, only the tray icon.
+pub fn run_at_sign_in(exe: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::set_run_at_sign_in(&format!("\"{}\" {AUTOSTARTED}", exe.display()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Ok(())
+    }
+}
 
 /// Asks Windows to start the MaTools Service. The signed-in user needs the
 /// right to start it, which the installer grants.

@@ -44,7 +44,10 @@
   }
 </script>
 
-<div class="panel" {id} role="group" aria-label={text.widget.options} bind:this={panel} {onkeydown}>
+<!-- The panel only exists while open, so Escape anywhere in the widget closes it. -->
+<svelte:window {onkeydown} />
+
+<div class="panel" {id} role="group" aria-label={text.widget.options} bind:this={panel}>
   {#if sizes.length > 1}
     <div class="choice" role="radiogroup" aria-labelledby="{id}-size">
       <span class="caption" id="{id}-size">{text.widget.size}</span>

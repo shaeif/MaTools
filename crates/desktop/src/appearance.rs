@@ -68,7 +68,10 @@ pub struct Area {
 pub fn on_screen(position: Position, screens: &[Area]) -> bool {
     // A point inside the title bar, a little in from the corner.
     const GRIP: i64 = 24;
-    let (x, y) = (i64::from(position.x) + GRIP, i64::from(position.y) + GRIP / 2);
+    let (x, y) = (
+        i64::from(position.x) + GRIP,
+        i64::from(position.y) + GRIP / 2,
+    );
     screens.iter().any(|s| {
         let (left, top) = (i64::from(s.x), i64::from(s.y));
         x >= left && x < left + i64::from(s.width) && y >= top && y < top + i64::from(s.height)

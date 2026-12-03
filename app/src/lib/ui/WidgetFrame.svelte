@@ -9,6 +9,7 @@
   let {
     tool,
     pinned,
+    colours,
     onpin,
     width,
     height,
@@ -17,6 +18,8 @@
   }: {
     tool: Tool;
     pinned: boolean;
+    /** The theme's CSS variables (`--card: …;`), from lib/window/theme.ts. */
+    colours: string;
     onpin: () => void;
     width: number;
     height: number;
@@ -35,7 +38,13 @@
   }
 </script>
 
-<section class="card" aria-label={tool.label} style:width="{width}px" style:height="{height}px">
+<section
+  class="card"
+  aria-label={tool.label}
+  style={colours}
+  style:width="{width}px"
+  style:height="{height}px"
+>
   <header class="title-bar" data-tauri-drag-region>
     <div class="app-icon" aria-hidden="true" data-tauri-drag-region>
       <tool.icon />
