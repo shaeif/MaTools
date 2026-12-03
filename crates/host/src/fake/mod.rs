@@ -6,6 +6,7 @@
 
 mod adapters;
 mod clock;
+mod files;
 mod firewall;
 mod sockets;
 mod storage;
@@ -26,6 +27,14 @@ pub struct FakeHost {
 #[derive(Debug)]
 struct State {
     now: SystemTime,
+    utc_offset_seconds: i32,
+    /// Files by folder, then name: contents and last change.
+    files: std::collections::BTreeMap<
+        std::path::PathBuf,
+        std::collections::BTreeMap<String, (Vec<u8>, SystemTime)>,
+    >,
+    /// Folders that can't be written to.
+    read_only_folders: Vec<std::path::PathBuf>,
     adapters: Vec<crate::adapters::Adapter>,
     ipv4_changes: Vec<(String, crate::adapters::Ipv4Settings)>,
     renewals: Vec<String>,
@@ -49,6 +58,9 @@ impl FakeHost {
         FakeHost {
             state: Mutex::new(State {
                 now: Self::start_time(),
+                utc_offset_seconds: 0,
+                files: Default::default(),
+                read_only_folders: Vec::new(),
                 adapters: Vec::new(),
                 ipv4_changes: Vec::new(),
                 renewals: Vec::new(),

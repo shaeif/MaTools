@@ -131,3 +131,36 @@ mod tests {
         assert_eq!(request, Request::IpConfigAdapters);
     }
 }
+
+/// Asks the technician to choose a folder, starting in `start` if it exists.
+/// `None` if they cancelled.
+#[tauri::command]
+pub async fn pick_folder(app: tauri::AppHandle, start: Option<String>) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file();
+    if let Some(start) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+        dialog = dialog.set_directory(start);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .ok()
+        .flatten()?;
+    picked
+        .into_path()
+        .ok()
+        .map(|path| path.display().to_string())
+}
+
+/// Shows a folder in File Explorer. Only existing folders are opened.
+#[tauri::command]
+pub fn open_folder(path: String) -> Result<(), String> {
+    let folder = std::path::Path::new(&path);
+    if !folder.is_dir() {
+        return Err(format!("{path} is not a folder"));
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}

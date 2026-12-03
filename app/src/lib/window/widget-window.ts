@@ -44,6 +44,13 @@ export interface WidgetWindow {
   /** Opens a new widget for a tool. */
   openWidget(tool: string, size: WidgetSize): Promise<void>;
   setTheme(theme: ThemeChoice): Promise<void>;
+  /**
+   * Asks the technician to choose a folder, starting in `start` if it
+   * exists. Resolves with its path, or `null` if they cancelled.
+   */
+  pickFolder(start?: string): Promise<string | null>;
+  /** Shows a folder in File Explorer. Rejects if it doesn't exist. */
+  openFolder(path: string): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;
   /**
    * Calls `listener` whenever the preferences change: in any widget, or the

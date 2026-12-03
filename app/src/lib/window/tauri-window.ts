@@ -37,6 +37,14 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_widget', { tool, size });
   }
 
+  pickFolder(start?: string): Promise<string | null> {
+    return invoke<string | null>('pick_folder', { start: start ?? null });
+  }
+
+  openFolder(path: string): Promise<void> {
+    return invoke('open_folder', { path });
+  }
+
   setTheme(theme: ThemeChoice): Promise<void> {
     return invoke('set_theme', { theme });
   }
