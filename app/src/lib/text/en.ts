@@ -9,6 +9,12 @@ export const en = {
     connected: (version: string) => `Connected to MaTools Service v${version}`,
     notRunning: 'MaTools Service is not running',
     notRunningHint: 'Network changes and servers are unavailable until it is started.',
+    start: 'Start MaTools Service',
+    starting: 'Starting…',
+    startFailed: 'MaTools could not start the MaTools Service. Try reinstalling MaTools.',
+    versionMismatch: (serviceVersion: string, appVersion: string) =>
+      `MaTools Service v${serviceVersion} does not match this app (v${appVersion})`,
+    versionMismatchHint: 'Changes are blocked until both are updated.',
   },
   widget: {
     keepOnTop: 'Keep on top',
