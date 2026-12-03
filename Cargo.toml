@@ -7,7 +7,7 @@ members = [
     "crates/client",
     "crates/netlogic",
     "crates/logging",
-    # "app/src-tauri",
+    "app/src-tauri",
 ]
 
 [workspace.package]

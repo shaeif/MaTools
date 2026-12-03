@@ -1,0 +1,21 @@
+[package]
+name = "matools-app"
+description = "MaTools desktop app: the widgets and their link to the MaTools Service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "matools"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+matools-protocol.workspace = true
+matools-client.workspace = true
+matools-logging.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = [] }
+tracing.workspace = true
