@@ -1,0 +1,68 @@
+//! Smoke test against an installed MaTools Service: connects over the real
+//! local endpoint and reads state, changing nothing. Exits non-zero if
+//! anything is wrong. CI runs it after installing the setup program
+//! (`.github/scripts/smoke-test.ps1`).
+//!
+//! Every tool that adds a read-only request (listing adapters, ...) adds a
+//! call here.
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use matools_client::Client;
+use matools_protocol::{DEFAULT_ENDPOINT, PROTOCOL_VERSION, Reply, Request};
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match smoke().await {
+        Ok(()) => {
+            println!("smoke test passed");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("smoke test failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
+    let mut client = connect().await?;
+    println!("connected to {DEFAULT_ENDPOINT}");
+
+    let Reply::ServiceStatus(status) = client.request(Request::ServiceStatus).await?;
+    println!(
+        "service {} (protocol {}), up {} s",
+        status.version, status.protocol_version, status.uptime_seconds
+    );
+    if status.protocol_version != PROTOCOL_VERSION {
+        return Err(format!(
+            "service speaks protocol {}, this client {PROTOCOL_VERSION}",
+            status.protocol_version
+        )
+        .into());
+    }
+    if status.version != env!("CARGO_PKG_VERSION") {
+        return Err(format!(
+            "installed service is version {}, this build is {}",
+            status.version,
+            env!("CARGO_PKG_VERSION")
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// The service may still be starting: try for up to 30 seconds.
+async fn connect() -> Result<Client, matools_client::ClientError> {
+    let mut attempts = 0;
+    loop {
+        match Client::connect(DEFAULT_ENDPOINT).await {
+            Err(matools_client::ClientError::NotRunning) if attempts < 30 => {
+                attempts += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            result => return result,
+        }
+    }
+}
