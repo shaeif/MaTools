@@ -5,6 +5,8 @@
 import { text } from '../lib/text';
 import IpConfig from './ip-config/IpConfig.svelte';
 import IpConfigIcon from './ip-config/IpConfigIcon.svelte';
+import IpConfigMedium from './ip-config/IpConfigMedium.svelte';
+import IpConfigSmall from './ip-config/IpConfigSmall.svelte';
 import type { Tool } from './tool';
 import Toolbox from './toolbox/Toolbox.svelte';
 import ToolboxIcon from './toolbox/ToolboxIcon.svelte';
@@ -22,6 +24,10 @@ export const tools: Record<string, Tool> = {
     title: text.ipConfig.title,
     label: text.ipConfig.widgetLabel,
     icon: IpConfigIcon,
-    sizes: { large: { component: IpConfig, width: 376, height: 480 } },
+    sizes: {
+      small: { component: IpConfigSmall, width: 180, height: 180 },
+      medium: { component: IpConfigMedium, width: 376, height: 180 },
+      large: { component: IpConfig, width: 376, height: 480 },
+    },
   },
 };

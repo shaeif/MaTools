@@ -4,7 +4,7 @@
   // App.svelte picks the tool from the page address.
   import { onMount } from 'svelte';
   import type { Tool } from '../../widgets/tool';
-  import { useWidgetWindow } from './context';
+  import { provideResize, provideWidgetMemory, useWidgetWindow } from './context';
   import type { Preferences, ThemeChoice, WidgetSize } from './widget-window';
   import { useServiceClient } from '../service/context';
   import { ServiceState, provideServiceState } from '../service/state.svelte';
@@ -89,6 +89,8 @@
     window.changeSize(next);
     onsizechange?.(next);
   }
+  provideResize(changeSize);
+  provideWidgetMemory();
 
   function changeTheme(theme: ThemeChoice) {
     preferences = { ...preferences, theme };
