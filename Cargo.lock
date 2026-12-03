@@ -1830,6 +1830,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "matools-desktop"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "matools-host"
 version = "0.1.0"
 
