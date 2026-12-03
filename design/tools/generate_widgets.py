@@ -646,3 +646,85 @@ tb_js = r"""class Component extends DCLogic {
 }"""
 page('Toolbox.dc.html', 'toolbox', 424, 600, tb, tb_js, 'Network toolbox')
 print('toolbox ok')
+
+# ---------------- Small widgets (228 x 228, same style as Small.dc.html) ----------------
+def small_page(fname, title, body, aria):
+    html = f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MaTools – {title}</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{{margin:0}}
+a{{color:#005FB8}}a:hover{{color:#003E7A}}
+</style>
+</helmet>
+<div style="width: 228px; height: 228px; box-sizing: border-box; padding: 24px; background: #DCE4EC; font-family: {SANS}">
+<section aria-label="{aria} widget" style="width: 180px; height: 180px; box-sizing: border-box; background: #FBFBFB; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.10); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; color: {TX}; overflow: hidden">
+{body}
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":228,"height":228}}}}'>
+{STATIC}
+</script>
+</body>
+</html>
+'''
+    with open(os.path.join(OUT, fname), 'w') as f:
+        f.write(html)
+
+def small_hdr(title, icon):
+    return (f'<div style="display: flex; align-items: center; gap: 8px; flex: none">'
+            f'<div style="width: 20px; height: 20px; border-radius: 4px; background: {AC}; display: flex; align-items: center; justify-content: center; flex: none">{svg(icon, 13, "#FFFFFF", 2.2)}</div>'
+            f'<div style="font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{title}</div></div>')
+
+def small_state(text, color=OK):
+    return f'<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: {SUB}; margin-top: 6px; min-width: 0">{dot(color)}{ell(text, 12, SUB)}</div>'
+
+def small_big(t, size=19):
+    return f'<div style="font: 500 {size}px {MONO}; letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{t}</div>'
+
+def small_name(t):
+    return f'<div style="font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{t}</div>'
+
+def small_foot(content):
+    return f'<div style="margin-top: auto; display: flex; align-items: center; gap: 6px; min-width: 0">{content}</div>'
+
+def small_badge(text):
+    return f'<span style="padding: 2px 10px; border-radius: 10px; background: {SOFT}; color: {ACT}; font-weight: 600; font-size: 11px; white-space: nowrap">{text}</span>'
+
+# Traffic: live download and upload speed of one adapter.
+def speed_row(icon, color, val, lab):
+    return (f'<div style="display: flex; align-items: center; gap: 6px">{svg(icon, 14, color, 2.4)}'
+            f'<span style="{SR}">{lab}</span><span style="font: 500 19px {MONO}; letter-spacing: -0.5px">{val}</span>{txt("Mbps", 12, SUB)}</div>')
+traffic_s = (small_hdr('Traffic', 'chart') + small_state('Ethernet') +
+             speed_row('down', AC, '12.4', 'Download') + speed_row('up', '#C25E00', '1.1', 'Upload') +
+             small_foot(spark(dn, 150, 22, AC, 'Download over the last 60 seconds')))
+small_page('TrafficSmall.dc.html', 'traffic small widget', traffic_s, 'Traffic')
+
+# Wi-Fi: connected network name and signal strength.
+wifi_s = (small_hdr('Wi-Fi', 'wifi') + small_state('Connected') + small_name('Lab-5G') +
+          hstack(bars(4), f'<span style="font: 500 19px {MONO}; letter-spacing: -0.5px">78%</span>', txt('signal', 12, SUB), gap=6, align='center') +
+          small_foot(small_badge('5 GHz · ch 36')))
+small_page('WifiSmall.dc.html', 'Wi-Fi small widget', wifi_s, 'Wi-Fi')
+
+# Ping: one target, latest reply time and packet loss.
+ping_s = (small_hdr('Ping', 'ping') + small_state('Cloudflare DNS') + small_big('14 ms', 24) +
+          hstack(mono('1.1.1.1', 12, SUB), spacer(), txt('loss 0%', 12, SUB), align='center') +
+          small_foot(spark([14, 13, 15, 22, 14, 13, 14, 16, 13, 14, 15, 14], 150, 22, AC, 'Reply time trend for Cloudflare DNS')))
+small_page('PingSmall.dc.html', 'ping small widget', ping_s, 'Ping')
+
+# Neighbor Discovery: the switch and port this PC is plugged into.
+neigh_s = (small_hdr('Neighbor Discovery', 'nbr') + small_state('Ethernet · via CDP') + small_name('core-sw-01') +
+           vstack(txt('Port', 11, SUB), small_big('Gi1/0/12'), gap=0) +
+           small_foot(small_badge('VLAN 50') + txt('12 s ago', 11, SUB)))
+small_page('NeighborsSmall.dc.html', 'neighbor discovery small widget', neigh_s, 'Neighbor discovery')
+print('small widgets ok')
