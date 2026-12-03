@@ -1,0 +1,28 @@
+//! The host interface: everything the MaTools Service reads from or changes on
+//! the PC (clock, adapters, firewall, network traffic, ...).
+//!
+//! Each area is its own trait in its own module (see [`clock`]). [`Host`]
+//! bundles them, so request handlers take one `&dyn Host`.
+//!
+//! Two implementations:
+//! - [`fake::FakeHost`] (feature `fake`): in memory, scriptable, records what
+//!   was asked of it. Used by every service test.
+//! - [`windows::WindowsHost`] (Windows only): the real thing, kept thin.
+
+pub mod clock;
+
+#[cfg(feature = "fake")]
+pub mod fake;
+
+#[cfg(windows)]
+pub mod windows;
+
+pub use clock::Clock;
+
+/// Everything the service needs from the PC.
+///
+/// To add an area: write its trait in a new module, add it to the bounds
+/// here, and implement it for [`fake::FakeHost`] and [`windows::WindowsHost`].
+pub trait Host: Clock + Send + Sync + 'static {}
+
+impl<T: Clock + Send + Sync + 'static> Host for T {}

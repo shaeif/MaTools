@@ -1,0 +1,46 @@
+//! The in-memory fake host used by tests.
+//!
+//! One file per area, each adding fields to [`FakeHost`]'s state, the trait
+//! implementation, and the methods tests use to set the scene (`set_...`,
+//! `advance`) and to read what the service did (`recorded_...`).
+
+mod clock;
+
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+
+/// A pretend PC. Starts at [`FakeHost::start_time`] with nothing configured.
+#[derive(Debug)]
+pub struct FakeHost {
+    state: Mutex<State>,
+}
+
+#[derive(Debug)]
+struct State {
+    now: SystemTime,
+}
+
+impl FakeHost {
+    /// The fake clock's starting time: 2026-01-01T00:00:00Z.
+    pub fn start_time() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600)
+    }
+
+    pub fn new() -> Self {
+        FakeHost {
+            state: Mutex::new(State {
+                now: Self::start_time(),
+            }),
+        }
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().expect("fake host state poisoned")
+    }
+}
+
+impl Default for FakeHost {
+    fn default() -> Self {
+        Self::new()
+    }
+}

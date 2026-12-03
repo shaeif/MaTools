@@ -1,0 +1,63 @@
+//! `matools-service` command line.
+//!
+//! - no arguments: started by Windows as the MaTools Service (outside Windows:
+//!   same as `--console`)
+//! - `--console`: run in this terminal until Ctrl+C (development)
+//! - `install` / `uninstall` (Windows): register or remove the Windows service
+
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use matools_host::Host;
+use matools_logging::Program;
+use matools_protocol::DEFAULT_ENDPOINT;
+
+fn main() -> ExitCode {
+    let _log = match matools_logging::init(Program::Service) {
+        Ok(guard) => Some(guard),
+        Err(error) => {
+            eprintln!("could not open the log files: {error}");
+            None
+        }
+    };
+    let argument = std::env::args().nth(1);
+    let result = match argument.as_deref() {
+        Some("--console") => run_in_console(),
+        #[cfg(not(windows))]
+        None => run_in_console(),
+        #[cfg(windows)]
+        None => matools_service::scm::run_as_service(host()),
+        #[cfg(windows)]
+        Some("install") => matools_service::scm::install(),
+        #[cfg(windows)]
+        Some("uninstall") => matools_service::scm::uninstall(),
+        Some(other) => Err(format!("unknown argument {other:?}").into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "service failed");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_in_console() -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = tokio::runtime::Runtime::new()?;
+    runtime.block_on(matools_service::run(host(), DEFAULT_ENDPOINT, async {
+        let _ = tokio::signal::ctrl_c().await;
+    }))?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn host() -> Arc<dyn Host> {
+    Arc::new(matools_host::windows::WindowsHost::new())
+}
+
+/// Outside Windows there is no real host; the development build pretends.
+#[cfg(not(windows))]
+fn host() -> Arc<dyn Host> {
+    tracing::warn!("not on Windows: running against the fake host");
+    Arc::new(matools_host::fake::FakeHost::new())
+}

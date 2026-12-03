@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What every widget window may use",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}

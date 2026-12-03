@@ -1,0 +1,7 @@
+//! Pure network logic: parsing, building and calculating, with no I/O, no
+//! Windows API and no UI. Examples of what belongs here: subnet maths, DHCP /
+//! TFTP / syslog / CDP / LLDP message parsing and building, address pool
+//! bookkeeping.
+//!
+//! One module per subject (e.g. `subnet.rs`, `dhcp/`). Unit tests sit next to
+//! the code they test. Nothing yet.

@@ -3,6 +3,10 @@ bin/
 obj/
 *.user
 .vs/
+/target/
+node_modules/
+app/dist/
+app/src-tauri/gen/
 # OS
 Thumbs.db
 .DS_Store

@@ -11,9 +11,48 @@ GPL-3.0. See `LICENSE`.
 
 | Folder | What's in it |
 |---|---|
+| `crates/protocol` | Requests, replies and events between the MaTools Service and the desktop app |
+| `crates/host` | What the service needs from the PC (host interface), the Windows implementation and the fake host for tests |
+| `crates/service` | The MaTools Service (Windows service; console mode for development) |
+| `crates/client` | The desktop app's connection to the service |
+| `crates/netlogic` | Pure network logic (parsing, building, calculating) |
+| `crates/logging` | Rotating log files for both programs |
+| `app/` | The desktop app: Svelte widget screens in `app/src`, Tauri shell in `app/src-tauri` |
 | `design/` | The UI design (source of the online design canvas) |
-| `src/` | The Windows app (not started yet) |
-| `docs/` | Notes and specs |
+| `docs/` | Decisions (`docs/adr/`) |
+
+## Building and testing
+
+Needs Rust (stable) and Node 24. On Linux also the Tauri build packages
+(`libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev`).
+
+```
+cd app && npm ci && npm run build && cd ..
+cargo test --workspace          # service, protocol, host, client
+cd app && npm test              # widget screens
+```
+
+Run it for development (outside Windows the service runs against the fake host):
+
+```
+cargo run -p matools-service -- --console
+cd app && npm run tauri dev
+```
+
+On Windows, `matools-service.exe install` registers and starts the MaTools Service
+(run as administrator); `matools-service.exe uninstall` removes it.
+
+## Log files
+
+Both programs write one log file per day and keep the newest 14.
+
+| Program | Folder | Files |
+|---|---|---|
+| MaTools Service | `%ProgramData%\MaTools\logs` | `service.YYYY-MM-DD.log` |
+| Desktop app | `%LOCALAPPDATA%\MaTools\logs` | `app.YYYY-MM-DD.log` |
+
+Outside Windows both go to `$XDG_STATE_HOME/matools/logs` (default
+`~/.local/state/matools/logs`). Set `MATOOLS_LOG=debug` for more detail.
 
 ## Design
 
