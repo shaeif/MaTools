@@ -7,6 +7,8 @@ import IpConfig from './ip-config/IpConfig.svelte';
 import IpConfigIcon from './ip-config/IpConfigIcon.svelte';
 import IpConfigMedium from './ip-config/IpConfigMedium.svelte';
 import IpConfigSmall from './ip-config/IpConfigSmall.svelte';
+import Syslog from './syslog/Syslog.svelte';
+import SyslogIcon from './syslog/SyslogIcon.svelte';
 import type { Tool } from './tool';
 import Toolbox from './toolbox/Toolbox.svelte';
 import ToolboxIcon from './toolbox/ToolboxIcon.svelte';
@@ -29,5 +31,12 @@ export const tools: Record<string, Tool> = {
       medium: { component: IpConfigMedium, width: 376, height: 180 },
       large: { component: IpConfig, width: 376, height: 480 },
     },
+  },
+  syslog: {
+    id: 'syslog',
+    title: text.syslog.title,
+    label: text.syslog.widgetLabel,
+    icon: SyslogIcon,
+    sizes: { large: { component: Syslog, width: 376, height: 612 } },
   },
 };

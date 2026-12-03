@@ -4,6 +4,7 @@
 //! names every rule it creates "MaTools – …".
 
 use std::io;
+use std::net::Ipv4Addr;
 
 /// The Network profiles a rule applies to (Windows' Domain, Private and
 /// Public network types).
@@ -41,6 +42,10 @@ pub enum RuleProtocol {
     IcmpV4Echo,
     /// ICMPv6 echo requests (ping).
     IcmpV6Echo,
+    /// UDP to this local port.
+    Udp(u16),
+    /// TCP to this local port.
+    Tcp(u16),
 }
 
 /// An inbound rule that allows traffic in.
@@ -51,6 +56,9 @@ pub struct InboundRule {
     pub description: String,
     pub protocol: RuleProtocol,
     pub profiles: NetworkProfiles,
+    /// Only traffic to this address of the PC, i.e. one interface; `None`
+    /// for every address.
+    pub local_address: Option<Ipv4Addr>,
 }
 
 pub trait Firewall {

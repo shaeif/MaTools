@@ -116,6 +116,7 @@ fn rule(name: &str, protocol: RuleProtocol, profiles: NetworkProfiles) -> Inboun
             private: profiles.private,
             public: profiles.public,
         },
+        local_address: None,
     }
 }
 

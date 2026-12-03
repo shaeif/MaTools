@@ -137,6 +137,38 @@ export const en = {
       other: 'Something went wrong talking to MaTools Service.',
     } as Record<string, string>,
   },
+  syslog: {
+    title: 'Syslog',
+    widgetLabel: 'Syslog widget',
+    adapter: 'Listen on',
+    noAdapters: 'No network adapters found',
+    receiver: 'Syslog receiver',
+    port: 'UDP 514',
+    listening: (address: string) => `Listening on ${address}:514`,
+    stopped: 'Stopped: devices’ messages are not received',
+    waiting: 'Waiting for messages…',
+    off: 'Turn on the receiver to collect messages from switches, routers and firewalls.',
+    messages: 'Messages',
+    count: (messages: number, devices: number) =>
+      `${messages.toLocaleString('en-US')} ${messages === 1 ? 'message' : 'messages'} · ${devices} ${devices === 1 ? 'device' : 'devices'}`,
+    severities: {
+      emergency: 'Emergency',
+      alert: 'Alert',
+      critical: 'Critical',
+      error: 'Error',
+      warning: 'Warning',
+      notice: 'Notice',
+      info: 'Info',
+      debug: 'Debug',
+    },
+    errors: {
+      port_in_use: 'Another program is using UDP 514. Close it and try again.',
+      no_address: 'This adapter has no IPv4 address to listen on.',
+      adapter_not_found: 'That adapter is gone.',
+      firewall_failed: 'Windows Firewall did not accept the Syslog rule.',
+      other: 'The syslog receiver could not start. Details are in the MaTools Service log.',
+    } as Record<string, string>,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

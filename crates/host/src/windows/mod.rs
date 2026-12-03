@@ -4,6 +4,7 @@
 mod adapters;
 mod clock;
 mod firewall;
+mod sockets;
 mod storage;
 
 /// The PC the service is running on.

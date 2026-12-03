@@ -7,3 +7,4 @@
 //! the code they test.
 
 pub mod subnet;
+pub mod syslog;

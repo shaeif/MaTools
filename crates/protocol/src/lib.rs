@@ -13,6 +13,7 @@
 pub mod firewall;
 pub mod ip_config;
 pub mod service;
+pub mod syslog;
 
 use serde::{Deserialize, Serialize};
 
@@ -73,6 +74,17 @@ pub enum Request {
     /// Allow or block ping, for these Network profiles.
     #[serde(rename = "firewall.set_ping")]
     FirewallSetPing(firewall::PingSettings),
+    /// The syslog receiver's state.
+    #[serde(rename = "syslog.state")]
+    SyslogState,
+    /// Start (or move) the syslog receiver.
+    #[serde(rename = "syslog.start")]
+    SyslogStart(syslog::StartRequest),
+    #[serde(rename = "syslog.stop")]
+    SyslogStop,
+    /// The messages received so far.
+    #[serde(rename = "syslog.messages")]
+    SyslogMessages,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -99,6 +111,11 @@ pub enum Reply {
     /// Reply to both ping requests: the settings now.
     #[serde(rename = "firewall.ping")]
     FirewallPing(firewall::PingSettings),
+    /// Reply to `syslog.state`, `syslog.start` and `syslog.stop`: the state now.
+    #[serde(rename = "syslog.state")]
+    SyslogState(syslog::SyslogState),
+    #[serde(rename = "syslog.messages")]
+    SyslogMessages(syslog::MessagesReply),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -122,6 +139,12 @@ pub enum Event {
     /// Ping was allowed or blocked, or its profiles changed.
     #[serde(rename = "firewall.ping_changed")]
     FirewallPingChanged(firewall::PingSettings),
+    /// The syslog receiver started, stopped or moved.
+    #[serde(rename = "syslog.changed")]
+    SyslogChanged(syslog::SyslogState),
+    /// A syslog message arrived.
+    #[serde(rename = "syslog.message")]
+    SyslogMessage(syslog::SyslogMessage),
 }
 
 /// Why a request could not be carried out.

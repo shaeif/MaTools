@@ -8,6 +8,7 @@
 //! Request handling is split by area: [`status`] for the service itself, and
 //! one module per tool under [`tools`].
 
+pub(crate) mod servers;
 pub mod status;
 pub mod tools;
 pub mod transport;
@@ -32,7 +33,7 @@ pub async fn run(
     stop: impl Future<Output = ()>,
 ) -> io::Result<()> {
     let service = Service::new(host);
-    service.start_watching();
+    service.start_up();
     let listener = transport::Listener::bind(endpoint)?;
     transport::serve(service, listener, stop).await
 }
@@ -47,6 +48,8 @@ pub struct Service {
     events: broadcast::Sender<Event>,
     ip_config: tools::ip_config::State,
     presets: tools::presets::State,
+    servers: servers::Servers,
+    syslog: tools::syslog::State,
 }
 
 impl Service {
@@ -59,6 +62,8 @@ impl Service {
             events,
             ip_config: Default::default(),
             presets: Default::default(),
+            servers: Default::default(),
+            syslog: Default::default(),
         })
     }
 
@@ -66,10 +71,9 @@ impl Service {
     pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
         match request {
             Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
-            // No server exists yet; each server's ticket adds its own.
             Request::RunningServers => Ok(Reply::RunningServers(
                 matools_protocol::service::RunningServersReply {
-                    running: Vec::new(),
+                    running: self.servers.running(),
                 },
             )),
             Request::IpConfigAdapters => tools::ip_config::adapters(self)
@@ -100,7 +104,21 @@ impl Service {
             Request::FirewallSetPing(settings) => tools::ping::set(self, settings)
                 .await
                 .map(Reply::FirewallPing),
+            Request::SyslogState => Ok(Reply::SyslogState(tools::syslog::state(self))),
+            Request::SyslogStart(request) => tools::syslog::start(self, request)
+                .await
+                .map(Reply::SyslogState),
+            Request::SyslogStop => Ok(Reply::SyslogState(tools::syslog::stop(self).await)),
+            Request::SyslogMessages => Ok(Reply::SyslogMessages(tools::syslog::messages(self))),
         }
+    }
+
+    /// Gets the service going: removes firewall rules left by servers that
+    /// aren't running, then starts watching (see [`Self::start_watching`]).
+    /// Needs a Tokio runtime.
+    pub fn start_up(self: &Arc<Self>) {
+        servers::remove_leftover_rules(self);
+        self.start_watching();
     }
 
     /// Starts watching the PC for changes the apps want to hear about (e.g.
@@ -128,6 +146,11 @@ impl Service {
 
     pub fn host(&self) -> &dyn Host {
         self.host.as_ref()
+    }
+
+    /// The event sender, for tasks that outlive a request (servers).
+    pub(crate) fn events_handle(&self) -> servers::Events {
+        self.events.clone()
     }
 
     /// The host, to move into blocking calls (`spawn_blocking`).
