@@ -10,6 +10,9 @@ export const en = {
     notRunning: 'MaTools Service is not running',
     notRunningHint: 'Network changes and servers are unavailable until it is started.',
   },
+  widget: {
+    keepOnTop: 'Keep on top',
+  },
   toolbox: {
     title: 'Network Toolbox',
     widgetLabel: 'Network toolbox widget',

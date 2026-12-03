@@ -1,0 +1,53 @@
+// What a widget can ask of its own desktop window and of the desktop app.
+//
+// Screens never call Tauri directly: WidgetHost gets a WidgetWindow from
+// context (see ./context.ts). The real one (./tauri-window.ts) goes through
+// the Rust side of the app; tests use FakeWidgetWindow (./fake-window.ts).
+
+export type WidgetSize = 'small' | 'medium' | 'large';
+
+/** How widgets are coloured: follow Windows, or the user's override. */
+export type ThemeChoice = 'system' | 'light' | 'dark';
+
+/** Accent shades from Windows, as `#rrggbb`. Mirrors `Accent` in crates/desktop. */
+export interface Accent {
+  light: string;
+  lightText: string;
+  dark: string;
+  darkText: string;
+}
+
+/** The signed-in user's choices, shared by every widget. */
+export interface Preferences {
+  theme: ThemeChoice;
+  restoreAtSignIn: boolean;
+  /** The Windows accent colour; `null` uses the design's blue. */
+  accent: Accent | null;
+}
+
+export interface WidgetState {
+  /** Kept on top of other windows. */
+  pinned: boolean;
+  preferences: Preferences;
+}
+
+export interface WidgetWindow {
+  /** This widget's pinned state and the user's preferences. */
+  state(): Promise<WidgetState>;
+  /** Fits the window to the widget's card (in CSS pixels) and shows it. */
+  show(width: number, height: number): Promise<void>;
+  setPinned(pinned: boolean): Promise<void>;
+  /** Remembers the widget's new size (the screen itself switches to it). */
+  changeSize(size: WidgetSize): Promise<void>;
+  /** Closes this widget. Servers keep running. */
+  close(): Promise<void>;
+  /** Opens a new widget for a tool. */
+  openWidget(tool: string, size: WidgetSize): Promise<void>;
+  setTheme(theme: ThemeChoice): Promise<void>;
+  setRestoreAtSignIn(on: boolean): Promise<void>;
+  /**
+   * Calls `listener` whenever the preferences change: in any widget, or the
+   * Windows accent colour. Returns a function that stops listening.
+   */
+  onPreferencesChanged(listener: (preferences: Preferences) => void): () => void;
+}

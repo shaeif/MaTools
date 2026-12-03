@@ -1,0 +1,115 @@
+<script lang="ts">
+  // The card every widget sits in: title bar (drag to move), Keep on top,
+  // More options, and the screen below. Colours come from the theme
+  // variables in app.css.
+  import type { Snippet } from 'svelte';
+  import { text } from '../text';
+  import type { Tool } from '../../widgets/tool';
+
+  let {
+    tool,
+    pinned,
+    onpin,
+    width,
+    height,
+    children,
+  }: {
+    tool: Tool;
+    pinned: boolean;
+    onpin: () => void;
+    width: number;
+    height: number;
+    children: Snippet;
+  } = $props();
+</script>
+
+<section class="card" aria-label={tool.label} style:width="{width}px" style:height="{height}px">
+  <header class="title-bar" data-tauri-drag-region>
+    <div class="app-icon" aria-hidden="true" data-tauri-drag-region>
+      <tool.icon />
+    </div>
+    <h1 data-tauri-drag-region>{tool.title}</h1>
+    <button
+      class="icon-button"
+      class:on={pinned}
+      aria-label={text.widget.keepOnTop}
+      aria-pressed={pinned}
+      onclick={onpin}
+    >
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 7 3 3H7l3-3-1-7z"></path><path d="M12 13v8"></path></svg>
+    </button>
+  </header>
+
+  <div class="body">
+    {@render children()}
+  </div>
+</section>
+
+<style>
+  .card {
+    position: relative;
+    box-sizing: border-box;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--text);
+    overflow: hidden;
+  }
+  .title-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    flex: none;
+    user-select: none;
+  }
+  .app-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--on-accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  h1 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .icon-button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--sub);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .icon-button:hover {
+    background: var(--hover);
+  }
+  .icon-button.on {
+    background: var(--soft);
+    color: var(--accent-text);
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+</style>
