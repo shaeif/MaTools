@@ -1,0 +1,11 @@
+# Privileged work runs in a background service, widgets run as the user
+
+Changing adapter addresses, editing firewall rules and serving DHCP, TFTP and syslog all need administrator rights. We split MaTools into a **MaTools Service**, a Windows service that runs with those rights and does every privileged action, and the widgets, which run as the signed-in user without elevation and ask the service to act. The servers therefore keep running when every widget is closed or nobody is signed in, and the user never sees a permission prompt after installation.
+
+## Considered Options
+
+- **Run the whole app elevated.** Simpler to build, but it shows a permission prompt on every start (or needs a scheduled-task workaround), and every server stops when the app closes. Rejected because the servers are expected to run unattended.
+
+## Consequences
+
+- Any signed-in user of the PC, and any program running as that user, can ask the service to change the network. This is accepted because MaTools targets single-user technician PCs; restricting it to administrators was considered and declined.

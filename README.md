@@ -1,7 +1,11 @@
-# NetWidget – Windows 11 Network Toolbox
+# MaTools – Windows 11 Network Toolbox
 
 Desktop widgets for network work on Windows 11: IP configuration, DHCP server,
 allow ping, IP scanner, neighbor discovery (CDP/LLDP/…), TFTP, syslog and more.
+
+## Licence
+
+GPL-3.0. See `LICENSE`.
 
 ## Layout
 

@@ -189,7 +189,7 @@ def page(fname, title, w, h, body, script=STATIC, aria=None):
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NetWidget – {title}</title>
+<title>MaTools – {title}</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -295,7 +295,7 @@ check_tab = (hstack(inp('Host', '192.168.50.2'), inp('Ports', '80, 443, 3389, 80
              hstack(btn('Check', 'primary', 'play'), spacer(), txt('From this PC, timeout 2 s', 11.5, SUB), align='center') +
              vstack(pr, gap=2) + footer(txt('Common: ', 11.5, SUB), chip('Web 80, 443'), chip('Remote 22, 3389'), chip('Mail 25, 587')))
 lis = [('135', 'TCP', '0.0.0.0', 'svchost · RPC'), ('445', 'TCP', '0.0.0.0', 'System · file sharing'), ('3389', 'TCP', '0.0.0.0', 'svchost · Remote Desktop'),
-       ('67', 'UDP', '192.168.50.1', 'NetWidget · DHCP'), ('69', 'UDP', '192.168.50.1', 'NetWidget · TFTP'), ('514', 'UDP', '0.0.0.0', 'NetWidget · Syslog'),
+       ('67', 'UDP', '192.168.50.1', 'MaTools · DHCP'), ('69', 'UDP', '192.168.50.1', 'MaTools · TFTP'), ('514', 'UDP', '0.0.0.0', 'MaTools · Syslog'),
        ('5201', 'TCP', '0.0.0.0', 'iperf3 · server'), ('7680', 'TCP', '0.0.0.0', 'svchost · Delivery Optimization')]
 lr = ''.join(rowf(mono(p, 12.5, TX, 'width: 40px; font-weight: 600') + mono(pr_, 11.5, SUB, 'width: 30px') + mono(a, 11.5, SUB, 'width: 92px') + ell(proc, 12), i, h=30) for i, (p, pr_, a, proc) in enumerate(lis))
 listen_tab = (hstack(inp('Filter', '', 'Port or program', hide=True, mono=False), sel('Show', ['TCP + UDP', 'TCP', 'UDP'], width=110, hide=True), btn('', 'secondary', 'refresh', 'Refresh'), align='center') +
