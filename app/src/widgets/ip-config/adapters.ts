@@ -33,12 +33,55 @@ export interface AdaptersReply {
   adapters: Adapter[];
 }
 
+/** How an adapter gets its address. Mirrors `AddressSettings` in the protocol. */
+export type AddressSettings =
+  { mode: 'dhcp' } | { mode: 'static'; address: string; prefix: number; gateway: string | null };
+
+/** The settings IP Config applies; `dns: null` is automatic (DHCP only). */
+export interface Ipv4Settings {
+  address: AddressSettings;
+  dns: string[] | null;
+}
+
+export type AddressCheck = 'free' | 'in_use' | 'not_checked';
+
 export const ADAPTERS = 'ip_config.adapters';
 export const ADAPTERS_CHANGED = 'ip_config.adapters_changed';
+export const APPLY = 'ip_config.apply';
+export const RENEW = 'ip_config.renew';
+export const CHECK_ADDRESS = 'ip_config.check_address';
 
 /** The PC's adapters now. */
 export async function adapters(client: ServiceClient): Promise<Adapter[]> {
   return (await client.request<AdaptersReply>(ADAPTERS)).adapters;
+}
+
+/** Changes an adapter's settings; resolves with every adapter afterwards. */
+export async function apply(
+  client: ServiceClient,
+  adapterId: string,
+  settings: Ipv4Settings,
+): Promise<Adapter[]> {
+  return (await client.request<AdaptersReply>(APPLY, { adapter_id: adapterId, ...settings }))
+    .adapters;
+}
+
+/** Asks the DHCP server for a new lease; resolves with every adapter afterwards. */
+export async function renew(client: ServiceClient, adapterId: string): Promise<Adapter[]> {
+  return (await client.request<AdaptersReply>(RENEW, { adapter_id: adapterId })).adapters;
+}
+
+/** Whether another device already answers on `address` (takes a few seconds). */
+export async function checkAddress(
+  client: ServiceClient,
+  adapterId: string,
+  address: string,
+): Promise<AddressCheck> {
+  const reply = await client.request<{ result: AddressCheck }>(CHECK_ADDRESS, {
+    adapter_id: adapterId,
+    address,
+  });
+  return reply.result;
 }
 
 /** Calls `listener` with every adapter whenever any of them changes. */

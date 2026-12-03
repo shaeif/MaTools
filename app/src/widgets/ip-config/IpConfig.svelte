@@ -1,6 +1,8 @@
 <script lang="ts">
   // The large IP Config widget: pick an adapter, see its link and address
-  // settings, kept live by the service's adapters-changed events.
+  // settings (kept live by the service's adapters-changed events), and
+  // switch it between DHCP and a fixed address after an inline
+  // confirmation.
   import { onMount } from 'svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
@@ -8,11 +10,15 @@
   import { useServiceState } from '../../lib/service/state.svelte';
   import {
     adapters as readAdapters,
+    apply,
+    checkAddress,
     formatSpeed,
-    maskFromPrefix,
     onAdaptersChanged,
+    renew,
     type Adapter,
+    type Ipv4Settings,
   } from './adapters';
+  import { formFor, readForm, type AddressForm } from './form';
 
   const t = text.ipConfig;
   const client = useServiceClient();
@@ -23,6 +29,14 @@
   let adapters: Adapter[] | undefined = $state();
   let failed = $state(false);
   let chosenId: string | undefined = $state();
+  let form: AddressForm | undefined = $state();
+  /** The technician changed the form: live updates no longer overwrite it. */
+  let edited = $state(false);
+  let busy: 'checking' | 'applying' | 'renewing' | undefined = $state();
+  let confirming: { settings: Ipv4Settings; question: string; warning?: string } | undefined =
+    $state();
+  let done: string | undefined = $state();
+  let error: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
   const chosen = $derived(adapters?.find((a) => a.id === chosenId) ?? adapters?.[0]);
@@ -32,8 +46,10 @@
       ? `${t.connected} · ${chosen.speed_bps ? formatSpeed(chosen.speed_bps) : '—'}`
       : `${t.disconnected} · ${t.noLink}`,
   );
-  const isStatic = $derived(chosen ? !chosen.dhcp : false);
-  const dnsAutomatic = $derived(chosen ? chosen.dhcp && chosen.dns_automatic : false);
+  const isStatic = $derived(form?.mode === 'static');
+  const dnsAutomatic = $derived(form ? form.mode === 'dhcp' && form.dnsAutomatic : false);
+  const result = $derived(form ? readForm(form) : undefined);
+  const locked = $derived(!service.canChange || busy !== undefined || confirming !== undefined);
 
   function show(next: Adapter[]) {
     adapters = next;
@@ -46,6 +62,89 @@
         next.find((a) => a.connected) ??
         next[0]
       )?.id;
+      edited = false;
+    }
+    const now = next.find((a) => a.id === chosenId);
+    if (now && !edited) form = formFor(now);
+  }
+
+  function pick(event: Event) {
+    chosenId = (event.currentTarget as HTMLSelectElement).value;
+    edited = false;
+    confirming = undefined;
+    done = error = undefined;
+    if (chosen) form = formFor(chosen);
+  }
+
+  function change(patch: Partial<AddressForm>) {
+    if (!form) return;
+    form = { ...form, ...patch };
+    edited = true;
+    done = error = undefined;
+  }
+
+  function failure(reason: unknown): string {
+    const code = reason instanceof ServiceError ? reason.code : 'other';
+    return t.errors[code] ?? t.errors.other;
+  }
+
+  async function startApply() {
+    if (!chosen || !result?.ok) return;
+    const { settings } = result;
+    const name = chosen.name;
+    done = error = undefined;
+    let warning: string | undefined;
+    if (settings.address.mode === 'static') {
+      busy = 'checking';
+      try {
+        const answer = await checkAddress(client, chosen.id, settings.address.address);
+        if (answer === 'in_use') warning = t.inUse(settings.address.address);
+      } catch {
+        // The check is a courtesy; applying still works without it.
+      }
+      busy = undefined;
+    }
+    const question =
+      settings.address.mode === 'static'
+        ? t.confirmStatic(
+            name,
+            `${settings.address.address}/${settings.address.prefix}`,
+            settings.address.gateway,
+          )
+        : chosen.dhcp && settings.dns !== null
+          ? t.confirmDns(name)
+          : t.confirmDhcp(name);
+    confirming = { settings, question, warning };
+  }
+
+  async function confirmApply() {
+    if (!chosen || !confirming) return;
+    const { settings } = confirming;
+    confirming = undefined;
+    busy = 'applying';
+    try {
+      const next = await apply(client, chosen.id, settings);
+      edited = false;
+      show(next);
+      done = t.applied;
+    } catch (reason) {
+      error = failure(reason);
+    } finally {
+      busy = undefined;
+    }
+  }
+
+  async function renewLease() {
+    if (!chosen) return;
+    done = error = undefined;
+    busy = 'renewing';
+    try {
+      show(await renew(client, chosen.id));
+      done = t.renewed;
+    } catch (reason) {
+      error = failure(reason);
+    } finally {
+      busy = undefined;
     }
   }
 
@@ -54,8 +153,8 @@
   // Ask again each time the service (re)connects.
   $effect(() => {
     if (!connected) return;
-    readAdapters(client).then(show, (error) => {
-      if (!(error instanceof ServiceError && error.code === 'not_running')) failed = true;
+    readAdapters(client).then(show, (reason) => {
+      if (!(reason instanceof ServiceError && reason.code === 'not_running')) failed = true;
     });
   });
 </script>
@@ -66,13 +165,13 @@
   {:else if connected}
     <p class="note" role="status">{t.loading}</p>
   {/if}
-{:else if adapters.length === 0 || !chosen}
+{:else if adapters.length === 0 || !chosen || !form}
   <p class="note" role="status">{t.noAdapters}</p>
 {:else}
   <div class="adapter">
     <label for="{id}-adapter" class="visually-hidden">{t.adapter}</label>
     <div class="select">
-      <select id="{id}-adapter" bind:value={chosenId}>
+      <select id="{id}-adapter" value={chosen.id} onchange={pick} disabled={busy !== undefined}>
         {#each adapters as adapter (adapter.id)}
           <option value={adapter.id}>{t.adapterOption(adapter.name, adapter.description)}</option>
         {/each}
@@ -107,37 +206,58 @@
   </div>
 
   <div class="segments" role="group" aria-label={t.addressMode}>
-    <button class:on={!isStatic} aria-pressed={!isStatic} disabled>{t.dhcp}</button>
-    <button class:on={isStatic} aria-pressed={isStatic} disabled>{t.static}</button>
+    <button
+      class:on={!isStatic}
+      aria-pressed={!isStatic}
+      disabled={locked}
+      onclick={() => change({ mode: 'dhcp', dnsAutomatic: true })}>{t.dhcp}</button
+    >
+    <button
+      class:on={isStatic}
+      aria-pressed={isStatic}
+      disabled={locked}
+      onclick={() => change({ mode: 'static', dnsAutomatic: false })}>{t.static}</button
+    >
   </div>
 
   <div class="fields">
     <div class="field" class:off={!isStatic}>
       <label for="{id}-ip">{t.ipAddress}</label>
-      <input id="{id}-ip" value={main?.address ?? ''} disabled={!isStatic} readonly />
+      <input
+        id="{id}-ip"
+        value={form.ip}
+        oninput={(e) => change({ ip: e.currentTarget.value })}
+        disabled={!isStatic || locked}
+      />
     </div>
     <div class="field" class:off={!isStatic}>
       <label for="{id}-mask">{t.mask}</label>
       <input
         id="{id}-mask"
-        value={main ? maskFromPrefix(main.prefix) : ''}
-        disabled={!isStatic}
-        readonly
+        value={form.mask}
+        oninput={(e) => change({ mask: e.currentTarget.value })}
+        disabled={!isStatic || locked}
       />
     </div>
     <div class="field" class:off={!isStatic}>
       <label for="{id}-gw">{t.gateway}</label>
       <input
         id="{id}-gw"
-        value={chosen.gateway ?? ''}
+        value={form.gateway}
         placeholder={t.none}
-        disabled={!isStatic}
-        readonly
+        oninput={(e) => change({ gateway: e.currentTarget.value })}
+        disabled={!isStatic || locked}
       />
     </div>
     <div class="field" class:off={isStatic}>
-      <label for="{id}-dns-auto">{t.dns}</label>
-      <button id="{id}-dns-auto" class="toggle" aria-pressed={dnsAutomatic} disabled>
+      <span class="label" id="{id}-dns-label">{t.dns}</span>
+      <button
+        class="toggle"
+        aria-labelledby="{id}-dns-label"
+        aria-pressed={dnsAutomatic}
+        disabled={isStatic || locked}
+        onclick={() => change({ dnsAutomatic: !dnsAutomatic })}
+      >
         <span class="track" class:on={dnsAutomatic}><span class="knob"></span></span>
         {dnsAutomatic ? t.dnsAutomatic : t.dnsManual}
       </button>
@@ -146,22 +266,75 @@
       <label for="{id}-dns1">{t.preferredDns}</label>
       <input
         id="{id}-dns1"
-        value={chosen.dns[0] ?? ''}
+        value={form.dns1}
         placeholder={t.none}
-        disabled={dnsAutomatic}
-        readonly
+        oninput={(e) => change({ dns1: e.currentTarget.value })}
+        disabled={dnsAutomatic || locked}
       />
     </div>
     <div class="field" class:off={dnsAutomatic}>
       <label for="{id}-dns2">{t.alternateDns}</label>
       <input
         id="{id}-dns2"
-        value={chosen.dns[1] ?? ''}
+        value={form.dns2}
         placeholder={t.optional}
-        disabled={dnsAutomatic}
-        readonly
+        oninput={(e) => change({ dns2: e.currentTarget.value })}
+        disabled={dnsAutomatic || locked}
       />
     </div>
+  </div>
+
+  {#if result && !result.ok}
+    <p class="problem" id="{id}-problem">{result.problem}</p>
+  {/if}
+
+  <div class="footer">
+    {#if confirming}
+      <div class="confirm">
+        {#if confirming.warning}
+          <p class="warning" role="alert">{confirming.warning}</p>
+        {/if}
+        <div class="question">
+          <span>{confirming.question}</span>
+          <button class="secondary small" onclick={() => (confirming = undefined)}
+            >{t.cancel}</button
+          >
+          <button class="primary small" onclick={confirmApply}>{t.confirm}</button>
+        </div>
+      </div>
+    {:else}
+      <button
+        class="primary"
+        disabled={locked || !result?.ok}
+        aria-describedby={result && !result.ok ? `${id}-problem` : undefined}
+        onclick={startApply}>{t.apply}</button
+      >
+      <button
+        class="secondary"
+        disabled={locked || !chosen.dhcp || isStatic}
+        onclick={renewLease}>{t.renew}</button
+      >
+      {#if busy}
+        <span class="progress" role="status">{t[busy]}</span>
+      {:else if error}
+        <span class="error" role="alert">{error}</span>
+      {:else if done}
+        <span class="done" role="status">
+          <svg
+            aria-hidden="true"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg
+          >
+          {done}
+        </span>
+      {/if}
+    {/if}
   </div>
 {/if}
 
@@ -332,5 +505,103 @@
   .track.on .knob {
     left: 21px;
     background: var(--on-accent);
+  }
+  .field .label {
+    font-size: 11px;
+    color: var(--sub);
+  }
+  input:disabled,
+  button:disabled {
+    cursor: default;
+  }
+  .problem {
+    margin: -4px 0 0;
+    font-size: 12px;
+    color: var(--danger);
+  }
+  .footer {
+    margin-top: auto;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .primary,
+  .secondary {
+    height: 32px;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .primary {
+    padding: 0 18px;
+    border: 0;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  .secondary {
+    padding: 0 12px;
+    border: 1px solid var(--ctrl-border);
+    background: var(--ctrl);
+    color: var(--text);
+  }
+  .primary:disabled,
+  .secondary:disabled {
+    opacity: 0.5;
+  }
+  .small {
+    height: 28px;
+    font-size: 12px;
+  }
+  .confirm {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 4px 4px 10px;
+    border-radius: 6px;
+    background: var(--soft);
+  }
+  .question {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .question span {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .warning {
+    margin: 2px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--warning);
+  }
+  .progress,
+  .error,
+  .done {
+    margin-left: auto;
+    font-size: 12px;
+    min-width: 0;
+  }
+  .progress {
+    color: var(--sub);
+  }
+  .error {
+    color: var(--danger);
+  }
+  .done {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ok-text);
   }
 </style>

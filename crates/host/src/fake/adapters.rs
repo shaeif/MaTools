@@ -1,13 +1,60 @@
 use std::io;
+use std::net::Ipv4Addr;
 
 use super::FakeHost;
 use crate::Adapters;
-use crate::adapters::Adapter;
+use crate::adapters::{Adapter, AddressSettings, DnsSettings, Ipv4Settings};
 
 impl Adapters for FakeHost {
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
         Ok(self.state().adapters.clone())
     }
+
+    /// Records the change and applies it to the fake adapter. Going to DHCP
+    /// keeps the address, as if the server handed out the same one.
+    fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()> {
+        let mut state = self.state();
+        let adapter = find(&mut state.adapters, adapter_id)?;
+        match settings.address {
+            AddressSettings::Dhcp => adapter.dhcp = true,
+            AddressSettings::Static { address, gateway } => {
+                adapter.dhcp = false;
+                adapter.addresses = vec![address];
+                adapter.gateway = gateway;
+            }
+        }
+        match &settings.dns {
+            DnsSettings::Automatic => adapter.dns_automatic = true,
+            DnsSettings::Manual(servers) => {
+                adapter.dns_automatic = false;
+                adapter.dns = servers.clone();
+            }
+        }
+        state
+            .ipv4_changes
+            .push((adapter_id.to_string(), settings.clone()));
+        Ok(())
+    }
+
+    fn renew_lease(&self, adapter_id: &str) -> io::Result<()> {
+        let mut state = self.state();
+        find(&mut state.adapters, adapter_id)?;
+        state.renewals.push(adapter_id.to_string());
+        Ok(())
+    }
+
+    fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool> {
+        let mut state = self.state();
+        find(&mut state.adapters, adapter_id)?;
+        Ok(state.answering.contains(&address))
+    }
+}
+
+fn find<'a>(adapters: &'a mut [Adapter], id: &str) -> io::Result<&'a mut Adapter> {
+    adapters
+        .iter_mut()
+        .find(|a| a.id == id)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no adapter {id}")))
 }
 
 impl FakeHost {
@@ -20,11 +67,22 @@ impl FakeHost {
     /// plugged in or an address changes.
     pub fn change_adapter(&self, id: &str, change: impl FnOnce(&mut Adapter)) {
         let mut state = self.state();
-        let adapter = state
-            .adapters
-            .iter_mut()
-            .find(|a| a.id == id)
-            .unwrap_or_else(|| panic!("no fake adapter {id}"));
+        let adapter = find(&mut state.adapters, id).unwrap_or_else(|e| panic!("{e}"));
         change(adapter);
+    }
+
+    /// Other devices on the network that answer on these addresses.
+    pub fn set_answering(&self, addresses: Vec<Ipv4Addr>) {
+        self.state().answering = addresses;
+    }
+
+    /// Every `set_ipv4` call, in order: adapter id and settings.
+    pub fn recorded_ipv4_changes(&self) -> Vec<(String, Ipv4Settings)> {
+        self.state().ipv4_changes.clone()
+    }
+
+    /// The adapters whose lease was renewed, in order.
+    pub fn recorded_renewals(&self) -> Vec<String> {
+        self.state().renewals.clone()
     }
 }

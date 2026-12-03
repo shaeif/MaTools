@@ -21,6 +21,7 @@ matools-protocol = { path = "crates/protocol" }
 matools-host = { path = "crates/host" }
 matools-client = { path = "crates/client" }
 matools-logging = { path = "crates/logging" }
+matools-netlogic = { path = "crates/netlogic" }
 matools-desktop = { path = "crates/desktop" }
 
 serde = { version = "1", features = ["derive"] }

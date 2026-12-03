@@ -44,8 +44,45 @@ pub struct Adapter {
     pub dns_automatic: bool,
 }
 
+/// How an adapter gets its IPv4 address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressSettings {
+    Dhcp,
+    Static {
+        address: Ipv4Interface,
+        gateway: Option<Ipv4Addr>,
+    },
+}
+
+/// Where an adapter's DNS servers come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DnsSettings {
+    /// From DHCP.
+    Automatic,
+    /// Typed in, in order; may be empty.
+    Manual(Vec<Ipv4Addr>),
+}
+
+/// An adapter's IPv4 address and DNS settings, as set by IP Config.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ipv4Settings {
+    pub address: AddressSettings,
+    pub dns: DnsSettings,
+}
+
+/// Adapter calls block (some for seconds): call them off the async runtime.
+/// An unknown `adapter_id` is an [`io::ErrorKind::NotFound`] error.
 pub trait Adapters {
     /// The PC's network adapters (not loopback or tunnels), in the order
     /// Windows lists them.
     fn adapters(&self) -> io::Result<Vec<Adapter>>;
+
+    /// Changes an adapter's IPv4 address and DNS settings.
+    fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()>;
+
+    /// Asks the DHCP server for a new lease for the adapter.
+    fn renew_lease(&self, adapter_id: &str) -> io::Result<()>;
+
+    /// Whether a device answers ARP for `address` on the adapter's network.
+    fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool>;
 }

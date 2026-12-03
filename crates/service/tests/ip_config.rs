@@ -5,9 +5,15 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface as HostInterface, LinkStatus};
+use matools_host::adapters::{
+    Adapter as HostAdapter, AddressSettings as HostAddress, DnsSettings,
+    Ipv4Interface as HostInterface, Ipv4Settings, LinkStatus,
+};
 use matools_host::fake::FakeHost;
-use matools_protocol::ip_config::{Adapter, AdaptersReply, Ipv4Interface};
+use matools_protocol::ip_config::{
+    Adapter, AdapterRequest, AdaptersReply, AddressCheck, AddressSettings, ApplyRequest,
+    CheckAddressReply, CheckAddressRequest, Ipv4Interface,
+};
 use matools_protocol::{Event, Reply, Request};
 use matools_service::Service;
 
@@ -119,4 +125,242 @@ async fn says_nothing_while_the_adapters_stay_the_same() {
     tokio::time::sleep(Duration::from_secs(30)).await;
 
     assert!(events.try_recv().is_err());
+}
+
+const ETHERNET: &str = "{11111111-1111-1111-1111-111111111111}";
+const USB: &str = "{22222222-2222-2222-2222-222222222222}";
+
+fn fixed(address: [u8; 4], prefix: u8, gateway: Option<[u8; 4]>) -> AddressSettings {
+    AddressSettings::Static {
+        address: Ipv4Addr::from(address),
+        prefix,
+        gateway: gateway.map(Ipv4Addr::from),
+    }
+}
+
+fn apply(adapter_id: &str, address: AddressSettings, dns: Option<Vec<Ipv4Addr>>) -> Request {
+    Request::IpConfigApply(ApplyRequest {
+        adapter_id: adapter_id.into(),
+        address,
+        dns,
+    })
+}
+
+#[tokio::test]
+async fn sets_a_fixed_address_with_mask_gateway_and_dns() {
+    let (host, service) = service_with(vec![ethernet(), usb_ethernet()]);
+
+    let reply = service
+        .handle(apply(
+            ETHERNET,
+            fixed([192, 168, 10, 50], 24, Some([192, 168, 10, 1])),
+            Some(vec![
+                Ipv4Addr::new(192, 168, 10, 2),
+                Ipv4Addr::new(1, 1, 1, 1),
+            ]),
+        ))
+        .await;
+
+    assert_eq!(
+        host.recorded_ipv4_changes(),
+        vec![(
+            ETHERNET.to_string(),
+            Ipv4Settings {
+                address: HostAddress::Static {
+                    address: HostInterface {
+                        address: Ipv4Addr::new(192, 168, 10, 50),
+                        prefix: 24
+                    },
+                    gateway: Some(Ipv4Addr::new(192, 168, 10, 1)),
+                },
+                dns: DnsSettings::Manual(vec![
+                    Ipv4Addr::new(192, 168, 10, 2),
+                    Ipv4Addr::new(1, 1, 1, 1)
+                ]),
+            }
+        )]
+    );
+    let Ok(Reply::IpConfigApplied(AdaptersReply { adapters })) = reply else {
+        panic!("expected the adapters, got {reply:?}");
+    };
+    assert!(!adapters[0].dhcp);
+    assert_eq!(
+        adapters[0].addresses[0].address,
+        Ipv4Addr::new(192, 168, 10, 50)
+    );
+}
+
+#[tokio::test]
+async fn switches_to_dhcp_with_automatic_or_typed_in_dns() {
+    let (host, service) = service_with(vec![ethernet(), usb_ethernet()]);
+
+    service
+        .handle(apply(USB, AddressSettings::Dhcp, None))
+        .await
+        .expect("dhcp with automatic dns");
+    service
+        .handle(apply(
+            USB,
+            AddressSettings::Dhcp,
+            Some(vec![Ipv4Addr::new(9, 9, 9, 9)]),
+        ))
+        .await
+        .expect("dhcp with typed-in dns");
+
+    let changes = host.recorded_ipv4_changes();
+    assert_eq!(
+        changes[0].1,
+        Ipv4Settings {
+            address: HostAddress::Dhcp,
+            dns: DnsSettings::Automatic
+        }
+    );
+    assert_eq!(
+        changes[1].1,
+        Ipv4Settings {
+            address: HostAddress::Dhcp,
+            dns: DnsSettings::Manual(vec![Ipv4Addr::new(9, 9, 9, 9)])
+        }
+    );
+}
+
+#[tokio::test]
+async fn refuses_settings_that_cannot_work_and_changes_nothing() {
+    let (host, service) = service_with(vec![ethernet()]);
+
+    let outside = service
+        .handle(apply(
+            ETHERNET,
+            fixed([192, 168, 1, 5], 24, Some([192, 168, 2, 1])),
+            Some(vec![]),
+        ))
+        .await;
+    let broadcast = service
+        .handle(apply(
+            ETHERNET,
+            fixed([192, 168, 1, 255], 24, None),
+            Some(vec![]),
+        ))
+        .await;
+    let no_dns_choice = service
+        .handle(apply(ETHERNET, fixed([192, 168, 1, 5], 24, None), None))
+        .await;
+
+    for reply in [outside, broadcast, no_dns_choice] {
+        let Err(error) = reply else {
+            panic!("expected a refusal, got {reply:?}");
+        };
+        assert_eq!(error.code, "invalid_settings");
+    }
+    assert!(host.recorded_ipv4_changes().is_empty());
+}
+
+#[tokio::test]
+async fn says_when_the_adapter_is_gone() {
+    let (_host, service) = service_with(vec![ethernet()]);
+
+    let reply = service
+        .handle(apply("{gone}", AddressSettings::Dhcp, None))
+        .await;
+
+    assert_eq!(reply.unwrap_err().code, "adapter_not_found");
+}
+
+#[tokio::test]
+async fn other_widgets_hear_about_the_change_at_once() {
+    let (_host, service) = service_with(vec![ethernet()]);
+    let mut events = service.subscribe();
+
+    service
+        .handle(apply(
+            ETHERNET,
+            fixed([192, 168, 1, 77], 24, None),
+            Some(vec![]),
+        ))
+        .await
+        .expect("applied");
+
+    let Ok(Event::IpConfigAdaptersChanged(AdaptersReply { adapters })) = events.try_recv() else {
+        panic!("expected adapters changed");
+    };
+    assert_eq!(
+        adapters[0].addresses[0].address,
+        Ipv4Addr::new(192, 168, 1, 77)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_applied_change_is_announced_once() {
+    let (_host, service) = service_with(vec![ethernet()]);
+    service.start_watching();
+    let mut events = service.subscribe();
+
+    service
+        .handle(apply(
+            ETHERNET,
+            fixed([192, 168, 1, 77], 24, None),
+            Some(vec![]),
+        ))
+        .await
+        .expect("applied");
+    tokio::time::sleep(Duration::from_secs(10)).await;
+
+    assert!(events.try_recv().is_ok());
+    assert!(events.try_recv().is_err(), "the watcher must not repeat it");
+}
+
+#[tokio::test]
+async fn renews_the_lease_of_a_dhcp_adapter() {
+    let (host, service) = service_with(vec![ethernet(), usb_ethernet()]);
+
+    let renewed = service
+        .handle(Request::IpConfigRenew(AdapterRequest {
+            adapter_id: ETHERNET.into(),
+        }))
+        .await;
+    let fixed_one = service
+        .handle(Request::IpConfigRenew(AdapterRequest {
+            adapter_id: USB.into(),
+        }))
+        .await;
+
+    assert!(
+        matches!(renewed, Ok(Reply::IpConfigRenewed(_))),
+        "{renewed:?}"
+    );
+    assert_eq!(fixed_one.unwrap_err().code, "not_dhcp");
+    assert_eq!(host.recorded_renewals(), vec![ETHERNET.to_string()]);
+}
+
+async fn check(service: &Service, address: [u8; 4]) -> AddressCheck {
+    let reply = service
+        .handle(Request::IpConfigCheckAddress(CheckAddressRequest {
+            adapter_id: ETHERNET.into(),
+            address: Ipv4Addr::from(address),
+        }))
+        .await;
+    let Ok(Reply::IpConfigAddressChecked(CheckAddressReply { result })) = reply else {
+        panic!("expected a check result, got {reply:?}");
+    };
+    result
+}
+
+#[tokio::test]
+async fn warns_when_a_fixed_address_already_answers() {
+    let (host, service) = service_with(vec![ethernet()]);
+    host.set_answering(vec![Ipv4Addr::new(192, 168, 1, 40)]);
+
+    assert_eq!(
+        check(&service, [192, 168, 1, 40]).await,
+        AddressCheck::InUse
+    );
+    assert_eq!(check(&service, [192, 168, 1, 41]).await, AddressCheck::Free);
+    // The adapter's own address is not someone else's.
+    host.set_answering(vec![Ipv4Addr::new(192, 168, 1, 23)]);
+    assert_eq!(check(&service, [192, 168, 1, 23]).await, AddressCheck::Free);
+    // Another subnet can't be asked from here.
+    assert_eq!(
+        check(&service, [10, 0, 0, 5]).await,
+        AddressCheck::NotChecked
+    );
 }
