@@ -36,6 +36,30 @@ export const en = {
   toolbox: {
     title: 'Network Toolbox',
     widgetLabel: 'Network toolbox widget',
+    tools: 'Tools',
+    running: 'Running',
+    unavailable: 'Not available yet',
+  },
+  /** Tool names as the Toolbox tiles show them, by tool id. */
+  tools: {
+    'ip-config': 'IP Config',
+    dhcp: 'DHCP Server',
+    scanner: 'IP Scanner',
+    ping: 'Ping & Trace',
+    ports: 'Port Check',
+    tftp: 'TFTP Server',
+    syslog: 'Syslog',
+    quick: 'Quick Actions',
+    wol: 'Wake-on-LAN',
+    'extra-ip': 'Extra IPs',
+    subnet: 'Subnet Calc',
+    dns: 'DNS Lookup',
+    traffic: 'Traffic',
+    wifi: 'Wi-Fi',
+    hosts: 'Hosts File',
+    'speed-test': 'Speed Test',
+    sharing: 'Internet Sharing',
+    neighbors: 'Neighbors CDP/LLDP',
   },
 };
 

@@ -40,6 +40,9 @@ pub const DEFAULT_ENDPOINT: &str = "/tmp/matools-service.sock";
 pub enum Request {
     #[serde(rename = "service.status")]
     ServiceStatus,
+    /// Which servers are running now.
+    #[serde(rename = "service.servers")]
+    RunningServers,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -48,6 +51,8 @@ pub enum Request {
 pub enum Reply {
     #[serde(rename = "service.status")]
     ServiceStatus(service::StatusReply),
+    #[serde(rename = "service.servers")]
+    RunningServers(service::RunningServersReply),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -58,6 +63,9 @@ pub enum Reply {
 pub enum Event {
     #[serde(rename = "service.stopping")]
     ServiceStopping,
+    /// A server started or stopped.
+    #[serde(rename = "server.changed")]
+    ServerChanged(service::ServerChange),
 }
 
 /// Why a request could not be carried out.

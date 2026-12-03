@@ -6,6 +6,7 @@
 //! icon shows, hides and quits all widgets.
 
 mod commands;
+mod relay;
 mod status;
 mod tray;
 mod widgets;
@@ -45,6 +46,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::service_status,
             commands::start_service,
+            commands::running_servers,
             widgets::widget_state,
             widgets::widget_show,
             widgets::widget_set_pinned,
@@ -74,6 +76,7 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     let settings = SettingsFile::load(app.path().app_config_dir()?.join("settings.json"));
     app.manage(Desktop::new(settings));
     tray::create(app)?;
+    relay::start(app.clone());
 
     let widgets = app.state::<Desktop>().widgets_at_start(launch);
     tracing::info!(?launch, count = widgets.len(), "opening widgets");

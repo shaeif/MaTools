@@ -12,3 +12,30 @@ pub struct StatusReply {
     /// Whole seconds since the service started, by the host clock.
     pub uptime_seconds: u64,
 }
+
+/// A server the service can run. Mirrors `ServerName` in
+/// `app/src/lib/service/client.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Server {
+    Dhcp,
+    Tftp,
+    Syslog,
+    /// Neighbor Discovery's listener (and its optional LLDP announcements).
+    Neighbors,
+    /// The iperf3 server of Speed Test.
+    Iperf,
+}
+
+/// Reply to [`crate::Request::RunningServers`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunningServersReply {
+    pub running: Vec<Server>,
+}
+
+/// [`crate::Event::ServerChanged`]: a server started or stopped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerChange {
+    pub server: Server,
+    pub running: bool,
+}

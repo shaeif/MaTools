@@ -46,7 +46,9 @@ async fn app_gets_the_service_status_over_the_local_endpoint() {
     let mut client = Client::connect(&endpoint).await.expect("connect");
     let reply = client.request(Request::ServiceStatus).await.expect("reply");
 
-    let Reply::ServiceStatus(status) = reply;
+    let Reply::ServiceStatus(status) = reply else {
+        panic!("expected a status reply, got {reply:?}");
+    };
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
 }
 

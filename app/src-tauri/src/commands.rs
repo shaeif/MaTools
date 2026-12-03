@@ -4,7 +4,7 @@
 //! are in [`crate::widgets`].
 
 use matools_client::{Client, ClientError};
-use matools_protocol::service::StatusReply;
+use matools_protocol::service::{Server, StatusReply};
 use matools_protocol::{DEFAULT_ENDPOINT, PROTOCOL_VERSION, Reply, Request};
 
 use crate::status::{self, ServiceStatus};
@@ -23,8 +23,30 @@ pub async fn service_status() -> ServiceStatus {
 
 async fn ask_status() -> Result<StatusReply, ClientError> {
     let mut client = Client::connect(DEFAULT_ENDPOINT).await?;
-    let Reply::ServiceStatus(status) = client.request(Request::ServiceStatus).await?;
-    Ok(status)
+    match client.request(Request::ServiceStatus).await? {
+        Reply::ServiceStatus(status) => Ok(status),
+        other => Err(ClientError::UnexpectedReply(Box::new(other))),
+    }
+}
+
+/// The servers running in the MaTools Service; none if it is not running.
+#[tauri::command]
+pub async fn running_servers() -> Vec<Server> {
+    let ask = async {
+        let mut client = Client::connect(DEFAULT_ENDPOINT).await?;
+        match client.request(Request::RunningServers).await? {
+            Reply::RunningServers(reply) => Ok(reply.running),
+            other => Err(ClientError::UnexpectedReply(Box::new(other))),
+        }
+    };
+    match ask.await {
+        Ok(running) => running,
+        Err(ClientError::NotRunning) => Vec::new(),
+        Err(error) => {
+            tracing::warn!(%error, "could not ask which servers are running");
+            Vec::new()
+        }
+    }
 }
 
 /// Asks Windows to start the MaTools Service. `false` if it could not.
