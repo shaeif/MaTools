@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NetWidget – subnet calculator</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#005FB8}a:hover{color:#003E7A}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 424px; height: 580px; box-sizing: border-box; padding: 24px; background: #DCE4EC; font-family: 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif">
+<section aria-label="Subnet calculator widget" style="width: 376px; height: 532px; box-sizing: border-box; background: #FBFBFB; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.10); padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; color: #1B1B1B; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; height: 28px; flex: none"><div style="width: 20px; height: 20px; border-radius: 4px; background: #005FB8; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01"></path></svg></div><div style="font-size: 13px; font-weight: 600; flex: 1">Subnet Calculator</div><button aria-label="More options" style="width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: #5D5D5D"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg></button></div><div style="display: flex; gap: 8px; align-items: flex-end"><div style="display: flex; flex-direction: column; gap: 3px; flex: 1"><label for="sc-in" style="font-size: 11px; color: #5D5D5D">Address / prefix or mask</label><input id="sc-in" value="{{input}}" onChange="{{onInput}}" style="height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid #E3E3E3; border-bottom-color: #8A8A8A; border-radius: 4px; background: #FFFFFF; color: #1B1B1B; font: 12.5px 'JetBrains Mono', Consolas, monospace; min-width: 0; width: 100%; height: 34px; font-size: 14px"></div></div><div style="display: flex; align-items: center; gap: 10px"><label for="sc-range" style="font-size: 11px; color: #5D5D5D; width: 48px">Prefix</label><input id="sc-range" type="range" min="1" max="32" value="{{prefix}}" onChange="{{onPrefix}}" style="flex: 1; accent-color: #005FB8"><span style="font: 600 13px 'JetBrains Mono', Consolas, monospace; width: 34px; text-align: right">/{{prefix}}</span></div><sc-if value="{{bad}}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding: 6px 10px; border-radius: 4px; background: #FDE7E9; color: #A4262C; font-size: 12px">Type an address like 192.168.50.10/24 or 10.0.0.1 255.255.0.0</div></sc-if><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px"><sc-for list="{{rows}}" as="item" hint-placeholder-count="8"><div style="display: flex; flex-direction: column; padding: 5px 8px; border-radius: 4px; background: #F3F3F3"><span style="font-size: 11px; color: #5D5D5D">{{item.k}}</span><span style="font: 500 13px 'JetBrains Mono', Consolas, monospace">{{item.v}}</span></div></sc-for></div><div style="font: 11.5px 'JetBrains Mono', Consolas, monospace; color: #5D5D5D; padding: 0 2px">{{maskBin}}</div><div style="border-top: 1px solid #E3E3E3"></div><div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 12px; font-weight: 600; flex: 1">Split into smaller subnets</span><label for="sc-split" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Split prefix</label><div style="position: relative; width: 76px"><select id="sc-split" value="{{splitStr}}" onChange="{{onSplit}}" style="width: 100%; height: 28px; appearance: none; -webkit-appearance: none; padding: 0 22px 0 8px; border: 1px solid #E3E3E3; border-bottom-color: #8A8A8A; border-radius: 4px; background: #FFFFFF; color: #1B1B1B; font: 12.5px 'JetBrains Mono', Consolas, monospace"><sc-for list="{{splitOpts}}" as="item" hint-placeholder-count="4"><option value="{{item.v}}">/{{item.v}}</option></sc-for></select><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#5D5D5D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; right: 8px; top: 9px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg></div></div><div style="display: flex; flex-direction: column; gap: 2px"><sc-for list="{{subs}}" as="item" hint-placeholder-count="4"><div style="display: flex; gap: 8px; padding: 3px 8px; font: 12px 'JetBrains Mono', Consolas, monospace"><span style="flex: 1">{{item.net}}</span><span style="color: #5D5D5D">{{item.range}}</span></div></sc-for><span style="font-size: 11.5px; color: #5D5D5D; padding: 0 8px">{{subMore}}</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":424,"height":580}}'>
+class Component extends DCLogic {
+  parse(str) {
+    const m = String(str).trim().match(/^(\d{1,3}(?:\.\d{1,3}){3})\s*(?:\/\s*(\d{1,2})|\s+(\d{1,3}(?:\.\d{1,3}){3}))?$/);
+    if (!m) return null;
+    const oct = m[1].split('.').map(Number);
+    if (oct.some((o) => o > 255)) return null;
+    const ip = ((oct[0] << 24) | (oct[1] << 16) | (oct[2] << 8) | oct[3]) >>> 0;
+    let p = 24;
+    if (m[2]) p = Number(m[2]);
+    else if (m[3]) {
+      const mo = m[3].split('.').map(Number);
+      const bits = mo.map((o) => ('00000000' + o.toString(2)).slice(-8)).join('');
+      if (!/^1+0*$/.test(bits)) return null;
+      p = bits.indexOf('0') === -1 ? 32 : bits.indexOf('0');
+    }
+    if (p < 1 || p > 32) return null;
+    return { ip, p };
+  }
+  ipStr(n) { return [24, 16, 8, 0].map((s) => (n >>> s) & 255).join('.'); }
+  maskOf(p) { return p === 0 ? 0 : (0xFFFFFFFF << (32 - p)) >>> 0; }
+  renderVals() {
+    const s = Object.assign({ input: '192.168.50.10/24', split: 26 }, this.state || {});
+    const r = this.parse(s.input);
+    const ok = !!r;
+    const ip = ok ? r.ip : 0, p = ok ? r.p : 24;
+    const mask = this.maskOf(p), wild = (~mask) >>> 0;
+    const net = (ip & mask) >>> 0, bc = (net | wild) >>> 0;
+    const hosts = p >= 31 ? (p === 32 ? 1 : 2) : Math.pow(2, 32 - p) - 2;
+    const first = p >= 31 ? net : net + 1, last = p >= 31 ? bc : bc - 1;
+    const o1 = ip >>> 24, o2 = (ip >>> 16) & 255;
+    const priv = o1 === 10 || (o1 === 172 && o2 >= 16 && o2 <= 31) || (o1 === 192 && o2 === 168);
+    const cls = o1 < 128 ? 'A' : o1 < 192 ? 'B' : o1 < 224 ? 'C' : o1 < 240 ? 'D' : 'E';
+    const rows = ok ? [
+      { k: 'Network', v: this.ipStr(net) + '/' + p }, { k: 'Broadcast', v: this.ipStr(bc) },
+      { k: 'First host', v: this.ipStr(first) }, { k: 'Last host', v: this.ipStr(last) },
+      { k: 'Usable hosts', v: hosts.toLocaleString('en-US') }, { k: 'Subnet mask', v: this.ipStr(mask) },
+      { k: 'Wildcard', v: this.ipStr(wild) }, { k: 'Type', v: 'Class ' + cls + (priv ? ' · private' : ' · public') }
+    ] : [];
+    const maskBin = ok ? 'Mask ' + [24, 16, 8, 0].map((sh) => ('00000000' + ((mask >>> sh) & 255).toString(2)).slice(-8)).join('.') : '';
+    const splitOpts = [];
+    for (let q = p + 1; q <= Math.min(32, p + 8); q++) splitOpts.push({ v: String(q) });
+    const sp = Math.max(p + 1, Math.min(s.split, 32));
+    const count = Math.pow(2, sp - p), size = Math.pow(2, 32 - sp);
+    const subs = [];
+    for (let i = 0; ok && p < 32 && i < Math.min(4, count); i++) {
+      const n = (net + i * size) >>> 0, b = (n + size - 1) >>> 0;
+      subs.push({ net: this.ipStr(n) + '/' + sp, range: size > 2 ? this.ipStr(n + 1) + ' – ' + this.ipStr(b - 1).split('.').pop() : this.ipStr(n) });
+    }
+    const self = this;
+    return {
+      input: s.input, prefix: String(p), bad: !ok, rows, maskBin,
+      splitOpts, splitStr: String(sp), subs,
+      subMore: ok && p < 32 ? (count > 4 ? 'and ' + (count - 4).toLocaleString('en-US') + ' more · ' : '') + count.toLocaleString('en-US') + ' subnets of ' + (size > 2 ? size - 2 : size) + ' hosts' : '',
+      onInput: (e) => self.setState(Object.assign({}, s, { input: e.target.value })),
+      onPrefix: (e) => self.setState(Object.assign({}, s, { input: self.ipStr(ip) + '/' + e.target.value, split: Math.max(Number(e.target.value) + 2, s.split) })),
+      onSplit: (e) => self.setState(Object.assign({}, s, { split: Number(e.target.value) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

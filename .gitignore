@@ -1,0 +1,8 @@
+# Build output
+bin/
+obj/
+*.user
+.vs/
+# OS
+Thumbs.db
+.DS_Store

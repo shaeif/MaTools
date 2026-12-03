@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NetWidget – large widget</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#005FB8}a:hover{color:#003E7A}
+input:disabled{cursor:not-allowed}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 424px; height: 508px; box-sizing: border-box; padding: 24px; background: {{t.desk}}; font-family: 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif">
+<section aria-label="Network widget" style="position: relative; width: 376px; height: 460px; box-sizing: border-box; background: {{t.card}}; border: 1px solid {{t.border}}; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.10); padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; color: {{t.text}}">
+
+<div style="display: flex; align-items: center; gap: 8px; height: 28px">
+<div style="width: 20px; height: 20px; border-radius: 4px; background: {{t.accent}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{t.onAccent}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"></rect><rect x="3" y="16" width="6" height="5" rx="1"></rect><rect x="15" y="16" width="6" height="5" rx="1"></rect><path d="M12 8v4M6 16v-4h12v4"></path></svg>
+</div>
+<div style="font-size: 13px; font-weight: 600; flex: 1">Network</div>
+<button aria-label="Refresh" style="width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.sub}}">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg>
+</button>
+<button aria-label="Keep on top" aria-pressed="{{pinnedStr}}" onClick="{{togglePin}}" style="width: 28px; height: 28px; border: 0; border-radius: 4px; background: {{pinBg}}; display: flex; align-items: center; justify-content: center; color: {{pinFg}}">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 7 3 3H7l3-3-1-7z"></path><path d="M12 13v8"></path></svg>
+</button>
+<button aria-label="More options" style="width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.sub}}">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
+</button>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="nw-adapter" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Network adapter</label>
+<div style="position: relative">
+<select id="nw-adapter" value="{{adapterStr}}" onChange="{{pickAdapter}}" style="width: 100%; height: 32px; appearance: none; -webkit-appearance: none; box-sizing: border-box; padding: 0 32px 0 10px; border: 1px solid {{t.ctrlB}}; border-bottom-color: {{t.ctrlLine}}; border-radius: 4px; background: {{t.ctrl}}; color: {{t.text}}; font: 600 13px 'Segoe UI Variable Text', 'Segoe UI', Inter, sans-serif">
+<sc-for list="{{adapters}}" as="item" hint-placeholder-count="3">
+<option value="{{item.idx}}">{{item.name}} – {{item.desc}}</option>
+</sc-for>
+</select>
+<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="{{t.sub}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; right: 11px; top: 10px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: {{t.sub}}; height: 18px">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: {{dotColor}}; flex: none"></span>
+<span>{{live.status}} · {{live.speed}}</span>
+<span>·</span>
+<span style="font-family: 'JetBrains Mono', Consolas, monospace; color: {{t.text}}">{{live.cidr}}</span>
+<span style="margin-left: auto; padding: 1px 8px; border-radius: 10px; background: {{t.soft}}; color: {{t.accentText}}; font-weight: 600; font-size: 11px">{{live.modeLabel}}</span>
+</div>
+</div>
+
+<div role="group" aria-label="Address mode" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 6px; background: {{t.seg}}">
+<button aria-pressed="{{isDhcpStr}}" onClick="{{setDhcp}}" style="height: 28px; border: 0; border-radius: 4px; font-size: 12.5px; font-weight: 600; background: {{dhcpBg}}; color: {{dhcpFg}}; box-shadow: {{dhcpShadow}}">DHCP (automatic)</button>
+<button aria-pressed="{{isStaticStr}}" onClick="{{setStatic}}" style="height: 28px; border: 0; border-radius: 4px; font-size: 12.5px; font-weight: 600; background: {{staticBg}}; color: {{staticFg}}; box-shadow: {{staticShadow}}">Static IP</button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 8px">
+<sc-for list="{{fields}}" as="item" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 3px; opacity: {{item.opacity}}">
+<label for="{{item.id}}" style="font-size: 11px; color: {{t.sub}}">{{item.label}}</label>
+<sc-if value="{{item.isToggle}}" hint-placeholder-val="{{ false }}">
+<button id="{{item.id}}" aria-pressed="{{autoDnsStr}}" onClick="{{toggleDns}}" disabled="{{isStatic}}" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: {{t.text}}; font-size: 12.5px">
+<span style="position: relative; width: 36px; height: 18px; border-radius: 9px; box-sizing: border-box; border: 1px solid {{trackBorder}}; background: {{trackBg}}; flex: none">
+<span style="position: absolute; top: 3px; left: {{knobLeft}}; width: 10px; height: 10px; border-radius: 50%; background: {{knobBg}}"></span>
+</span>
+{{autoDnsLabel}}
+</button>
+</sc-if>
+<sc-if value="{{item.isInput}}" hint-placeholder-val="{{ true }}">
+<input id="{{item.id}}" value="{{item.value}}" onChange="{{item.onChange}}" disabled="{{item.disabled}}" placeholder="{{item.placeholder}}" style="height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid {{t.ctrlB}}; border-bottom-color: {{t.ctrlLine}}; border-radius: 4px; background: {{t.ctrl}}; color: {{t.text}}; font: 13px 'JetBrains Mono', Consolas, monospace; min-width: 0">
+</sc-if>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<span style="font-size: 11px; color: {{t.sub}}; margin-right: 2px">Presets</span>
+<sc-for list="{{presets}}" as="item" hint-placeholder-count="3">
+<button onClick="{{item.pick}}" aria-pressed="{{item.pressed}}" style="height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid {{item.border}}; background: {{item.bg}}; color: {{item.fg}}; font-size: 12px; font-weight: 500">{{item.label}}</button>
+</sc-for>
+<button style="height: 26px; padding: 0 10px; border-radius: 13px; border: 1px dashed {{t.ctrlLine}}; background: transparent; color: {{t.sub}}; font-size: 12px">+ Save</button>
+</div>
+
+<div style="margin-top: auto; min-height: 34px; display: flex; align-items: center">
+<sc-if value="{{confirming}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 6px; background: {{t.soft}}; min-width: 0">
+<span style="flex: 1; font-size: 12px; color: {{t.text}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{confirmText}}</span>
+<button onClick="{{cancel}}" style="height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid {{t.ctrlB}}; background: {{t.ctrl}}; color: {{t.text}}; font-size: 12px">Cancel</button>
+<button onClick="{{confirmApply}}" style="height: 28px; padding: 0 12px; border-radius: 4px; border: 0; background: {{t.accent}}; color: {{t.onAccent}}; font-size: 12px; font-weight: 600">Confirm</button>
+</div>
+</sc-if>
+<sc-if value="{{notConfirming}}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; display: flex; align-items: center; gap: 8px">
+<button onClick="{{apply}}" style="height: 32px; padding: 0 18px; border-radius: 4px; border: 0; background: {{t.accent}}; color: {{t.onAccent}}; font-size: 13px; font-weight: 600">Apply</button>
+<button onClick="{{renew}}" disabled="{{isStatic}}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid {{t.ctrlB}}; background: {{t.ctrl}}; color: {{t.text}}; font-size: 13px; opacity: {{renewOpacity}}">Renew lease</button>
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+<span role="status" style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 12px; color: {{t.okText}}">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+{{toast}}
+</span>
+</sc-if>
+</div>
+</sc-if>
+</div>
+
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":424,"height":508}}'>
+class Component extends DCLogic {
+  data() {
+    return [
+      { name: 'Ethernet', desc: 'Intel I219-V', status: 'Connected', speed: '1 Gbps', mode: 'dhcp', ip: '192.168.1.23', mask: '255.255.255.0', gw: '192.168.1.1', dns1: '192.168.1.1', dns2: '', autoDns: true },
+      { name: 'Wi-Fi', desc: 'Intel Wi-Fi 6 AX201', status: 'Connected', speed: '866 Mbps', mode: 'dhcp', ip: '10.0.0.42', mask: '255.255.255.0', gw: '10.0.0.1', dns1: '10.0.0.1', dns2: '', autoDns: true },
+      { name: 'Ethernet 2', desc: 'USB 2.5GbE', status: 'Disconnected', speed: 'no link', mode: 'static', ip: '172.16.5.10', mask: '255.255.0.0', gw: '172.16.0.1', dns1: '1.1.1.1', dns2: '8.8.8.8', autoDns: false }
+    ];
+  }
+  presetList() {
+    return [
+      { label: 'Home', mode: 'dhcp', autoDns: true },
+      { label: 'Office', mode: 'static', ip: '192.168.10.50', mask: '255.255.255.0', gw: '192.168.10.1', dns1: '192.168.10.2', dns2: '1.1.1.1', autoDns: false },
+      { label: 'Lab 10.0.0.x', mode: 'static', ip: '10.0.0.200', mask: '255.255.255.0', gw: '', dns1: '', dns2: '', autoDns: false }
+    ];
+  }
+  prefix(mask) {
+    const parts = String(mask || '').split('.');
+    if (parts.length !== 4) return '';
+    let n = 0;
+    parts.forEach((p) => { let v = parseInt(p, 10) || 0; while (v) { n += v & 1; v >>= 1; } });
+    return n;
+  }
+  st() {
+    const a = this.data()[0];
+    return Object.assign({ adapter: 0, pinned: true, confirming: false, toast: '', preset: 0, live: null,
+      mode: a.mode, ip: a.ip, mask: a.mask, gw: a.gw, dns1: a.dns1, dns2: a.dns2, autoDns: a.autoDns }, this.state || {});
+  }
+  theme() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    return dark
+      ? { desk: '#1A1E23', card: '#2B2B2B', border: 'rgba(255,255,255,0.08)', text: '#FFFFFF', sub: '#C8C8C8', ctrl: '#363636', ctrlB: '#454545', ctrlLine: '#9A9A9A', seg: '#1F1F1F', segOn: '#3A3A3A', accent: '#60CDFF', onAccent: '#000000', accentText: '#99DDFF', soft: '#203645', ok: '#6CCB5F', okText: '#8FDB84', off: '#9A9A9A', chip: '#363636' }
+      : { desk: '#DCE4EC', card: '#FBFBFB', border: 'rgba(0,0,0,0.08)', text: '#1B1B1B', sub: '#5D5D5D', ctrl: '#FFFFFF', ctrlB: '#E3E3E3', ctrlLine: '#8A8A8A', seg: '#EDEDED', segOn: '#FFFFFF', accent: '#005FB8', onAccent: '#FFFFFF', accentText: '#004A90', soft: '#E6F0FA', ok: '#0F7B0F', okText: '#0E6B0E', off: '#8A8A8A', chip: '#F0F0F0' };
+  }
+  renderVals() {
+    const t = this.theme();
+    const s = this.st();
+    const list = this.data();
+    const a = list[s.adapter];
+    const isStatic = s.mode === 'static';
+    const set = (patch) => this.setState(Object.assign({}, this.st(), patch));
+
+    const liveSrc = s.live || { mode: a.mode, ip: a.ip, mask: a.mask };
+    const live = {
+      status: a.status, speed: a.speed,
+      cidr: liveSrc.ip + '/' + this.prefix(liveSrc.mask),
+      modeLabel: liveSrc.mode === 'static' ? 'Static' : 'DHCP'
+    };
+
+    const field = (id, label, key, enabled, placeholder) => ({
+      id: 'nw-' + id, label, isInput: true, isToggle: false,
+      value: s[key] || '', placeholder: placeholder || '',
+      disabled: !enabled, opacity: enabled ? '1' : '0.55',
+      onChange: (e) => set({ [key]: e.target.value, preset: -1, toast: '' })
+    });
+    const dnsOn = isStatic || !s.autoDns;
+    const fields = [
+      field('ip', 'IP address', 'ip', isStatic),
+      field('mask', 'Subnet mask or prefix', 'mask', isStatic),
+      field('gw', 'Gateway', 'gw', isStatic, 'none'),
+      { id: 'nw-dns-auto', label: 'DNS', isInput: false, isToggle: true, opacity: isStatic ? '0.55' : '1' },
+      field('dns1', 'Preferred DNS', 'dns1', dnsOn, 'none'),
+      field('dns2', 'Alternate DNS', 'dns2', dnsOn, 'optional')
+    ];
+
+    const autoDns = !isStatic && s.autoDns;
+    const presets = this.presetList().map((p, i) => {
+      const on = s.preset === i;
+      return {
+        label: p.label, pressed: on ? 'true' : 'false',
+        bg: on ? t.accent : t.chip, fg: on ? t.onAccent : t.text, border: on ? t.accent : t.ctrlB,
+        pick: () => set(Object.assign({ preset: i, toast: '', confirming: false },
+          p.mode === 'dhcp' ? { mode: 'dhcp', autoDns: true } : { mode: 'static', ip: p.ip, mask: p.mask, gw: p.gw, dns1: p.dns1, dns2: p.dns2, autoDns: false }))
+      };
+    });
+
+    const confirmText = isStatic
+      ? 'Set ' + a.name + ' to ' + s.ip + '/' + this.prefix(s.mask) + (s.gw ? ' via ' + s.gw : '') + '?'
+      : 'Switch ' + a.name + ' to DHCP?';
+
+    const segOn = (on) => ({ bg: on ? t.segOn : 'transparent', fg: on ? t.text : t.sub, sh: on ? '0 1px 2px rgba(0,0,0,0.12)' : 'none' });
+    const d = segOn(!isStatic), st = segOn(isStatic);
+
+    return {
+      t, live,
+      adapters: list.map((x, i) => ({ idx: String(i), name: x.name, desc: x.desc })),
+      adapterStr: String(s.adapter),
+      dotColor: a.status === 'Connected' ? t.ok : t.off,
+      pickAdapter: (e) => {
+        const i = parseInt(e.target.value, 10) || 0; const x = list[i];
+        set({ adapter: i, mode: x.mode, ip: x.ip, mask: x.mask, gw: x.gw, dns1: x.dns1, dns2: x.dns2, autoDns: x.autoDns, preset: -1, toast: '', confirming: false, live: null });
+      },
+      pinnedStr: s.pinned ? 'true' : 'false',
+      pinBg: s.pinned ? t.soft : 'transparent', pinFg: s.pinned ? t.accentText : t.sub,
+      togglePin: () => set({ pinned: !s.pinned }),
+      isStatic, isDhcpStr: isStatic ? 'false' : 'true', isStaticStr: isStatic ? 'true' : 'false',
+      dhcpBg: d.bg, dhcpFg: d.fg, dhcpShadow: d.sh, staticBg: st.bg, staticFg: st.fg, staticShadow: st.sh,
+      setDhcp: () => set({ mode: 'dhcp', autoDns: true, preset: -1, toast: '' }),
+      setStatic: () => set({ mode: 'static', autoDns: false, preset: -1, toast: '' }),
+      fields,
+      autoDnsStr: autoDns ? 'true' : 'false', autoDnsLabel: autoDns ? 'Automatic' : 'Manual',
+      trackBg: autoDns ? t.accent : 'transparent', trackBorder: autoDns ? t.accent : t.ctrlLine,
+      knobBg: autoDns ? t.onAccent : t.ctrlLine, knobLeft: autoDns ? '21px' : '3px',
+      toggleDns: () => { if (!isStatic) set({ autoDns: !s.autoDns, toast: '' }); },
+      presets,
+      confirming: s.confirming, notConfirming: !s.confirming, confirmText,
+      apply: () => set({ confirming: true, toast: '' }),
+      cancel: () => set({ confirming: false }),
+      confirmApply: () => set({ confirming: false, toast: 'Applied', live: { mode: s.mode, ip: isStatic ? s.ip : a.ip, mask: isStatic ? s.mask : a.mask } }),
+      renew: () => set({ toast: 'Lease renewed' }),
+      renewOpacity: isStatic ? '0.5' : '1',
+      hasToast: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

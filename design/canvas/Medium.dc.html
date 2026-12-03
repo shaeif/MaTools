@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NetWidget – medium widget</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#005FB8}a:hover{color:#003E7A}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 424px; height: 228px; box-sizing: border-box; padding: 24px; background: #DCE4EC; font-family: 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif">
+<section aria-label="Network widget" style="width: 376px; height: 180px; box-sizing: border-box; background: #FBFBFB; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.10); padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; color: #1B1B1B">
+
+<div style="display: flex; align-items: center; gap: 8px; height: 24px">
+<div style="width: 20px; height: 20px; border-radius: 4px; background: #005FB8; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"></rect><rect x="3" y="16" width="6" height="5" rx="1"></rect><rect x="15" y="16" width="6" height="5" rx="1"></rect><path d="M12 8v4M6 16v-4h12v4"></path></svg>
+</div>
+<div style="font-size: 13px; font-weight: 600; flex: 1">Network</div>
+<button aria-label="More options" style="width: 28px; height: 24px; border: 0; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: #5D5D5D">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
+</button>
+</div>
+
+<div style="display: flex; align-items: flex-end; gap: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5D5D5D">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: #0F7B0F"></span>
+Ethernet · Connected · 1 Gbps
+</div>
+<div style="font: 500 24px 'JetBrains Mono', Consolas, monospace; letter-spacing: -0.5px">{{ip}}<span style="color: #5D5D5D; font-size: 16px">{{prefix}}</span></div>
+<div style="font-size: 12px; color: #5D5D5D">Gateway <span style="font-family: 'JetBrains Mono', Consolas, monospace; color: #1B1B1B">{{gw}}</span></div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+<span style="padding: 2px 10px; border-radius: 10px; background: #E6F0FA; color: #004A90; font-weight: 600; font-size: 11px">{{modeLabel}}</span>
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+<span role="status" style="display: flex; align-items: center; gap: 4px; font-size: 11px; color: #0E6B0E">
+<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+{{toast}}
+</span>
+</sc-if>
+</div>
+</div>
+
+<div style="margin-top: auto; display: flex; align-items: center; gap: 6px">
+<sc-for list="{{presets}}" as="item" hint-placeholder-count="3">
+<button onClick="{{item.pick}}" aria-pressed="{{item.pressed}}" style="height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid {{item.border}}; background: {{item.bg}}; color: {{item.fg}}; font-size: 12px; font-weight: 500">{{item.label}}</button>
+</sc-for>
+<button aria-label="Open full settings" style="margin-left: auto; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #E3E3E3; background: #FFFFFF; color: #1B1B1B; font-size: 12px">Edit…</button>
+</div>
+
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":424,"height":228}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const list = [
+      { label: 'Home', mode: 'DHCP', ip: '192.168.1.23', prefix: '/24', gw: '192.168.1.1' },
+      { label: 'Office', mode: 'Static', ip: '192.168.10.50', prefix: '/24', gw: '192.168.10.1' },
+      { label: 'Lab', mode: 'Static', ip: '10.0.0.200', prefix: '/24', gw: 'none' }
+    ];
+    const s = Object.assign({ sel: 0, toast: '' }, this.state || {});
+    const cur = list[s.sel];
+    return {
+      ip: cur.ip, prefix: cur.prefix, gw: cur.gw, modeLabel: cur.mode,
+      hasToast: !!s.toast, toast: s.toast,
+      presets: list.map((p, i) => {
+        const on = s.sel === i;
+        return {
+          label: p.label, pressed: on ? 'true' : 'false',
+          bg: on ? '#005FB8' : '#F0F0F0', fg: on ? '#FFFFFF' : '#1B1B1B', border: on ? '#005FB8' : '#E3E3E3',
+          pick: () => this.setState({ sel: i, toast: on ? '' : 'Applied ' + p.label })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
