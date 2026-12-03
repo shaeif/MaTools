@@ -15,6 +15,7 @@ matools-host.workspace = true
 matools-netlogic.workspace = true
 matools-logging.workspace = true
 tokio.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 

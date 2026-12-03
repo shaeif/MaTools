@@ -7,6 +7,7 @@
 mod adapters;
 mod clock;
 mod firewall;
+mod storage;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -25,6 +26,8 @@ struct State {
     renewals: Vec<String>,
     /// Addresses another device answers on.
     answering: Vec<std::net::Ipv4Addr>,
+    /// Stored documents by name.
+    documents: std::collections::HashMap<String, String>,
     /// Names of the firewall rules on the PC, one per rule.
     firewall_rules: Vec<String>,
     firewall_rule_removals: Vec<String>,
@@ -44,6 +47,7 @@ impl FakeHost {
                 ipv4_changes: Vec::new(),
                 renewals: Vec::new(),
                 answering: Vec::new(),
+                documents: Default::default(),
                 firewall_rules: Vec::new(),
                 firewall_rule_removals: Vec::new(),
             }),

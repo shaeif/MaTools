@@ -2066,6 +2066,7 @@ dependencies = [
  "matools-logging",
  "matools-netlogic",
  "matools-protocol",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",

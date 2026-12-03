@@ -4,6 +4,7 @@
 mod adapters;
 mod clock;
 mod firewall;
+mod storage;
 
 /// The PC the service is running on.
 #[derive(Debug, Default)]

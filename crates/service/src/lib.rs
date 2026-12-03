@@ -46,6 +46,7 @@ pub struct Service {
     started_at: SystemTime,
     events: broadcast::Sender<Event>,
     ip_config: tools::ip_config::State,
+    presets: tools::presets::State,
 }
 
 impl Service {
@@ -57,6 +58,7 @@ impl Service {
             started_at,
             events,
             ip_config: Default::default(),
+            presets: Default::default(),
         })
     }
 
@@ -83,6 +85,16 @@ impl Service {
                 tools::ip_config::check_address(self, request)
                     .await
                     .map(Reply::IpConfigAddressChecked)
+            }
+            Request::IpConfigPresets => tools::presets::list(self).map(Reply::IpConfigPresets),
+            Request::IpConfigSavePreset(request) => {
+                tools::presets::save(self, request).map(Reply::IpConfigPresets)
+            }
+            Request::IpConfigRenamePreset(request) => {
+                tools::presets::rename(self, request).map(Reply::IpConfigPresets)
+            }
+            Request::IpConfigDeletePreset(request) => {
+                tools::presets::delete(self, request).map(Reply::IpConfigPresets)
             }
         }
     }
