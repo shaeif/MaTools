@@ -1,0 +1,54 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type {
+  Preferences,
+  ThemeChoice,
+  WidgetSize,
+  WidgetState,
+  WidgetWindow,
+} from './widget-window';
+
+/**
+ * The real widget window: each method calls a Tauri command in
+ * app/src-tauri/src/widgets.rs, which acts on the window that called it.
+ */
+export class TauriWidgetWindow implements WidgetWindow {
+  state(): Promise<WidgetState> {
+    return invoke<WidgetState>('widget_state');
+  }
+
+  show(width: number, height: number): Promise<void> {
+    return invoke('widget_show', { width, height });
+  }
+
+  setPinned(pinned: boolean): Promise<void> {
+    return invoke('widget_set_pinned', { pinned });
+  }
+
+  changeSize(size: WidgetSize): Promise<void> {
+    return invoke('widget_change_size', { size });
+  }
+
+  close(): Promise<void> {
+    return invoke('widget_close');
+  }
+
+  openWidget(tool: string, size: WidgetSize): Promise<void> {
+    return invoke('open_widget', { tool, size });
+  }
+
+  setTheme(theme: ThemeChoice): Promise<void> {
+    return invoke('set_theme', { theme });
+  }
+
+  setRestoreAtSignIn(on: boolean): Promise<void> {
+    return invoke('set_restore_at_sign_in', { on });
+  }
+
+  onPreferencesChanged(listener: (preferences: Preferences) => void): () => void {
+    const stop = listen<Preferences>('preferences-changed', (event) => listener(event.payload));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }
+}

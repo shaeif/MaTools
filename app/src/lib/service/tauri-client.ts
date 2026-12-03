@@ -10,4 +10,12 @@ export class TauriServiceClient implements ServiceClient {
       return { state: 'not_running' };
     }
   }
+
+  async startService(): Promise<boolean> {
+    try {
+      return await invoke<boolean>('start_service');
+    } catch {
+      return false;
+    }
+  }
 }
