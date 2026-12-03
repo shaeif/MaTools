@@ -7,7 +7,10 @@
 mod adapters;
 mod clock;
 mod firewall;
+mod sockets;
 mod storage;
+
+pub use sockets::SentDatagram;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -16,6 +19,8 @@ use std::time::{Duration, SystemTime};
 #[derive(Debug)]
 pub struct FakeHost {
     state: Mutex<State>,
+    /// Apart from `state`: bound sockets hold on to it.
+    udp: std::sync::Arc<Mutex<sockets::Udp>>,
 }
 
 #[derive(Debug)]
@@ -53,6 +58,7 @@ impl FakeHost {
                 firewall_rule_removals: Vec::new(),
                 firewall_rule_additions: Vec::new(),
             }),
+            udp: Default::default(),
         }
     }
 

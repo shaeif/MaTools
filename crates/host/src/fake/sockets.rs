@@ -1,0 +1,135 @@
+use std::collections::HashMap;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::mpsc;
+
+use super::FakeHost;
+use crate::Sockets;
+use crate::sockets::{BoxFuture, UdpSocket};
+
+type Datagram = (Vec<u8>, SocketAddr);
+
+/// The fake's UDP "network": who is bound where, and what was sent.
+#[derive(Debug, Default)]
+pub(super) struct Udp {
+    bound: HashMap<SocketAddr, mpsc::UnboundedSender<Datagram>>,
+    in_use: Vec<SocketAddr>,
+    sent: Vec<SentDatagram>,
+}
+
+/// A datagram the service sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentDatagram {
+    pub from: SocketAddr,
+    pub to: SocketAddr,
+    pub data: Vec<u8>,
+}
+
+impl Sockets for FakeHost {
+    fn bind_udp(&self, local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
+        let mut udp = self.udp.lock().expect("fake udp");
+        if udp.in_use.contains(&local) || udp.bound.contains_key(&local) {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("{local} is in use"),
+            ));
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        udp.bound.insert(local, sender);
+        Ok(Box::new(FakeUdpSocket {
+            local,
+            udp: self.udp.clone(),
+            receiver: tokio::sync::Mutex::new(receiver),
+        }))
+    }
+}
+
+struct FakeUdpSocket {
+    local: SocketAddr,
+    udp: Arc<Mutex<Udp>>,
+    receiver: tokio::sync::Mutex<mpsc::UnboundedReceiver<Datagram>>,
+}
+
+impl UdpSocket for FakeUdpSocket {
+    fn recv_from<'a>(
+        &'a self,
+        buffer: &'a mut [u8],
+    ) -> BoxFuture<'a, io::Result<(usize, SocketAddr)>> {
+        Box::pin(async move {
+            let (data, from) = self
+                .receiver
+                .lock()
+                .await
+                .recv()
+                .await
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))?;
+            let length = data.len().min(buffer.len());
+            buffer[..length].copy_from_slice(&data[..length]);
+            Ok((length, from))
+        })
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        Ok(self.local)
+    }
+
+    fn send_to<'a>(&'a self, data: &'a [u8], to: SocketAddr) -> BoxFuture<'a, io::Result<usize>> {
+        Box::pin(async move {
+            self.udp.lock().expect("fake udp").sent.push(SentDatagram {
+                from: self.local,
+                to,
+                data: data.to_vec(),
+            });
+            Ok(data.len())
+        })
+    }
+}
+
+impl Drop for FakeUdpSocket {
+    fn drop(&mut self) {
+        if let Ok(mut udp) = self.udp.lock() {
+            udp.bound.remove(&self.local);
+        }
+    }
+}
+
+impl FakeHost {
+    /// A datagram arrives from the network for `to`. It reaches a socket bound
+    /// to that address and port, or to the unspecified address and that
+    /// port. Returns whether a socket got it.
+    pub fn deliver_udp(&self, from: SocketAddr, to: SocketAddr, data: &[u8]) -> bool {
+        let udp = self.udp.lock().expect("fake udp");
+        let wildcard = SocketAddr::new(
+            match to {
+                SocketAddr::V4(_) => std::net::Ipv4Addr::UNSPECIFIED.into(),
+                SocketAddr::V6(_) => std::net::Ipv6Addr::UNSPECIFIED.into(),
+            },
+            to.port(),
+        );
+        match udp.bound.get(&to).or_else(|| udp.bound.get(&wildcard)) {
+            Some(socket) => socket.send((data.to_vec(), from)).is_ok(),
+            None => false,
+        }
+    }
+
+    /// Another program holds this address and port, so binding it fails.
+    pub fn set_udp_in_use(&self, local: SocketAddr) {
+        self.udp.lock().expect("fake udp").in_use.push(local);
+    }
+
+    /// Whether a socket is bound to this address and port now.
+    pub fn udp_bound(&self, local: SocketAddr) -> bool {
+        self.udp
+            .lock()
+            .expect("fake udp")
+            .bound
+            .contains_key(&local)
+    }
+
+    /// Every datagram the service sent, in order.
+    pub fn recorded_udp_sent(&self) -> Vec<SentDatagram> {
+        self.udp.lock().expect("fake udp").sent.clone()
+    }
+}

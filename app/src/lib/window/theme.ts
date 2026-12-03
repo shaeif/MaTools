@@ -28,6 +28,12 @@ const light: ThemeColours = {
   off: '#8A8A8A',
   danger: '#C42B1C',
   warning: '#9D5D00',
+  'row-alt': '#F3F3F3',
+  'bad-soft': '#FDE7E9',
+  'bad-text': '#A4262C',
+  'warn-soft': '#FFF4CE',
+  'warn-text': '#5C4400',
+  'plain-soft': '#EDEDED',
 };
 
 const dark: ThemeColours = {
@@ -51,6 +57,12 @@ const dark: ThemeColours = {
   off: '#9A9A9A',
   danger: '#FF99A4',
   warning: '#FCE100',
+  'row-alt': 'rgba(255, 255, 255, 0.04)',
+  'bad-soft': '#442726',
+  'bad-text': '#FF99A4',
+  'warn-soft': '#433519',
+  'warn-text': '#FCE100',
+  'plain-soft': '#3A3A3A',
 };
 
 /** Whether the widget is drawn dark: the user's choice, else Windows'. */

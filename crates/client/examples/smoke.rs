@@ -53,6 +53,16 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         )
         .into());
     }
+
+    let reply = client.request(Request::SyslogState).await?;
+    let Reply::SyslogState(syslog) = reply else {
+        return Err(format!("expected the syslog state, got {reply:?}").into());
+    };
+    println!("syslog receiver running: {}", syslog.running);
+    let reply = client.request(Request::SyslogMessages).await?;
+    let Reply::SyslogMessages(_) = reply else {
+        return Err(format!("expected syslog messages, got {reply:?}").into());
+    };
     Ok(())
 }
 

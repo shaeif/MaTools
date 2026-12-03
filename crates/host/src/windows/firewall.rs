@@ -27,9 +27,12 @@ impl Firewall for WindowsHost {
     fn add_firewall_rule(&self, wanted: &InboundRule) -> io::Result<()> {
         let _com = Com::init();
         let rules = rules()?;
-        let (protocol, icmp) = match wanted.protocol {
-            RuleProtocol::IcmpV4Echo => (1, "8:*"),
-            RuleProtocol::IcmpV6Echo => (58, "128:*"),
+        // Protocol numbers: ICMP 1, TCP 6, UDP 17, ICMPv6 58.
+        let (protocol, icmp, port) = match wanted.protocol {
+            RuleProtocol::IcmpV4Echo => (1, Some("8:*"), None),
+            RuleProtocol::IcmpV6Echo => (58, Some("128:*"), None),
+            RuleProtocol::Udp(port) => (17, None, Some(port)),
+            RuleProtocol::Tcp(port) => (6, None, Some(port)),
         };
         unsafe {
             let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
@@ -37,7 +40,15 @@ impl Firewall for WindowsHost {
             rule.SetDescription(&BSTR::from(wanted.description.as_str()))?;
             rule.SetGrouping(&BSTR::from("MaTools"))?;
             rule.SetProtocol(protocol)?;
-            rule.SetIcmpTypesAndCodes(&BSTR::from(icmp))?;
+            if let Some(icmp) = icmp {
+                rule.SetIcmpTypesAndCodes(&BSTR::from(icmp))?;
+            }
+            if let Some(port) = port {
+                rule.SetLocalPorts(&BSTR::from(port.to_string()))?;
+            }
+            if let Some(address) = wanted.local_address {
+                rule.SetLocalAddresses(&BSTR::from(address.to_string()))?;
+            }
             rule.SetDirection(NET_FW_RULE_DIR_IN)?;
             rule.SetAction(NET_FW_ACTION_ALLOW)?;
             rule.SetProfiles(profile_mask(wanted.profiles))?;
