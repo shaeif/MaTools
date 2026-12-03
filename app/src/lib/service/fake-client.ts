@@ -1,4 +1,6 @@
-import type { ServerName, ServiceClient, ServiceStatus } from './client';
+import { ServiceError, type ServerName, type ServiceClient, type ServiceStatus } from './client';
+
+type Answer = (params: unknown) => unknown;
 
 /**
  * A scriptable stand-in for the MaTools Service, for widget screen tests.
@@ -11,6 +13,10 @@ export class FakeServiceClient implements ServiceClient {
   private startWorks = true;
   private running = new Set<ServerName>();
   private serverListeners = new Set<(server: ServerName, running: boolean) => void>();
+  private eventListeners = new Set<(event: string, data: unknown) => void>();
+  private answers = new Map<string, Answer>();
+  /** Every request the screen sent, in order. */
+  recordedRequests: { method: string; params?: unknown }[] = [];
   /** How many times the screen asked for the status. */
   statusRequests = 0;
   /** How many times the screen asked to start the service. */
@@ -49,6 +55,33 @@ export class FakeServiceClient implements ServiceClient {
   onServerChanged(listener: (server: ServerName, running: boolean) => void): () => void {
     this.serverListeners.add(listener);
     return () => this.serverListeners.delete(listener);
+  }
+
+  /**
+   * How the service answers `method`: with `reply` as is, or with what the
+   * function returns for the request's params (throw a ServiceError to
+   * refuse). Unscripted methods are refused with `unknown_method`.
+   */
+  respond(method: string, reply: unknown): void {
+    this.answers.set(method, typeof reply === 'function' ? (reply as Answer) : () => reply);
+  }
+
+  /** Pretends the service sent an event. */
+  emit(event: string, data?: unknown): void {
+    for (const listener of this.eventListeners) listener(event, data);
+  }
+
+  async request<T>(method: string, params?: unknown): Promise<T> {
+    this.recordedRequests.push(params === undefined ? { method } : { method, params });
+    if (this.currentStatus.state === 'not_running') throw new ServiceError('not_running');
+    const answer = this.answers.get(method);
+    if (!answer) throw new ServiceError('unknown_method', method);
+    return structuredClone(answer(params)) as T;
+  }
+
+  onEvent(listener: (event: string, data: unknown) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
   }
 
   async status(): Promise<ServiceStatus> {

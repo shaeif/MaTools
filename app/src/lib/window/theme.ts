@@ -14,12 +14,17 @@ const light: ThemeColours = {
   sub: '#5D5D5D',
   ctrl: '#FFFFFF',
   'ctrl-border': '#E3E3E3',
+  'ctrl-line': '#8A8A8A',
+  seg: '#EDEDED',
+  'seg-on': '#FFFFFF',
+  chip: '#F0F0F0',
   hover: 'rgba(0, 0, 0, 0.04)',
   accent: '#005FB8',
   'on-accent': '#FFFFFF',
   'accent-text': '#004A90',
   soft: '#E6F0FA',
   ok: '#0F7B0F',
+  'ok-text': '#0E6B0E',
   off: '#8A8A8A',
   danger: '#C42B1C',
   warning: '#9D5D00',
@@ -32,12 +37,17 @@ const dark: ThemeColours = {
   sub: '#C8C8C8',
   ctrl: '#363636',
   'ctrl-border': '#454545',
+  'ctrl-line': '#9A9A9A',
+  seg: '#1F1F1F',
+  'seg-on': '#3A3A3A',
+  chip: '#363636',
   hover: 'rgba(255, 255, 255, 0.06)',
   accent: '#60CDFF',
   'on-accent': '#000000',
   'accent-text': '#99DDFF',
   soft: '#203645',
   ok: '#6CCB5F',
+  'ok-text': '#8FDB84',
   off: '#9A9A9A',
   danger: '#FF99A4',
   warning: '#FCE100',
@@ -77,5 +87,8 @@ export function watchWindowsDark(onchange: (dark: boolean) => void): {
   if (!query?.addEventListener) return { dark: false, stop: () => {} };
   const listener = (event: MediaQueryListEvent) => onchange(event.matches);
   query.addEventListener('change', listener);
-  return { dark: query.matches, stop: () => query.removeEventListener('change', listener) };
+  return {
+    dark: query.matches,
+    stop: () => query.removeEventListener('change', listener),
+  };
 }

@@ -14,6 +14,21 @@ export type ServiceStatus =
 /** A server the MaTools Service can run. Mirrors `Server` in crates/protocol. */
 export type ServerName = 'dhcp' | 'tftp' | 'syslog' | 'neighbors' | 'iperf';
 
+/**
+ * The service could not carry out a request. `code` is stable and
+ * machine-readable (`not_running`, `adapters_unavailable`, …): map it to
+ * text from the catalogue; `detail` is for the log.
+ */
+export class ServiceError extends Error {
+  constructor(
+    readonly code: string,
+    readonly detail = '',
+  ) {
+    super(`${code}: ${detail}`);
+    this.name = 'ServiceError';
+  }
+}
+
 export interface ServiceClient {
   /** Asks the service for its status. Never rejects: an unreachable service is `not_running`. */
   status(): Promise<ServiceStatus>;
@@ -26,4 +41,15 @@ export interface ServiceClient {
    * that stops listening.
    */
   onServerChanged(listener: (server: ServerName, running: boolean) => void): () => void;
+  /**
+   * Sends one request to the service (`method` as in crates/protocol, e.g.
+   * `ip_config.adapters`) and resolves with its reply's data. Rejects with a
+   * ServiceError. Each tool wraps the calls it uses in typed functions.
+   */
+  request<T>(method: string, params?: unknown): Promise<T>;
+  /**
+   * Calls `listener` with every event the service sends (`event` as in
+   * crates/protocol). Returns a function that stops listening.
+   */
+  onEvent(listener: (event: string, data: unknown) => void): () => void;
 }

@@ -9,6 +9,7 @@
 //!   was asked of it. Used by every service test.
 //! - [`windows::WindowsHost`] (Windows only): the real thing, kept thin.
 
+pub mod adapters;
 pub mod clock;
 pub mod firewall;
 
@@ -18,6 +19,7 @@ pub mod fake;
 #[cfg(windows)]
 pub mod windows;
 
+pub use adapters::Adapters;
 pub use clock::Clock;
 pub use firewall::Firewall;
 
@@ -25,6 +27,6 @@ pub use firewall::Firewall;
 ///
 /// To add an area: write its trait in a new module, add it to the bounds
 /// here, and implement it for [`fake::FakeHost`] and [`windows::WindowsHost`].
-pub trait Host: Clock + Firewall + Send + Sync + 'static {}
+pub trait Host: Adapters + Clock + Firewall + Send + Sync + 'static {}
 
-impl<T: Clock + Firewall + Send + Sync + 'static> Host for T {}
+impl<T: Adapters + Clock + Firewall + Send + Sync + 'static> Host for T {}

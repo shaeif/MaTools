@@ -10,6 +10,7 @@
 //! parameter, reply and event types in its own module. The enums in this file
 //! only list them.
 
+pub mod ip_config;
 pub mod service;
 
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,9 @@ pub enum Request {
     /// Which servers are running now.
     #[serde(rename = "service.servers")]
     RunningServers,
+    /// The PC's adapters and their address settings.
+    #[serde(rename = "ip_config.adapters")]
+    IpConfigAdapters,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -53,6 +57,8 @@ pub enum Reply {
     ServiceStatus(service::StatusReply),
     #[serde(rename = "service.servers")]
     RunningServers(service::RunningServersReply),
+    #[serde(rename = "ip_config.adapters")]
+    IpConfigAdapters(ip_config::AdaptersReply),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -66,6 +72,10 @@ pub enum Event {
     /// A server started or stopped.
     #[serde(rename = "server.changed")]
     ServerChanged(service::ServerChange),
+    /// An adapter changed (link, speed, address, DNS), or one was added or
+    /// removed. Carries every adapter as they are now.
+    #[serde(rename = "ip_config.adapters_changed")]
+    IpConfigAdaptersChanged(ip_config::AdaptersReply),
 }
 
 /// Why a request could not be carried out.

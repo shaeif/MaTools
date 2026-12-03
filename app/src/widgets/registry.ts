@@ -3,6 +3,8 @@
 // "Adding a widget" in the conventions).
 
 import { text } from '../lib/text';
+import IpConfig from './ip-config/IpConfig.svelte';
+import IpConfigIcon from './ip-config/IpConfigIcon.svelte';
 import type { Tool } from './tool';
 import Toolbox from './toolbox/Toolbox.svelte';
 import ToolboxIcon from './toolbox/ToolboxIcon.svelte';
@@ -14,5 +16,12 @@ export const tools: Record<string, Tool> = {
     label: text.toolbox.widgetLabel,
     icon: ToolboxIcon,
     sizes: { large: { component: Toolbox, width: 376, height: 552 } },
+  },
+  'ip-config': {
+    id: 'ip-config',
+    title: text.ipConfig.title,
+    label: text.ipConfig.widgetLabel,
+    icon: IpConfigIcon,
+    sizes: { large: { component: IpConfig, width: 376, height: 460 } },
   },
 };

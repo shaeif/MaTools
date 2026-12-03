@@ -30,5 +30,6 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 matools-host = { workspace = true, features = ["fake"] }
 matools-client.workspace = true
