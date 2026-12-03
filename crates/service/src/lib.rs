@@ -45,6 +45,7 @@ pub struct Service {
     host: Arc<dyn Host>,
     started_at: SystemTime,
     events: broadcast::Sender<Event>,
+    ip_config: tools::ip_config::State,
 }
 
 impl Service {
@@ -55,6 +56,7 @@ impl Service {
             host,
             started_at,
             events,
+            ip_config: Default::default(),
         })
     }
 
@@ -68,8 +70,19 @@ impl Service {
                     running: Vec::new(),
                 },
             )),
-            Request::IpConfigAdapters => {
-                tools::ip_config::adapters(self).map(Reply::IpConfigAdapters)
+            Request::IpConfigAdapters => tools::ip_config::adapters(self)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigApply(request) => tools::ip_config::apply(self, request)
+                .await
+                .map(Reply::IpConfigApplied),
+            Request::IpConfigRenew(request) => tools::ip_config::renew(self, request)
+                .await
+                .map(Reply::IpConfigRenewed),
+            Request::IpConfigCheckAddress(request) => {
+                tools::ip_config::check_address(self, request)
+                    .await
+                    .map(Reply::IpConfigAddressChecked)
             }
         }
     }
@@ -99,5 +112,10 @@ impl Service {
 
     pub fn host(&self) -> &dyn Host {
         self.host.as_ref()
+    }
+
+    /// The host, to move into blocking calls (`spawn_blocking`).
+    pub(crate) fn host_handle(&self) -> Arc<dyn Host> {
+        self.host.clone()
     }
 }

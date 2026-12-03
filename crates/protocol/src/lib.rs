@@ -47,6 +47,15 @@ pub enum Request {
     /// The PC's adapters and their address settings.
     #[serde(rename = "ip_config.adapters")]
     IpConfigAdapters,
+    /// Change an adapter's address and DNS settings.
+    #[serde(rename = "ip_config.apply")]
+    IpConfigApply(ip_config::ApplyRequest),
+    /// Ask the DHCP server for a new lease.
+    #[serde(rename = "ip_config.renew")]
+    IpConfigRenew(ip_config::AdapterRequest),
+    /// Whether another device answers on an address.
+    #[serde(rename = "ip_config.check_address")]
+    IpConfigCheckAddress(ip_config::CheckAddressRequest),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -59,6 +68,14 @@ pub enum Reply {
     RunningServers(service::RunningServersReply),
     #[serde(rename = "ip_config.adapters")]
     IpConfigAdapters(ip_config::AdaptersReply),
+    /// The adapters after the change.
+    #[serde(rename = "ip_config.apply")]
+    IpConfigApplied(ip_config::AdaptersReply),
+    /// The adapters after the renewal.
+    #[serde(rename = "ip_config.renew")]
+    IpConfigRenewed(ip_config::AdaptersReply),
+    #[serde(rename = "ip_config.check_address")]
+    IpConfigAddressChecked(ip_config::CheckAddressReply),
 }
 
 /// Something the service tells every connected app without being asked.

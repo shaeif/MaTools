@@ -68,3 +68,55 @@ fn the_adapters_and_their_changes() {
         "{\"kind\":\"event\",\"body\":{\"event\":\"ip_config.adapters_changed\",\"data\":{\"adapters\":[{\"id\":\"{A}\",\"name\":\"Wi-Fi\",\"description\":\"Intel(R) Wi-Fi 6 AX201\",\"connected\":true,\"speed_bps\":866000000,\"mac\":\"50-E0-85-49-03-50\",\"dhcp\":true,\"addresses\":[{\"address\":\"192.168.18.7\",\"prefix\":24}],\"gateway\":\"192.168.18.1\",\"dns\":[\"192.168.18.1\"],\"dns_automatic\":true}]}}}\n"
     );
 }
+
+#[test]
+fn applying_address_settings() {
+    use matools_protocol::ip_config::{AddressSettings, ApplyRequest};
+    use std::net::Ipv4Addr;
+
+    let fixed: RequestEnvelope = decode_line(
+        r#"{"id":4,"method":"ip_config.apply","params":{"adapter_id":"{A}","address":{"mode":"static","address":"192.168.10.50","prefix":24,"gateway":"192.168.10.1"},"dns":["1.1.1.1"]}}"#,
+    )
+    .unwrap();
+    let automatic: RequestEnvelope = decode_line(
+        r#"{"id":5,"method":"ip_config.apply","params":{"adapter_id":"{A}","address":{"mode":"dhcp"},"dns":null}}"#,
+    )
+    .unwrap();
+
+    assert_eq!(
+        fixed.request,
+        matools_protocol::Request::IpConfigApply(ApplyRequest {
+            adapter_id: "{A}".into(),
+            address: AddressSettings::Static {
+                address: Ipv4Addr::new(192, 168, 10, 50),
+                prefix: 24,
+                gateway: Some(Ipv4Addr::new(192, 168, 10, 1)),
+            },
+            dns: Some(vec![Ipv4Addr::new(1, 1, 1, 1)]),
+        })
+    );
+    assert_eq!(
+        automatic.request,
+        matools_protocol::Request::IpConfigApply(ApplyRequest {
+            adapter_id: "{A}".into(),
+            address: AddressSettings::Dhcp,
+            dns: None,
+        })
+    );
+}
+
+#[test]
+fn checking_an_address() {
+    use matools_protocol::ip_config::{AddressCheck, CheckAddressReply};
+
+    let reply = ServiceMessage::Reply(ReplyEnvelope {
+        id: 6,
+        result: Ok(Reply::IpConfigAddressChecked(CheckAddressReply {
+            result: AddressCheck::InUse,
+        })),
+    });
+    assert_eq!(
+        encode_line(&reply),
+        "{\"kind\":\"reply\",\"body\":{\"id\":6,\"result\":{\"Ok\":{\"reply\":\"ip_config.check_address\",\"data\":{\"result\":\"in_use\"}}}}}\n"
+    );
+}

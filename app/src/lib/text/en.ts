@@ -67,6 +67,43 @@ export const en = {
     alternateDns: 'Alternate DNS',
     none: 'none',
     optional: 'optional',
+    apply: 'Apply',
+    renew: 'Renew lease',
+    cancel: 'Cancel',
+    confirm: 'Confirm',
+    checking: 'Checking the address…',
+    applying: 'Applying…',
+    renewing: 'Renewing…',
+    applied: 'Applied',
+    renewed: 'Lease renewed',
+    confirmStatic: (adapter: string, address: string, gateway: string | null) =>
+      `Set ${adapter} to ${address}${gateway ? ` via ${gateway}` : ''}?`,
+    confirmDhcp: (adapter: string) => `Switch ${adapter} to DHCP?`,
+    confirmDns: (adapter: string) => `Change the DNS servers of ${adapter}?`,
+    inUse: (address: string) => `${address} already answers on the network.`,
+    problems: {
+      address: 'Enter the IP address as four numbers, like 192.168.1.10.',
+      mask: 'Enter the subnet mask like 255.255.255.0, or a prefix like 24.',
+      notHost: (address: string) => `${address} can't be used by a PC.`,
+      network: (address: string) => `${address} is the network address of its subnet.`,
+      broadcast: (address: string) => `${address} is the broadcast address of its subnet.`,
+      gateway: 'Enter the gateway as four numbers, or leave it empty.',
+      gatewayOutside: (gateway: string, subnet: string) =>
+        `Gateway ${gateway} is outside ${subnet}.`,
+      gatewayIsAddress: "The gateway can't be the adapter's own address.",
+      dns: 'Enter DNS servers as four numbers, like 1.1.1.1.',
+      dnsNeeded: 'Enter a preferred DNS server, or turn on automatic DNS.',
+    },
+    errors: {
+      not_running: 'MaTools Service is not running.',
+      adapter_not_found: 'That adapter is gone. Pick another one.',
+      invalid_settings: 'MaTools Service refused these settings.',
+      change_failed:
+        'Windows could not change the adapter. Details are in the MaTools Service log.',
+      renew_failed: 'No DHCP server answered, or Windows could not renew the lease.',
+      not_dhcp: 'This adapter has a fixed address, so there is no lease to renew.',
+      other: 'Something went wrong talking to MaTools Service.',
+    } as Record<string, string>,
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {

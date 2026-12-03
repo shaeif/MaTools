@@ -21,6 +21,10 @@ pub struct FakeHost {
 struct State {
     now: SystemTime,
     adapters: Vec<crate::adapters::Adapter>,
+    ipv4_changes: Vec<(String, crate::adapters::Ipv4Settings)>,
+    renewals: Vec<String>,
+    /// Addresses another device answers on.
+    answering: Vec<std::net::Ipv4Addr>,
     /// Names of the firewall rules on the PC, one per rule.
     firewall_rules: Vec<String>,
     firewall_rule_removals: Vec<String>,
@@ -37,6 +41,9 @@ impl FakeHost {
             state: Mutex::new(State {
                 now: Self::start_time(),
                 adapters: Vec::new(),
+                ipv4_changes: Vec::new(),
+                renewals: Vec::new(),
+                answering: Vec::new(),
                 firewall_rules: Vec::new(),
                 firewall_rule_removals: Vec::new(),
             }),

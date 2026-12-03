@@ -2032,6 +2032,7 @@ dependencies = [
 name = "matools-host"
 version = "0.1.0"
 dependencies = [
+ "matools-netlogic",
  "windows",
 ]
 
@@ -2063,6 +2064,7 @@ dependencies = [
  "matools-client",
  "matools-host",
  "matools-logging",
+ "matools-netlogic",
  "matools-protocol",
  "serde_json",
  "tokio",

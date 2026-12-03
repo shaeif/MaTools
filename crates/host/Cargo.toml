@@ -10,6 +10,7 @@ license.workspace = true
 fake = []
 
 [dependencies]
+matools-netlogic.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
