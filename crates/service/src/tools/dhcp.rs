@@ -19,9 +19,11 @@ use matools_host::sockets::UdpSocket;
 use matools_netlogic::dhcp::options::{self, Kind};
 use matools_netlogic::dhcp::packet::{CLIENT_PORT, Packet, SERVER_PORT};
 use matools_netlogic::dhcp::probe;
-use matools_netlogic::dhcp::server::{Config, Lease, Server};
+use matools_netlogic::dhcp::server::{Config, Lease, Reservation, Server};
 use matools_netlogic::subnet::{self, Subnet};
-use matools_protocol::dhcp::{DhcpSettings, DhcpState, OptionKind};
+use matools_protocol::dhcp::{
+    DhcpSettings, DhcpState, LeaseInfo, LeasesReply, OptionKind, Reservation as SavedReservation,
+};
 use matools_protocol::service::Server as ServerName;
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -148,6 +150,33 @@ impl From<SavedLease> for Lease {
 pub(crate) fn state(service: &Service) -> DhcpState {
     let running = service.servers.is_running(ServerName::Dhcp);
     service.dhcp.lock().state(service.host(), running)
+}
+
+/// The leases in use now, by address.
+pub(crate) fn leases(service: &Service) -> LeasesReply {
+    let host = service.host();
+    let now = seconds(host);
+    let mut shared = service.dhcp.lock();
+    let reservations = shared
+        .settings(host)
+        .map(|s| s.reservations)
+        .unwrap_or_default();
+    let mut leases: Vec<LeaseInfo> = shared
+        .leases(host)
+        .into_iter()
+        .filter(|l| l.bound && l.expires > now)
+        .map(|l| LeaseInfo {
+            reserved: reservations
+                .iter()
+                .any(|r| r.mac == l.mac && r.address == l.address),
+            mac: l.mac,
+            address: l.address,
+            hostname: l.hostname,
+            expires_at: l.expires * 1000,
+        })
+        .collect();
+    leases.sort_by_key(|l| u32::from(l.address));
+    LeasesReply { leases }
 }
 
 pub(crate) async fn save_settings(
@@ -466,7 +495,16 @@ fn config(settings: &DhcpSettings, server: Ipv4Addr) -> Config {
             .iter()
             .filter_map(|o| Some((o.code, options::encode(kind(o.kind), &o.value).ok()?)))
             .collect(),
-        authoritative: true,
+        authoritative: settings.authoritative,
+        reservations: settings
+            .reservations
+            .iter()
+            .map(|r| Reservation {
+                mac: r.mac.clone(),
+                address: r.address,
+            })
+            .collect(),
+        reserved_only: settings.reserved_only,
     }
 }
 
@@ -522,7 +560,37 @@ fn check(settings: DhcpSettings) -> Result<DhcpSettings, &'static str> {
         }
         options::encode(kind(added.kind), &added.value).map_err(|bad| bad.0)?;
     }
-    Ok(DhcpSettings { domain, ..settings })
+    let mut reservations = Vec::with_capacity(settings.reservations.len());
+    for reservation in &settings.reservations {
+        let mac = probe::parse_mac(&reservation.mac).ok_or("a reservation's MAC is not valid")?;
+        let mac = mac.map(|b| format!("{b:02X}")).join("-");
+        let address = reservation.address;
+        if !pool.contains(address)
+            || address == pool.network()
+            || address == pool.broadcast()
+            || !subnet::is_host_address(address)
+        {
+            return Err("a reserved address is not in the pool's subnet");
+        }
+        if reservations
+            .iter()
+            .any(|r: &SavedReservation| r.mac == mac || r.address == address)
+        {
+            return Err("a device or address is reserved twice");
+        }
+        let name = reservation
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(|n| n.chars().take(64).collect());
+        reservations.push(SavedReservation { mac, address, name });
+    }
+    Ok(DhcpSettings {
+        domain,
+        reservations,
+        ..settings
+    })
 }
 
 fn kind(kind: OptionKind) -> Kind {

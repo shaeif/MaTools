@@ -18,6 +18,29 @@ export interface DhcpSettings {
   wins: string | null;
   /** Options added on the Options tab. */
   options: DhcpOption[];
+  /** Addresses pinned to devices. */
+  reservations: Reservation[];
+  /** Answer only devices with a reservation. */
+  reserved_only: boolean;
+  /** Refuse wrong or unknown requests instead of staying silent. */
+  authoritative: boolean;
+}
+
+export interface Reservation {
+  /** `AA-BB-CC-DD-EE-FF` */
+  mac: string;
+  address: string;
+  name: string | null;
+}
+
+/** A client's address, as the Leases tab shows it. */
+export interface LeaseInfo {
+  mac: string;
+  address: string;
+  hostname: string | null;
+  /** Milliseconds since 1970. */
+  expires_at: number;
+  reserved: boolean;
 }
 
 export type OptionKind = 'addresses' | 'text' | 'domains' | 'routes' | 'hex';
@@ -129,6 +152,23 @@ export const START = 'dhcp.start';
 export const START_ANYWAY = 'dhcp.start_anyway';
 export const STOP = 'dhcp.stop';
 export const CHANGED = 'dhcp.changed';
+export const LEASES = 'dhcp.leases';
+
+export async function dhcpLeases(client: ServiceClient): Promise<LeaseInfo[]> {
+  return (await client.request<{ leases: LeaseInfo[] }>(LEASES)).leases;
+}
+
+/** `7h 59m`, `12m`, `under a minute`: how long until `expiresAt`. */
+export function timeLeft(expiresAt: number, now: number): string {
+  const minutes = Math.floor((expiresAt - now) / 60_000);
+  if (minutes < 1) return 'under a minute';
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const rest = minutes % 60;
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return rest > 0 ? `${hours}h ${rest}m` : `${hours}h`;
+  return `${rest}m`;
+}
 
 export function dhcpState(client: ServiceClient): Promise<DhcpState> {
   return client.request<DhcpState>(STATE);
@@ -171,6 +211,8 @@ export interface DhcpForm {
   domain: string;
   wins: string;
   options: DhcpOption[];
+  reservedOnly: boolean;
+  authoritative: boolean;
 }
 
 export function formFromSettings(settings: DhcpSettings): DhcpForm {
@@ -184,6 +226,8 @@ export function formFromSettings(settings: DhcpSettings): DhcpForm {
     domain: settings.domain ?? '',
     wins: settings.wins ?? '',
     options: settings.options.map((o) => ({ ...o })),
+    reservedOnly: settings.reserved_only,
+    authoritative: settings.authoritative,
   };
 }
 
@@ -209,6 +253,8 @@ export function defaultForm(adapter: Adapter | undefined): DhcpForm {
       domain: '',
       wins: '',
       options: [],
+      reservedOnly: false,
+      authoritative: false,
     };
   }
   const prefix = main.prefix;
@@ -225,13 +271,19 @@ export function defaultForm(adapter: Adapter | undefined): DhcpForm {
     domain: '',
     wins: '',
     options: [],
+    reservedOnly: false,
+    authoritative: false,
   };
 }
 
 export type FormResult = { ok: true; settings: DhcpSettings } | { ok: false; problem: string };
 
 /** The settings the form describes, or which field is wrong. */
-export function readForm(form: DhcpForm, adapterId: string): FormResult {
+export function readForm(
+  form: DhcpForm,
+  adapterId: string,
+  reservations: Reservation[] = [],
+): FormResult {
   const problem = (text: string): FormResult => ({ ok: false, problem: text });
   const poolStart = parseIpv4(form.poolStart);
   if (!poolStart) return problem('Type the pool start as an address, like 192.168.50.100.');
@@ -276,6 +328,9 @@ export function readForm(form: DhcpForm, adapterId: string): FormResult {
       domain: domain === '' ? null : domain,
       wins,
       options: form.options.map((o) => ({ ...o, value: o.value.trim() })),
+      reservations,
+      reserved_only: form.reservedOnly,
+      authoritative: form.authoritative,
     },
   };
 }

@@ -7,10 +7,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
+use matools_host::clock::Clock;
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
 use matools_netlogic::dhcp::packet::{BOOT_REQUEST, BROADCAST_FLAG, MessageType, Packet, option};
-use matools_protocol::dhcp::{DhcpOption, DhcpSettings, DhcpState, OptionKind};
+use matools_protocol::dhcp::{
+    DhcpOption, DhcpSettings, DhcpState, LeaseInfo, OptionKind, Reservation,
+};
 use matools_protocol::service::{Server, ServerChange};
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use matools_service::Service;
@@ -64,6 +67,9 @@ fn settings() -> DhcpSettings {
         domain: Some("lab.local".into()),
         wins: Some(Ipv4Addr::new(192, 168, 50, 5)),
         options: vec![],
+        reservations: vec![],
+        reserved_only: false,
+        authoritative: false,
     }
 }
 
@@ -654,5 +660,180 @@ async fn options_that_cannot_be_sent_are_refused() {
         .unwrap_err();
 
         assert_eq!(refused.code, "invalid_settings", "{options:?}");
+    }
+}
+
+/// Delivers a client's message and returns the reply, or `None` if the
+/// server stays silent.
+async fn try_exchange(host: &FakeHost, packet: &Packet) -> Option<Packet> {
+    let before = host.recorded_udp_sent().len();
+    assert!(host.deliver_udp(
+        SocketAddr::from(([0, 0, 0, 0], 68)),
+        SocketAddr::from((SERVER, 67)),
+        &packet.encode(),
+    ));
+    for _ in 0..100 {
+        let sent = host.recorded_udp_sent();
+        if sent.len() > before {
+            return Some(Packet::parse(&sent[before].data).unwrap());
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    None
+}
+
+async fn started_with(settings: DhcpSettings) -> (Arc<FakeHost>, Arc<Service>) {
+    let host = host();
+    let service = new_service(host.clone());
+    dhcp(&service, Request::DhcpSaveSettings(settings))
+        .await
+        .unwrap();
+    dhcp(&service, Request::DhcpStart).await.unwrap();
+    (host, service)
+}
+
+async fn leases(service: &Service) -> Vec<LeaseInfo> {
+    match service.handle(Request::DhcpLeases).await.unwrap() {
+        Reply::DhcpLeases(reply) => reply.leases,
+        other => panic!("expected the leases, got {other:?}"),
+    }
+}
+
+fn reserve(mac: &str, address: Ipv4Addr) -> Reservation {
+    Reservation {
+        mac: mac.into(),
+        address,
+        name: None,
+    }
+}
+
+const PINNED: Ipv4Addr = Ipv4Addr::new(192, 168, 50, 20);
+
+#[tokio::test]
+async fn the_leases_tab_lists_clients_with_their_address_and_when_it_runs_out() {
+    let (host, service) = running().await;
+    assert!(leases(&service).await.is_empty());
+
+    let (offer, _) = exchange(&host, &discover(PC)).await;
+    exchange(&host, &request(PC, offer.yiaddr)).await;
+
+    let expires_at = (host.now() + Duration::from_secs(8 * 3600))
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        * 1000;
+    assert_eq!(
+        leases(&service).await,
+        vec![LeaseInfo {
+            mac: "3C-7C-3F-11-22-33".into(),
+            address: Ipv4Addr::new(192, 168, 50, 100),
+            hostname: Some("DESKTOP-7QK2".into()),
+            expires_at,
+            reserved: false,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_reservation_pins_the_address_for_that_device_across_restarts() {
+    let pinned = DhcpSettings {
+        reservations: vec![reserve("3c:7c:3f:11:22:33", PINNED)],
+        ..settings()
+    };
+    let (host, service) = started_with(pinned).await;
+
+    let saved = dhcp(&service, Request::DhcpState).await.unwrap();
+    assert_eq!(
+        saved.settings.unwrap().reservations[0].mac,
+        "3C-7C-3F-11-22-33"
+    );
+    let (offer, _) = exchange(&host, &discover(PC)).await;
+    exchange(&host, &request(PC, offer.yiaddr)).await;
+    assert_eq!(offer.yiaddr, PINNED);
+    assert!(leases(&service).await[0].reserved);
+
+    dhcp(&service, Request::DhcpStop).await.unwrap();
+    drop(service);
+    let restarted = new_service(host.clone());
+    dhcp(&restarted, Request::DhcpStart).await.unwrap();
+    let (again, _) = exchange(&host, &discover(PC)).await;
+
+    assert_eq!(again.yiaddr, PINNED);
+}
+
+#[tokio::test]
+async fn reserved_only_mode_ignores_unknown_clients() {
+    let (host, _service) = started_with(DhcpSettings {
+        reservations: vec![reserve("00-1B-A9-4C-5D-6E", PINNED)],
+        reserved_only: true,
+        ..settings()
+    })
+    .await;
+
+    assert_eq!(try_exchange(&host, &discover(PC)).await, None);
+    let printer = try_exchange(&host, &discover(PRINTER)).await.unwrap();
+    assert_eq!(printer.yiaddr, PINNED);
+}
+
+#[tokio::test]
+async fn authoritative_mode_refuses_unknown_or_wrong_requests() {
+    let unknown = client(
+        MessageType::Request,
+        PC,
+        0xB2,
+        vec![(option::REQUESTED_ADDRESS, vec![192, 168, 50, 150])],
+    );
+    let wrong = client(
+        MessageType::Request,
+        PRINTER,
+        0xB3,
+        vec![(option::REQUESTED_ADDRESS, vec![10, 9, 9, 9])],
+    );
+
+    let (quiet_host, _quiet) = started_with(settings()).await;
+    assert_eq!(try_exchange(&quiet_host, &unknown).await, None);
+    assert_eq!(try_exchange(&quiet_host, &wrong).await, None);
+
+    let (host, _service) = started_with(DhcpSettings {
+        authoritative: true,
+        ..settings()
+    })
+    .await;
+    for refused in [&unknown, &wrong] {
+        let nak = try_exchange(&host, refused).await.unwrap();
+        assert_eq!(nak.message_type(), Some(MessageType::Nak));
+    }
+}
+
+#[tokio::test]
+async fn reservations_that_cannot_work_are_refused() {
+    let service = new_service(host());
+    for reservations in [
+        vec![reserve("not a mac", PINNED)],
+        vec![reserve("3C-7C-3F-11-22-33", Ipv4Addr::new(10, 0, 0, 5))],
+        vec![reserve(
+            "3C-7C-3F-11-22-33",
+            Ipv4Addr::new(192, 168, 50, 255),
+        )],
+        vec![
+            reserve("3C-7C-3F-11-22-33", PINNED),
+            reserve("3c-7c-3f-11-22-33", Ipv4Addr::new(192, 168, 50, 21)),
+        ],
+        vec![
+            reserve("3C-7C-3F-11-22-33", PINNED),
+            reserve("00-1B-A9-4C-5D-6E", PINNED),
+        ],
+    ] {
+        let refused = dhcp(
+            &service,
+            Request::DhcpSaveSettings(DhcpSettings {
+                reservations: reservations.clone(),
+                ..settings()
+            }),
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(refused.code, "invalid_settings", "{reservations:?}");
     }
 }

@@ -105,6 +105,9 @@ pub enum Request {
     DhcpStartAnyway,
     #[serde(rename = "dhcp.stop")]
     DhcpStop,
+    /// The leases in use now.
+    #[serde(rename = "dhcp.leases")]
+    DhcpLeases,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -136,9 +139,11 @@ pub enum Reply {
     SyslogState(syslog::SyslogState),
     #[serde(rename = "syslog.messages")]
     SyslogMessages(syslog::MessagesReply),
-    /// Reply to every DHCP request: the state now.
+    /// Reply to the DHCP requests but `dhcp.leases`: the state now.
     #[serde(rename = "dhcp.state")]
     DhcpState(dhcp::DhcpState),
+    #[serde(rename = "dhcp.leases")]
+    DhcpLeases(dhcp::LeasesReply),
 }
 
 /// Something the service tells every connected app without being asked.
