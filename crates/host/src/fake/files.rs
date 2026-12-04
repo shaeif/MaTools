@@ -1,0 +1,218 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+
+use super::FakeHost;
+use crate::Files;
+use crate::files::{FileInfo, NewFile};
+
+/// The fake's folders and files.
+#[derive(Debug, Default)]
+pub(super) struct Store {
+    /// Files by folder, then name: contents and last change.
+    files: BTreeMap<PathBuf, BTreeMap<String, (Vec<u8>, SystemTime)>>,
+    /// Folders that exist, with or without files.
+    folders: BTreeSet<PathBuf>,
+    /// Folders that can't be written to.
+    read_only_folders: Vec<PathBuf>,
+}
+
+impl Store {
+    fn exists(&self, folder: &Path, name: &str) -> bool {
+        self.files
+            .get(folder)
+            .is_some_and(|files| files.contains_key(name))
+    }
+
+    fn writable(&self, folder: &Path) -> io::Result<()> {
+        if self.read_only_folders.iter().any(|f| folder.starts_with(f)) {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(())
+    }
+}
+
+/// `root` joined with every part but the last, and the last.
+fn split(root: &Path, parts: &[String]) -> io::Result<(PathBuf, String)> {
+    let (name, folders) = parts
+        .split_last()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    Ok((
+        folders.iter().fold(root.to_path_buf(), |p, f| p.join(f)),
+        name.clone(),
+    ))
+}
+
+impl Files for FakeHost {
+    fn append_to_file(&self, folder: &Path, name: &str, data: &[u8]) -> io::Result<u64> {
+        let now = self.state().now;
+        let mut store = self.store();
+        store.writable(folder)?;
+        let file = store
+            .files
+            .entry(folder.to_path_buf())
+            .or_default()
+            .entry(name.to_string())
+            .or_insert_with(|| (Vec::new(), now));
+        file.0.extend_from_slice(data);
+        file.1 = now;
+        Ok(file.0.len() as u64)
+    }
+
+    fn list_files(&self, folder: &Path) -> io::Result<Vec<FileInfo>> {
+        Ok(self
+            .store()
+            .files
+            .get(folder)
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|(name, (contents, modified))| FileInfo {
+                        name: name.clone(),
+                        size: contents.len() as u64,
+                        modified: *modified,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    fn remove_file(&self, folder: &Path, name: &str) -> io::Result<()> {
+        if let Some(files) = self.store().files.get_mut(folder) {
+            files.remove(name);
+        }
+        Ok(())
+    }
+
+    fn folder_exists(&self, folder: &Path) -> bool {
+        let store = self.store();
+        store.folders.iter().any(|f| f.starts_with(folder))
+            || store.files.keys().any(|f| f.starts_with(folder))
+    }
+
+    fn open_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+    ) -> io::Result<(Box<dyn io::Read + Send>, u64)> {
+        let (folder, name) = split(root, parts)?;
+        let contents = self
+            .store()
+            .files
+            .get(&folder)
+            .and_then(|files| files.get(&name))
+            .map(|(contents, _)| contents.clone())
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let size = contents.len() as u64;
+        Ok((Box::new(io::Cursor::new(contents)), size))
+    }
+
+    fn create_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+        overwrite: bool,
+    ) -> io::Result<Box<dyn NewFile>> {
+        let (folder, name) = split(root, parts)?;
+        let store = self.store();
+        store.writable(&folder)?;
+        if store.exists(&folder, &name) && !overwrite {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        Ok(Box::new(FakeNewFile {
+            store: self.files.clone(),
+            folder,
+            name,
+            overwrite,
+            contents: Vec::new(),
+            now: self.state().now,
+        }))
+    }
+}
+
+/// A file being written: kept aside until kept, then put in the store.
+struct FakeNewFile {
+    store: Arc<Mutex<Store>>,
+    folder: PathBuf,
+    name: String,
+    overwrite: bool,
+    contents: Vec<u8>,
+    now: SystemTime,
+}
+
+impl io::Write for FakeNewFile {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.contents.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl NewFile for FakeNewFile {
+    fn keep(self: Box<Self>) -> io::Result<()> {
+        let mut store = self.store.lock().expect("fake files");
+        if store.exists(&self.folder, &self.name) && !self.overwrite {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        store
+            .files
+            .entry(self.folder)
+            .or_default()
+            .insert(self.name, (self.contents, self.now));
+        Ok(())
+    }
+}
+
+impl FakeHost {
+    fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.files.lock().expect("fake files")
+    }
+
+    /// Puts a file in a folder, last written at `modified`.
+    pub fn set_file(
+        &self,
+        folder: impl Into<PathBuf>,
+        name: &str,
+        contents: &[u8],
+        modified: SystemTime,
+    ) {
+        self.store()
+            .files
+            .entry(folder.into())
+            .or_default()
+            .insert(name.to_string(), (contents.to_vec(), modified));
+    }
+
+    /// The contents of a file, if it exists.
+    pub fn file(&self, folder: impl AsRef<Path>, name: &str) -> Option<Vec<u8>> {
+        self.store()
+            .files
+            .get(folder.as_ref())
+            .and_then(|files| files.get(name))
+            .map(|(contents, _)| contents.clone())
+    }
+
+    /// The names of the files in a folder, sorted.
+    pub fn file_names(&self, folder: impl AsRef<Path>) -> Vec<String> {
+        self.store()
+            .files
+            .get(folder.as_ref())
+            .map(|files| files.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Makes an empty folder exist.
+    pub fn add_folder(&self, folder: impl Into<PathBuf>) {
+        self.store().folders.insert(folder.into());
+    }
+
+    /// Writing to this folder (and its subfolders) fails from now on.
+    pub fn set_folder_read_only(&self, folder: impl Into<PathBuf>) {
+        self.store().read_only_folders.push(folder.into());
+    }
+}

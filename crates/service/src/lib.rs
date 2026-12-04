@@ -1,0 +1,329 @@
+//! The MaTools Service.
+//!
+//! [`Service`] is the request interface: hand it a [`Request`], get a
+//! [`Reply`]; subscribe to its [`Event`]s. Tests drive it in process with the
+//! fake host. [`transport`] puts it on the local pipe, and the binary
+//! (`main.rs`) runs that either as a Windows service or in a console.
+//!
+//! Request handling is split by area: [`status`] for the service itself, and
+//! one module per tool under [`tools`].
+
+pub(crate) mod resume;
+pub(crate) mod servers;
+pub mod status;
+pub mod tools;
+pub mod transport;
+pub mod uninstall;
+
+#[cfg(windows)]
+pub mod scm;
+
+use std::future::Future;
+use std::io;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use matools_host::Host;
+use matools_protocol::{ErrorReply, Event, Reply, Request};
+use tokio::sync::broadcast;
+
+/// Runs the service on `endpoint` until `stop` completes.
+pub async fn run(
+    host: Arc<dyn Host>,
+    endpoint: &str,
+    stop: impl Future<Output = ()>,
+) -> io::Result<()> {
+    let service = Service::new(host);
+    service.start_up();
+    let listener = transport::Listener::bind(endpoint)?;
+    // Servers running before an update come back once the service is up.
+    tokio::spawn({
+        let service = service.clone();
+        async move { service.resume_servers().await }
+    });
+    transport::serve(service, listener, stop).await
+}
+
+/// How many unread events a slow app may fall behind before it misses some.
+const EVENT_BACKLOG: usize = 256;
+
+/// The running service: shared state plus the host it acts on.
+pub struct Service {
+    host: Arc<dyn Host>,
+    started_at: SystemTime,
+    events: broadcast::Sender<Event>,
+    ip_config: tools::ip_config::State,
+    presets: tools::presets::State,
+    servers: servers::Servers,
+    syslog: tools::syslog::State,
+    dhcp: tools::dhcp::State,
+    tftp: tools::tftp::State,
+    scanner: tools::scanner::State,
+    pings: tools::pings::State,
+    trace: tools::trace::State,
+    wol: tools::wol::State,
+    ports: tools::ports::State,
+    traffic: tools::traffic::State,
+    wifi: tools::wifi::State,
+    speed: tools::speed::State,
+    sharing: tools::sharing::State,
+    neighbors: tools::neighbors::State,
+}
+
+impl Service {
+    pub fn new(host: Arc<dyn Host>) -> Arc<Self> {
+        let started_at = host.now();
+        let (events, _) = broadcast::channel(EVENT_BACKLOG);
+        Arc::new(Service {
+            host,
+            started_at,
+            events,
+            ip_config: Default::default(),
+            presets: Default::default(),
+            servers: Default::default(),
+            syslog: Default::default(),
+            dhcp: Default::default(),
+            tftp: Default::default(),
+            scanner: Default::default(),
+            pings: Default::default(),
+            trace: Default::default(),
+            wol: Default::default(),
+            ports: Default::default(),
+            traffic: Default::default(),
+            wifi: Default::default(),
+            speed: Default::default(),
+            sharing: Default::default(),
+            neighbors: Default::default(),
+        })
+    }
+
+    /// Carries out one request.
+    pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
+        match request {
+            Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
+            Request::RunningServers => Ok(Reply::RunningServers(
+                matools_protocol::service::RunningServersReply {
+                    running: self.servers.running(),
+                },
+            )),
+            Request::RememberServers => Ok(Reply::RunningServers(
+                matools_protocol::service::RunningServersReply {
+                    running: resume::remember(self),
+                },
+            )),
+            Request::IpConfigAdapters => tools::ip_config::adapters(self)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigApply(request) => tools::ip_config::apply(self, request)
+                .await
+                .map(Reply::IpConfigApplied),
+            Request::IpConfigRenew(request) => tools::ip_config::renew(self, request)
+                .await
+                .map(Reply::IpConfigRenewed),
+            Request::IpConfigAddAddress(request) => tools::extra_ips::add(self, request)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigRemoveAddress(request) => tools::extra_ips::remove(self, request)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigRemoveExtraAddresses(request) => {
+                tools::extra_ips::remove_extra(self, request)
+                    .await
+                    .map(Reply::IpConfigAdapters)
+            }
+            Request::IpConfigCheckAddress(request) => {
+                tools::ip_config::check_address(self, request)
+                    .await
+                    .map(Reply::IpConfigAddressChecked)
+            }
+            Request::IpConfigPresets => tools::presets::list(self).map(Reply::IpConfigPresets),
+            Request::IpConfigSavePreset(request) => {
+                tools::presets::save(self, request).map(Reply::IpConfigPresets)
+            }
+            Request::IpConfigRenamePreset(request) => {
+                tools::presets::rename(self, request).map(Reply::IpConfigPresets)
+            }
+            Request::IpConfigDeletePreset(request) => {
+                tools::presets::delete(self, request).map(Reply::IpConfigPresets)
+            }
+            Request::FirewallState => tools::firewall::state(self).await.map(Reply::FirewallState),
+            Request::FirewallSetGroup(switch) => tools::firewall::set_group(self, switch)
+                .await
+                .map(Reply::FirewallState),
+            Request::FirewallOpenPort(request) => tools::firewall::open_port(self, request)
+                .await
+                .map(Reply::FirewallState),
+            Request::FirewallClosePort(request) => tools::firewall::close_port(self, request)
+                .await
+                .map(Reply::FirewallState),
+            Request::FirewallPing => tools::ping::get(self).await.map(Reply::FirewallPing),
+            Request::FirewallSetPing(settings) => tools::ping::set(self, settings)
+                .await
+                .map(Reply::FirewallPing),
+            Request::SyslogState => Ok(Reply::SyslogState(tools::syslog::state(self))),
+            Request::SyslogStart(request) => tools::syslog::start(self, request)
+                .await
+                .map(Reply::SyslogState),
+            Request::SyslogStop => Ok(Reply::SyslogState(tools::syslog::stop(self).await)),
+            Request::SyslogSetSaving(saving) => {
+                tools::syslog::set_saving(self, saving).map(Reply::SyslogState)
+            }
+            Request::SyslogMessages => Ok(Reply::SyslogMessages(tools::syslog::messages(self))),
+            Request::DhcpState => Ok(Reply::DhcpState(tools::dhcp::state(self))),
+            Request::DhcpSaveSettings(settings) => tools::dhcp::save_settings(self, settings)
+                .await
+                .map(Reply::DhcpState),
+            Request::DhcpStart => tools::dhcp::start(self, true).await.map(Reply::DhcpState),
+            Request::DhcpStartAnyway => tools::dhcp::start(self, false).await.map(Reply::DhcpState),
+            Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
+            Request::DhcpLeases => Ok(Reply::DhcpLeases(tools::dhcp::leases(self))),
+            Request::TftpState => Ok(Reply::TftpState(tools::tftp::state(self))),
+            Request::TftpSaveSettings(settings) => tools::tftp::save_settings(self, settings)
+                .await
+                .map(Reply::TftpState),
+            Request::TftpStart => tools::tftp::start(self).await.map(Reply::TftpState),
+            Request::TftpStop => Ok(Reply::TftpState(tools::tftp::stop(self).await)),
+            Request::ScannerState => Ok(Reply::ScannerState(tools::scanner::state(self))),
+            Request::ScannerStart(settings) => tools::scanner::start(self, settings)
+                .await
+                .map(Reply::ScannerState),
+            Request::ScannerStop => Ok(Reply::ScannerState(tools::scanner::stop(self).await)),
+            Request::PingState => Ok(Reply::PingState(tools::pings::state(self))),
+            Request::PingAdd(request) => {
+                tools::pings::add(self, request).await.map(Reply::PingState)
+            }
+            Request::PingRemove(request) => {
+                Ok(Reply::PingState(tools::pings::remove(self, request.id)))
+            }
+            Request::PingSetInterval(request) => {
+                tools::pings::set_interval(self, request.interval_ms).map(Reply::PingState)
+            }
+            Request::TraceState => Ok(Reply::TraceState(tools::trace::state(self))),
+            Request::TraceStart(request) => tools::trace::start(self, request)
+                .await
+                .map(Reply::TraceState),
+            Request::TraceStop => Ok(Reply::TraceState(tools::trace::stop(self).await)),
+            Request::WolState => Ok(Reply::WolState(tools::wol::state(self))),
+            Request::WolSave(request) => tools::wol::save(self, request).map(Reply::WolState),
+            Request::WolRemove(request) => {
+                Ok(Reply::WolState(tools::wol::remove(self, request.id)))
+            }
+            Request::WolWake(request) => tools::wol::wake(self, request).await.map(Reply::WolState),
+            Request::PortsState => Ok(Reply::PortsState(tools::ports::state(self))),
+            Request::PortsCheck(request) => tools::ports::check(self, request)
+                .await
+                .map(Reply::PortsState),
+            Request::PortsStop => Ok(Reply::PortsState(tools::ports::stop(self).await)),
+            Request::PortsListening => tools::ports::listening(self).map(Reply::PortsListening),
+            Request::DnsLookup(request) => tools::dns::lookup(self, request)
+                .await
+                .map(Reply::DnsLookup),
+            Request::TrafficState => Ok(Reply::TrafficState(tools::traffic::state(self))),
+            Request::TrafficPublicIp => tools::traffic::public_ip(self)
+                .await
+                .map(Reply::TrafficPublicIp),
+            Request::HostsState => tools::hosts::state(self).await.map(Reply::HostsState),
+            Request::HostsSave(request) => tools::hosts::save(self, request)
+                .await
+                .map(Reply::HostsSaved),
+            Request::SpeedState => Ok(Reply::SpeedState(tools::speed::state(self))),
+            Request::SpeedRun(request) => tools::speed::run(self, request)
+                .await
+                .map(Reply::SpeedState),
+            Request::SpeedStop => Ok(Reply::SpeedState(tools::speed::stop(self).await)),
+            Request::SpeedServerStart(request) => tools::speed::server_start(self, request)
+                .await
+                .map(Reply::SpeedState),
+            Request::SpeedServerStop => {
+                Ok(Reply::SpeedState(tools::speed::server_stop(self).await))
+            }
+            Request::SharingState => tools::sharing::state(self).await.map(Reply::SharingState),
+            Request::SharingStart(request) => tools::sharing::start(self, request)
+                .await
+                .map(Reply::SharingState),
+            Request::SharingStop => tools::sharing::stop(self).await.map(Reply::SharingState),
+            Request::NeighborsState => Ok(Reply::NeighborsState(tools::neighbors::state(self))),
+            Request::NeighborsStart(request) => tools::neighbors::start(self, request)
+                .await
+                .map(Reply::NeighborsState),
+            Request::NeighborsStop => Ok(Reply::NeighborsState(tools::neighbors::stop(self).await)),
+            Request::NeighborsSetProtocols(request) => Ok(Reply::NeighborsState(
+                tools::neighbors::set_protocols(self, request),
+            )),
+            Request::NeighborsSetAnnounce(request) => Ok(Reply::NeighborsState(
+                tools::neighbors::set_announce(self, request).await,
+            )),
+            Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
+            Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
+            Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),
+            Request::WifiDisconnect => tools::wifi::disconnect(self).await.map(Reply::WifiState),
+            Request::QuickFix(request) => tools::quick::fix(self, request.fix)
+                .await
+                .map(Reply::QuickFixed),
+            Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
+                self,
+                request.running,
+            ))),
+        }
+    }
+
+    /// Starts again the servers that were running when the setup program
+    /// stopped the service for an update (see [`Request::RememberServers`]).
+    pub async fn resume_servers(&self) {
+        resume::resume(self).await;
+    }
+
+    /// Gets the service going: removes firewall rules left by servers that
+    /// aren't running, then starts watching (see [`Self::start_watching`]).
+    /// Needs a Tokio runtime.
+    pub fn start_up(self: &Arc<Self>) {
+        servers::remove_leftover_rules(self);
+        self.start_watching();
+    }
+
+    /// Starts watching the PC for changes the apps want to hear about (e.g.
+    /// adapters), publishing an event for each. Needs a Tokio runtime; the
+    /// watchers stop when the service is dropped.
+    pub fn start_watching(self: &Arc<Self>) {
+        tools::ip_config::watch(self);
+        tools::traffic::watch(self);
+        tools::wifi::watch(self);
+    }
+
+    /// Receives every event published from now on.
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// Sends an event to every subscriber. Having none is fine.
+    pub fn publish(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    /// Tells connected apps the service is going away. Call before exiting.
+    pub fn shutdown(&self) {
+        tracing::info!("service stopping");
+        tools::traffic::save_now(self);
+        self.publish(Event::ServiceStopping);
+    }
+
+    pub fn host(&self) -> &dyn Host {
+        self.host.as_ref()
+    }
+
+    /// How long the DHCP Server listens for a Foreign DHCP server before
+    /// starting (2 seconds). Tests shorten it.
+    pub fn set_dhcp_probe_wait(&self, wait: std::time::Duration) {
+        self.dhcp.set_probe_wait(wait);
+    }
+
+    /// The event sender, for tasks that outlive a request (servers).
+    pub(crate) fn events_handle(&self) -> servers::Events {
+        self.events.clone()
+    }
+
+    /// The host, to move into blocking calls (`spawn_blocking`).
+    pub(crate) fn host_handle(&self) -> Arc<dyn Host> {
+        self.host.clone()
+    }
+}

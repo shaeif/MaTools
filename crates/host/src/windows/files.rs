@@ -1,0 +1,305 @@
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use super::WindowsHost;
+use crate::Files;
+use crate::files::FileInfo;
+use crate::files::NewFile;
+
+impl Files for WindowsHost {
+    fn append_to_file(&self, folder: &Path, name: &str, data: &[u8]) -> io::Result<u64> {
+        std::fs::create_dir_all(folder)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(folder.join(name))?;
+        file.write_all(data)?;
+        Ok(file.metadata()?.len())
+    }
+
+    fn list_files(&self, folder: &Path) -> io::Result<Vec<FileInfo>> {
+        let entries = match std::fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let metadata = entry.metadata()?;
+            if metadata.is_file() {
+                files.push(FileInfo {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    size: metadata.len(),
+                    modified: metadata.modified()?,
+                });
+            }
+        }
+        Ok(files)
+    }
+
+    fn remove_file(&self, folder: &Path, name: &str) -> io::Result<()> {
+        match std::fs::remove_file(folder.join(name)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    }
+    fn folder_exists(&self, folder: &Path) -> bool {
+        folder.is_dir()
+    }
+
+    fn open_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+    ) -> io::Result<(Box<dyn io::Read + Send>, u64)> {
+        let path = join(root, parts)?;
+        // Links or junctions could still lead out of the root.
+        inside(root, &path.canonicalize()?)?;
+        let file = std::fs::File::open(&path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        Ok((Box::new(io::BufReader::new(file)), metadata.len()))
+    }
+
+    fn create_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+        overwrite: bool,
+    ) -> io::Result<Box<dyn NewFile>> {
+        let (name, folders) = parts
+            .split_last()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // One folder at a time, each checked before going deeper, so a link
+        // or junction can't lead to folders being made outside the root.
+        let mut folder = root.to_path_buf();
+        inside(root, &folder.canonicalize()?)?;
+        for part in folders {
+            folder.push(part);
+            if !folder.exists() {
+                std::fs::create_dir(&folder)?;
+            }
+            inside(root, &folder.canonicalize()?)?;
+        }
+        let path = folder.join(name);
+        if !overwrite && path.exists() {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        let (temp, file) = temporary(&folder, name)?;
+        Ok(Box::new(WindowsNewFile {
+            file: Some(io::BufWriter::new(file)),
+            temp,
+            path,
+            overwrite,
+        }))
+    }
+}
+
+/// A new, empty file next to where `name` goes, named so it can't be
+/// mistaken for it: `.name.<n>.part`.
+fn temporary(folder: &Path, name: &str) -> io::Result<(PathBuf, std::fs::File)> {
+    let start = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or_default();
+    for n in start..start.saturating_add(100) {
+        let temp = folder.join(format!(".{name}.{n}.part"));
+        match OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => return Ok((temp, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists))
+}
+
+/// See [`NewFile`]: written to a temporary file, renamed into place when
+/// kept, deleted when dropped.
+struct WindowsNewFile {
+    file: Option<io::BufWriter<std::fs::File>>,
+    temp: PathBuf,
+    path: PathBuf,
+    overwrite: bool,
+}
+
+impl WindowsNewFile {
+    fn file(&mut self) -> io::Result<&mut io::BufWriter<std::fs::File>> {
+        self.file
+            .as_mut()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))
+    }
+}
+
+impl Write for WindowsNewFile {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.file()?.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file()?.flush()
+    }
+}
+
+impl NewFile for WindowsNewFile {
+    fn keep(mut self: Box<Self>) -> io::Result<()> {
+        let file = self.file.take().expect("not kept yet");
+        file.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        if !self.overwrite && self.path.exists() {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        // Replaces a file (or a link) already there, in one step.
+        std::fs::rename(&self.temp, &self.path)
+    }
+}
+
+impl Drop for WindowsNewFile {
+    fn drop(&mut self) {
+        self.file = None;
+        // Gone already if kept.
+        let _ = std::fs::remove_file(&self.temp);
+    }
+}
+
+fn join(root: &Path, parts: &[String]) -> io::Result<std::path::PathBuf> {
+    if parts.is_empty() {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    Ok(parts
+        .iter()
+        .fold(root.to_path_buf(), |path, part| path.join(part)))
+}
+
+/// Fails unless `path` (canonical) is in `root`.
+fn inside(root: &Path, path: &Path) -> io::Result<()> {
+    if path.starts_with(root.canonicalize()?) {
+        Ok(())
+    } else {
+        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appends_lists_and_removes_files() {
+        let folder = std::env::temp_dir().join(format!("matools-files-{}", std::process::id()));
+        let host = WindowsHost::new();
+
+        assert_eq!(host.list_files(&folder).unwrap(), vec![], "no folder yet");
+        assert_eq!(
+            host.append_to_file(&folder, "a.log", b"one\r\n").unwrap(),
+            5
+        );
+        assert_eq!(
+            host.append_to_file(&folder, "a.log", b"two\r\n").unwrap(),
+            10
+        );
+        assert_eq!(
+            std::fs::read(folder.join("a.log")).unwrap(),
+            b"one\r\ntwo\r\n"
+        );
+        let listed = host.list_files(&folder).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!((listed[0].name.as_str(), listed[0].size), ("a.log", 10));
+
+        host.remove_file(&folder, "a.log").unwrap();
+        host.remove_file(&folder, "a.log").unwrap();
+        assert!(host.list_files(&folder).unwrap().is_empty());
+        std::fs::remove_dir(&folder).unwrap();
+    }
+
+    #[test]
+    fn reads_and_writes_files_under_a_root_only() {
+        let root = std::env::temp_dir().join(format!("matools-root-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let host = WindowsHost::new();
+        let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+
+        let mut file = host
+            .create_file(&root, &parts(&["cfg", "a.txt"]), false)
+            .unwrap();
+        file.write_all(b"hello").unwrap();
+        file.keep().unwrap();
+        let (mut reader, size) = host.open_file(&root, &parts(&["cfg", "a.txt"])).unwrap();
+        let mut read = String::new();
+        io::Read::read_to_string(&mut reader, &mut read).unwrap();
+        drop(reader);
+
+        assert_eq!((read.as_str(), size), ("hello", 5));
+        assert_eq!(
+            host.create_file(&root, &parts(&["cfg", "a.txt"]), false)
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::AlreadyExists)
+        );
+        // Replacing: the old file stays until the new one is kept.
+        let mut file = host
+            .create_file(&root, &parts(&["cfg", "a.txt"]), true)
+            .unwrap();
+        file.write_all(b"half").unwrap();
+        drop(file);
+        assert_eq!(
+            std::fs::read(root.join("cfg").join("a.txt")).unwrap(),
+            b"hello"
+        );
+        let mut file = host
+            .create_file(&root, &parts(&["cfg", "a.txt"]), true)
+            .unwrap();
+        file.write_all(b"new").unwrap();
+        file.keep().unwrap();
+        assert_eq!(
+            std::fs::read(root.join("cfg").join("a.txt")).unwrap(),
+            b"new"
+        );
+        assert_eq!(
+            std::fs::read_dir(root.join("cfg")).unwrap().count(),
+            1,
+            "no temporary files left"
+        );
+        assert_eq!(
+            host.open_file(&root, &parts(&["missing"]))
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::NotFound)
+        );
+        assert!(host.folder_exists(&root));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(!host.folder_exists(&root));
+    }
+
+    #[test]
+    fn a_junction_out_of_the_root_is_refused_before_any_folder_is_made() {
+        let base = std::env::temp_dir().join(format!("matools-junction-{}", std::process::id()));
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let made = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(root.join("link"))
+            .arg(&outside)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "mklink /J failed");
+        let host = WindowsHost::new();
+        let parts: Vec<String> = ["link", "deeper", "a.txt"].map(String::from).to_vec();
+
+        let result = host.create_file(&root, &parts, false);
+
+        assert_eq!(
+            result.err().map(|e| e.kind()),
+            Some(io::ErrorKind::PermissionDenied)
+        );
+        assert!(!outside.join("deeper").exists());
+        std::fs::remove_dir(root.join("link")).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

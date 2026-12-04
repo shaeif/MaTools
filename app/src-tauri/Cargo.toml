@@ -1,0 +1,29 @@
+[package]
+name = "matools-app"
+description = "MaTools desktop app: the widgets and their link to the MaTools Service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "matools"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+matools-protocol.workspace = true
+matools-client.workspace = true
+matools-desktop.workspace = true
+matools-logging.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+# The folder picker (Syslog's log folder, TFTP's root), used from Rust only.
+tauri-plugin-dialog = "2"
+# Daily check of this repository's GitHub releases; installs on click.
+tauri-plugin-updater = "2"
+tokio.workspace = true
+tracing.workspace = true

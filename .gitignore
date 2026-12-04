@@ -3,6 +3,12 @@ bin/
 obj/
 *.user
 .vs/
+/target/
+node_modules/
+app/dist/
+app/src-tauri/gen/
+# The service, copied in for the setup program (see .github/workflows/ci.yml)
+app/src-tauri/binaries/
 # OS
 Thumbs.db
 .DS_Store

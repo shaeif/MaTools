@@ -1,0 +1,442 @@
+//! Network adapters: read through IP Helper's `GetAdaptersAddresses`;
+//! address and DNS changes through `netsh` (as Windows' own settings do);
+//! lease renewal through `IpRenewAddress`; the in-use check through
+//! `ResolveIpNetEntry2` (an ARP request on the adapter).
+
+use std::io;
+use std::net::Ipv4Addr;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+
+use windows::Win32::Foundation::{
+    ERROR_BAD_NET_NAME, ERROR_BUFFER_OVERFLOW, ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA,
+    ERROR_NO_DATA, ERROR_SUCCESS,
+};
+use windows::Win32::NetworkManagement::IpHelper::{
+    GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST,
+    GetAdaptersAddresses, GetIfEntry2, GetInterfaceInfo, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL,
+    IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_DHCP_ENABLED, IP_ADAPTER_INDEX_MAP, IP_INTERFACE_INFO,
+    IpReleaseAddress, IpRenewAddress, MIB_IF_ROW2, MIB_IPNET_ROW2, ResolveIpNetEntry2,
+};
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows::Win32::Networking::WinSock::{
+    AF_INET, IN_ADDR, IN_ADDR_0, NlnsIncomplete, NlnsUnreachable, SOCKADDR_IN, SOCKADDR_INET,
+    SOCKET_ADDRESS,
+};
+use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+use windows::core::{HSTRING, PWSTR};
+
+use super::WindowsHost;
+use crate::Adapters;
+use crate::adapters::{
+    Adapter, AddressSettings, ByteCounters, DnsSettings, Ipv4Interface, Ipv4Settings, LinkStatus,
+};
+
+impl Adapters for WindowsHost {
+    fn adapters(&self) -> io::Result<Vec<Adapter>> {
+        let mut adapters = Vec::new();
+        for_each_adapter(|raw| adapters.push(adapter(raw)))?;
+        Ok(adapters)
+    }
+
+    fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()> {
+        let found = find(adapter_id)?;
+        let name = format!("name={}", found.index);
+        match settings.address {
+            // netsh fails if DHCP is already on.
+            AddressSettings::Dhcp if found.dhcp => {}
+            AddressSettings::Dhcp => netsh(&["set", "address", &name, "source=dhcp"])?,
+            AddressSettings::Static { address, gateway } => {
+                let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
+                let gateway = gateway.map_or("none".to_string(), |g| g.to_string());
+                netsh(&[
+                    "set",
+                    "address",
+                    &name,
+                    "source=static",
+                    &format!("address={}", address.address),
+                    &format!("mask={mask}"),
+                    &format!("gateway={gateway}"),
+                ])?;
+            }
+        }
+        match &settings.dns {
+            DnsSettings::Automatic => netsh(&["set", "dnsservers", &name, "source=dhcp"]),
+            DnsSettings::Manual(servers) => {
+                let Some((first, rest)) = servers.split_first() else {
+                    return netsh(&["set", "dnsservers", &name, "source=static", "address=none"]);
+                };
+                netsh(&[
+                    "set",
+                    "dnsservers",
+                    &name,
+                    "source=static",
+                    &format!("address={first}"),
+                    "register=primary",
+                    "validate=no",
+                ])?;
+                for (position, server) in rest.iter().enumerate() {
+                    netsh(&[
+                        "add",
+                        "dnsservers",
+                        &name,
+                        &format!("address={server}"),
+                        &format!("index={}", position + 2),
+                        "validate=no",
+                    ])?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn add_ipv4_address(&self, adapter_id: &str, address: Ipv4Interface) -> io::Result<()> {
+        let found = find(adapter_id)?;
+        let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
+        netsh(&[
+            "add",
+            "address",
+            &format!("name={}", found.index),
+            &format!("address={}", address.address),
+            &format!("mask={mask}"),
+        ])
+    }
+
+    fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()> {
+        let found = find(adapter_id)?;
+        netsh(&[
+            "delete",
+            "address",
+            &format!("name={}", found.index),
+            &format!("address={address}"),
+        ])
+    }
+
+    fn release_lease(&self, adapter_id: &str) -> io::Result<()> {
+        let entry = interface_entry(adapter_id)?;
+        // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
+        let result = unsafe { IpReleaseAddress(&entry) };
+        win32(result)
+    }
+
+    fn renew_lease(&self, adapter_id: &str) -> io::Result<()> {
+        let entry = interface_entry(adapter_id)?;
+        // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
+        let result = unsafe { IpRenewAddress(&entry) };
+        win32(result)
+    }
+
+    fn byte_counters(&self) -> io::Result<Vec<ByteCounters>> {
+        let mut adapters = Vec::new();
+        for_each_adapter(|raw| {
+            // SAFETY: Windows fills AdapterName; the union's struct form is
+            // always filled.
+            let id = unsafe { raw.AdapterName.to_string() }.unwrap_or_default();
+            adapters.push((id, unsafe { raw.Anonymous1.Anonymous.IfIndex }));
+        })?;
+        let mut counters = Vec::with_capacity(adapters.len());
+        for (adapter_id, index) in adapters {
+            let mut row = MIB_IF_ROW2 {
+                InterfaceIndex: index,
+                ..Default::default()
+            };
+            // SAFETY: `row` names the interface; Windows fills the rest.
+            if unsafe { GetIfEntry2(&mut row) } != ERROR_SUCCESS {
+                continue; // gone since it was listed
+            }
+            counters.push(ByteCounters {
+                adapter_id,
+                received: row.InOctets,
+                sent: row.OutOctets,
+            });
+        }
+        Ok(counters)
+    }
+
+    fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool> {
+        let found = find(adapter_id)?;
+        let mut row = MIB_IPNET_ROW2 {
+            InterfaceIndex: found.index,
+            Address: SOCKADDR_INET {
+                Ipv4: SOCKADDR_IN {
+                    sin_family: AF_INET,
+                    sin_addr: IN_ADDR {
+                        S_un: IN_ADDR_0 {
+                            S_addr: u32::from_ne_bytes(address.octets()),
+                        },
+                    },
+                    ..Default::default()
+                },
+            },
+            ..Default::default()
+        };
+        // SAFETY: `row` names the interface and address to resolve.
+        let result = unsafe { ResolveIpNetEntry2(&mut row, None) };
+        if result == ERROR_BAD_NET_NAME {
+            return Ok(false);
+        }
+        win32(result.0)?;
+        Ok(row.State != NlnsUnreachable && row.State != NlnsIncomplete)
+    }
+
+    fn computer_name(&self) -> io::Result<String> {
+        std::env::var("COMPUTERNAME").map_err(|_| io::Error::other("the computer has no name"))
+    }
+}
+
+/// What the changes need to know about an adapter.
+pub(super) struct Found {
+    pub(super) index: u32,
+    dhcp: bool,
+}
+
+pub(super) fn find(adapter_id: &str) -> io::Result<Found> {
+    let mut found = None;
+    for_each_adapter(|raw| {
+        // SAFETY: Windows fills AdapterName.
+        let id = unsafe { raw.AdapterName.to_string() }.unwrap_or_default();
+        if found.is_none() && id.eq_ignore_ascii_case(adapter_id) {
+            found = Some(Found {
+                // SAFETY: the union's struct form is always filled.
+                index: unsafe { raw.Anonymous1.Anonymous.IfIndex },
+                dhcp: unsafe { raw.Anonymous2.Flags } & IP_ADAPTER_DHCP_ENABLED != 0,
+            });
+        }
+    })?;
+    found.ok_or_else(|| not_found(adapter_id))
+}
+
+fn not_found(adapter_id: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("no adapter {adapter_id}"))
+}
+
+/// Calls `visit` for each adapter Windows lists, skipping loopback and
+/// tunnels.
+fn for_each_adapter(mut visit: impl FnMut(&IP_ADAPTER_ADDRESSES_LH)) -> io::Result<()> {
+    let buffer = adapter_addresses()?;
+    let mut next = buffer.first().map_or(std::ptr::null(), |first| {
+        first as *const IP_ADAPTER_ADDRESSES_LH
+    });
+    while !next.is_null() {
+        // SAFETY: the list lives in `buffer`, which outlives this loop.
+        let raw = unsafe { &*next };
+        next = raw.Next;
+        if raw.IfType != IF_TYPE_SOFTWARE_LOOPBACK && raw.IfType != IF_TYPE_TUNNEL {
+            visit(raw);
+        }
+    }
+    Ok(())
+}
+
+/// The adapter's entry in Windows' interface table, which names adapters
+/// `\DEVICE\TCPIP_{GUID}`.
+fn interface_entry(adapter_id: &str) -> io::Result<IP_ADAPTER_INDEX_MAP> {
+    let mut size: u32 = 0;
+    // SAFETY: asks only for the size.
+    let first = unsafe { GetInterfaceInfo(None, &mut size) };
+    if first != ERROR_INSUFFICIENT_BUFFER.0 {
+        win32(first)?;
+        return Err(not_found(adapter_id));
+    }
+    let entries = (size as usize).div_ceil(size_of::<IP_ADAPTER_INDEX_MAP>()) + 1;
+    let mut buffer = vec![IP_ADAPTER_INDEX_MAP::default(); entries];
+    size = (entries * size_of::<IP_ADAPTER_INDEX_MAP>()) as u32;
+    let table = buffer.as_mut_ptr().cast::<IP_INTERFACE_INFO>();
+    // SAFETY: `buffer` is `size` bytes and aligned for the table.
+    win32(unsafe { GetInterfaceInfo(Some(table), &mut size) })?;
+    // SAFETY: Windows filled the table; `Adapter` holds `NumAdapters` entries.
+    let adapters = unsafe {
+        std::slice::from_raw_parts(
+            (&raw const (*table).Adapter).cast::<IP_ADAPTER_INDEX_MAP>(),
+            (*table).NumAdapters.max(0) as usize,
+        )
+    };
+    let wanted = adapter_id.to_ascii_uppercase();
+    adapters
+        .iter()
+        .find(|entry| {
+            let length = entry.Name.iter().position(|&c| c == 0).unwrap_or(128);
+            String::from_utf16_lossy(&entry.Name[..length])
+                .to_ascii_uppercase()
+                .ends_with(&wanted)
+        })
+        .copied()
+        .ok_or_else(|| not_found(adapter_id))
+}
+
+fn win32(result: u32) -> io::Result<()> {
+    if result == ERROR_SUCCESS.0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(result as i32))
+    }
+}
+
+/// Runs `netsh interface ipv4 <arguments>` without a console window.
+fn netsh(arguments: &[&str]) -> io::Result<()> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let output = Command::new("netsh")
+        .args(["interface", "ipv4"])
+        .args(arguments)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&output.stdout);
+    Err(io::Error::other(format!(
+        "netsh interface ipv4 {}: {}",
+        arguments.join(" "),
+        said.trim()
+    )))
+}
+
+/// Fills a buffer with Windows' adapter list, growing it until it fits.
+/// The buffer is typed so the structures Windows writes in it are aligned.
+fn adapter_addresses() -> io::Result<Box<[IP_ADAPTER_ADDRESSES_LH]>> {
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST;
+    let mut size: u32 = 16 * 1024;
+    for _ in 0..4 {
+        let count = (size as usize).div_ceil(size_of::<IP_ADAPTER_ADDRESSES_LH>());
+        let mut buffer: Box<[IP_ADAPTER_ADDRESSES_LH]> =
+            vec![IP_ADAPTER_ADDRESSES_LH::default(); count].into_boxed_slice();
+        size = (count * size_of::<IP_ADAPTER_ADDRESSES_LH>()) as u32;
+        // SAFETY: `buffer` is `size` bytes and aligned for the structures.
+        let result = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_INET.0),
+                flags,
+                None,
+                Some(buffer.as_mut_ptr()),
+                &mut size,
+            )
+        };
+        match result {
+            r if r == ERROR_SUCCESS.0 => return Ok(buffer),
+            r if r == ERROR_NO_DATA.0 => return Ok(Box::new([])),
+            r if r == ERROR_BUFFER_OVERFLOW.0 => continue,
+            r => return Err(io::Error::from_raw_os_error(r as i32)),
+        }
+    }
+    Err(io::Error::other("the adapter list kept growing"))
+}
+
+fn adapter(raw: &IP_ADAPTER_ADDRESSES_LH) -> Adapter {
+    // SAFETY: Windows fills every pointer read below, or leaves it null.
+    let id = unsafe { raw.AdapterName.to_string() }.unwrap_or_default();
+    let status = if raw.OperStatus == IfOperStatusUp {
+        LinkStatus::Up
+    } else {
+        LinkStatus::Down
+    };
+    let mac_bytes = &raw.PhysicalAddress[..(raw.PhysicalAddressLength as usize).min(8)];
+    // SAFETY: the flags union is always a plain `u32`.
+    let flags = unsafe { raw.Anonymous2.Flags };
+
+    let mut addresses = Vec::new();
+    let mut unicast = raw.FirstUnicastAddress;
+    while !unicast.is_null() {
+        let entry = unsafe { &*unicast };
+        if let Some(address) = ipv4(&entry.Address) {
+            addresses.push(Ipv4Interface {
+                address,
+                prefix: entry.OnLinkPrefixLength,
+            });
+        }
+        unicast = entry.Next;
+    }
+
+    let mut gateway = None;
+    let mut gateway_entry = raw.FirstGatewayAddress;
+    while gateway.is_none() && !gateway_entry.is_null() {
+        let entry = unsafe { &*gateway_entry };
+        gateway = ipv4(&entry.Address);
+        gateway_entry = entry.Next;
+    }
+
+    let mut dns = Vec::new();
+    let mut dns_entry = raw.FirstDnsServerAddress;
+    while !dns_entry.is_null() {
+        let entry = unsafe { &*dns_entry };
+        dns.extend(ipv4(&entry.Address));
+        dns_entry = entry.Next;
+    }
+
+    Adapter {
+        dns_automatic: !has_typed_dns(&id),
+        id,
+        name: wide(raw.FriendlyName),
+        description: wide(raw.Description),
+        status,
+        // Windows reports `u64::MAX` when it doesn't know.
+        speed_bps: (status == LinkStatus::Up
+            && raw.TransmitLinkSpeed != 0
+            && raw.TransmitLinkSpeed != u64::MAX)
+            .then_some(raw.TransmitLinkSpeed),
+        mac: (!mac_bytes.is_empty()).then(|| {
+            mac_bytes
+                .iter()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .join("-")
+        }),
+        dhcp: flags & IP_ADAPTER_DHCP_ENABLED != 0,
+        addresses,
+        gateway,
+        dns,
+    }
+}
+
+fn wide(text: PWSTR) -> String {
+    if text.is_null() {
+        return String::new();
+    }
+    // SAFETY: Windows gives a nul-terminated string or null.
+    unsafe { text.to_string() }.unwrap_or_default()
+}
+
+fn ipv4(address: &SOCKET_ADDRESS) -> Option<Ipv4Addr> {
+    if address.lpSockaddr.is_null() || (address.iSockaddrLength as usize) < size_of::<SOCKADDR_IN>()
+    {
+        return None;
+    }
+    // SAFETY: checked non-null and long enough for an IPv4 socket address.
+    let socket = unsafe { &*(address.lpSockaddr as *const SOCKADDR_IN) };
+    if socket.sin_family != AF_INET {
+        return None;
+    }
+    let octets = unsafe { socket.sin_addr.S_un.S_addr }.to_ne_bytes();
+    Some(Ipv4Addr::from(octets))
+}
+
+/// Whether DNS servers were typed in for the adapter, rather than coming
+/// from DHCP. Windows keeps typed-in servers in the adapter's `NameServer`
+/// value; it is empty when they are automatic.
+fn has_typed_dns(adapter_id: &str) -> bool {
+    let key = HSTRING::from(format!(
+        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{adapter_id}"
+    ));
+    // A list of a few addresses; one that doesn't fit is certainly not empty.
+    let mut data = [0u16; 512];
+    let mut size = size_of_val(&data) as u32;
+    // SAFETY: `data` is `size` bytes.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            &key,
+            &HSTRING::from("NameServer"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(data.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if result == ERROR_MORE_DATA {
+        return true;
+    }
+    result == ERROR_SUCCESS
+        && data
+            .iter()
+            .take_while(|&&c| c != 0)
+            .any(|&c| !char::from_u32(u32::from(c)).is_some_and(char::is_whitespace))
+}

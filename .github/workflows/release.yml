@@ -1,0 +1,139 @@
+name: release
+
+# A pushed version tag (v0.2.0, matching the version in Cargo.toml) builds
+# the setup programs for x64 and ARM64, signs their update files with the
+# update signing key, and publishes them as a GitHub release with
+# latest.json, which installed copies of MaTools read once a day.
+#
+# Needs, once (scripts/setup-update-signing.ps1 sets them up):
+#   secret   TAURI_SIGNING_PRIVATE_KEY           the update signing key
+#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   variable TAURI_UPDATER_PUBKEY                its public half
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, arch: x64 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the signing key is set up
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if (-not $env:KEY -or -not $env:PUBKEY) {
+            throw 'The update signing key is not set up: run scripts/setup-update-signing.ps1 once.'
+          }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Check the tag matches the version
+        shell: pwsh
+        run: |
+          $version = ((cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'matools-app').version
+          if ("v$version" -ne '${{ github.ref_name }}') {
+            throw "The tag ${{ github.ref_name }} does not match the version $version in Cargo.toml"
+          }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install frontend packages
+        working-directory: app
+        run: npm ci
+      - name: Build the MaTools Service
+        run: cargo build -p matools-service --release --target ${{ matrix.target }}
+      # The same placing and fetching as in ci.yml (iperf3 is x64 only: see README).
+      - name: Place the service for the setup program
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force app/src-tauri/binaries | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/matools-service.exe `
+            app/src-tauri/binaries/matools-service-${{ matrix.target }}.exe
+      - name: Fetch iperf3 for the setup program
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'iperf3.zip'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'iperf3'
+          Invoke-WebRequest 'https://github.com/ar51an/iperf3-win-builds/releases/download/3.22.1/iperf-3.22.1-win64.zip' -OutFile $zip
+          $expected = 'E6E4121D5BFF91D13A07DC84C7CADF222CCA93A5ADCEC3DF21A03CA384604962'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'The iperf3 download does not match its checksum' }
+          Expand-Archive $zip $unpacked
+          New-Item -ItemType Directory -Force app/src-tauri/binaries/iperf3 | Out-Null
+          Get-ChildItem $unpacked -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.dll' -or $_.Name -like 'LICENSE*' } |
+            Copy-Item -Destination app/src-tauri/binaries/iperf3/
+          if (-not (Test-Path app/src-tauri/binaries/iperf3/iperf3.exe)) { throw 'iperf3.exe is not in the download' }
+      # Installed copies check for updates only with the public key built in.
+      - name: Build in the updater's public key
+        shell: pwsh
+        env:
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          @{ plugins = @{ updater = @{ pubkey = $env:PUBKEY } } } |
+            ConvertTo-Json -Depth 5 |
+            Set-Content -Encoding utf8 (Join-Path $env:RUNNER_TEMP 'updater-key.json')
+      - name: Build the desktop app and the signed setup program
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          npm run tauri -- build --target ${{ matrix.target }} --bundles nsis `
+            --config src-tauri/tauri.installer.conf.json `
+            --config src-tauri/tauri.release.conf.json `
+            --config (Join-Path $env:RUNNER_TEMP 'updater-key.json')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: |
+            target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
+            target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Write latest.json for the updater
+        run: |
+          python3 .github/scripts/updater_manifest.py \
+            --repo "${{ github.repository }}" --tag "${{ github.ref_name }}" \
+            --notes "See the release notes on GitHub." dist > latest.json
+          mv latest.json dist/
+      - name: Publish the setup programs, their signatures and latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --title "MaTools ${GITHUB_REF_NAME#v}" --generate-notes

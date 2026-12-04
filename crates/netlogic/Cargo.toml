@@ -1,0 +1,9 @@
+[package]
+name = "matools-netlogic"
+description = "Pure network logic for MaTools (no Windows or UI dependency)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true

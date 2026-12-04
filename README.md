@@ -11,9 +11,47 @@ GPL-3.0. See `LICENSE`.
 
 | Folder | What's in it |
 |---|---|
+| `crates/protocol` | Requests, replies and events between the MaTools Service and the desktop app |
+| `crates/host` | What the service needs from the PC (host interface), the Windows implementation and the fake host for tests |
+| `crates/service` | The MaTools Service (Windows service; console mode for development) |
+| `crates/client` | The desktop app's connection to the service |
+| `crates/netlogic` | Pure network logic (parsing, building, calculating) |
+| `crates/logging` | Rotating log files for both programs |
+| `app/` | The desktop app: Svelte widget screens in `app/src`, Tauri shell in `app/src-tauri` |
 | `design/` | The UI design (source of the online design canvas) |
-| `src/` | The Windows app (not started yet) |
-| `docs/` | Notes and specs |
+| `docs/` | Decisions (`docs/adr/`) |
+
+## Building and testing
+
+MaTools is Windows only. Needs Rust (stable) and Node 24.
+
+```
+cd app && npm ci && npm run build && cd ..
+cargo test --workspace          # service, protocol, host, client
+cd app && npm test              # widget screens
+```
+
+Run it for development:
+
+```
+cargo run -p matools-service -- --console
+cd app && npm run tauri dev
+```
+
+On Windows, `matools-service.exe install` registers and starts the MaTools Service
+(run as administrator); `matools-service.exe uninstall` removes it.
+
+## Log files
+
+Both programs write one log file per day and keep the newest 14.
+
+| Program | Folder | Files |
+|---|---|---|
+| MaTools Service | `%ProgramData%\MaTools\logs` | `service.YYYY-MM-DD.log` |
+| Desktop app | `%LOCALAPPDATA%\MaTools\logs` | `app.YYYY-MM-DD.log` |
+
+Outside Windows both go to `$XDG_STATE_HOME/matools/logs` (default
+`~/.local/state/matools/logs`). Set `MATOOLS_LOG=debug` for more detail.
 
 ## Design
 
@@ -42,3 +80,7 @@ Segoe UI Variable (Inter fallback), JetBrains Mono / Consolas for addresses.
 - Windows 11 has no built-in DHCP server; the app ships its own.
 - CDP/LLDP/EDP/FDP/SONMP need the Npcap driver; MNDP works without it.
 - Internet Sharing (ICS) forces 192.168.137.1 on the shared adapter and pauses our DHCP server.
+- Speed Test bundles iperf3 from [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds)
+  (built from the official source, pinned by version and checksum): the iperf3 project itself
+  publishes no Windows programs. There is no ARM64 build, so ARM64 PCs run the x64 one under
+  Windows 11's x64 emulation.
