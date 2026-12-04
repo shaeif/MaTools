@@ -107,4 +107,7 @@ pub struct DhcpState {
     /// so the server did not start. Cleared when it starts or stops.
     #[serde(default)]
     pub foreign_server: Option<Ipv4Addr>,
+    /// The device most recently given an address, while its lease lasts.
+    #[serde(default)]
+    pub last_client: Option<LeaseInfo>,
 }
