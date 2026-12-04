@@ -16,9 +16,10 @@
     type Adapter,
     type Ipv4Settings,
   } from './adapters';
-  import { formFor, formFromSettings, readForm, type AddressForm } from './form';
+  import { formFor, formFromSettings, freeAddress, readForm, type AddressForm } from './form';
   import { useWidgetMemory } from '../../lib/window/context';
   import { IpConfigLive } from './live.svelte';
+  import { onScanEvents, scanState, type ScanState } from '../scanner/scanner';
   import {
     deletePreset,
     renamePreset,
@@ -46,6 +47,8 @@
   let editor: { kind: 'save' } | { kind: 'edit'; id?: string } | undefined = $state();
   let presetName = $state('');
   let error: string | undefined = $state();
+  /** The IP Scanner's latest scan, for offering a free address. */
+  let scan: ScanState | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
   const chosen = $derived(live.chosen);
@@ -56,6 +59,7 @@
       : `${t.disconnected} · ${t.noLink}`,
   );
   const isStatic = $derived(form?.mode === 'static');
+  const free = $derived(form && isStatic ? freeAddress(form, scan) : null);
   const dnsAutomatic = $derived(form ? form.mode === 'dhcp' && form.dnsAutomatic : false);
   const result = $derived(form ? readForm(form) : undefined);
   const locked = $derived(
@@ -196,11 +200,26 @@
     presetChange(() => deletePreset(client, id), t.deleted);
   }
 
-  onMount(() => live.listen());
+  onMount(() => {
+    const stops = [
+      live.listen(),
+      onScanEvents(client, {
+        changed: (next) => (scan = next),
+        found: () => {},
+        progress: () => {},
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
 
   // Ask again each time the service (re)connects.
   $effect(() => {
-    if (connected) live.refresh();
+    if (!connected) return;
+    live.refresh();
+    scanState(client).then(
+      (next) => (scan = next),
+      () => {},
+    );
   });
 </script>
 
@@ -267,7 +286,17 @@
 
   <div class="fields">
     <div class="field" class:off={!isStatic}>
-      <label for="{id}-ip">{t.ipAddress}</label>
+      <div class="label-row">
+        <label for="{id}-ip">{t.ipAddress}</label>
+        {#if free && !locked}
+          <button
+            class="free"
+            title={t.freeHint}
+            aria-label={t.useFree(free)}
+            onclick={() => change({ ip: free })}>{t.free(free)}</button
+          >
+        {/if}
+      </div>
       <input
         id="{id}-ip"
         value={form.ip}
@@ -557,6 +586,25 @@
   }
   .field.off {
     opacity: 0.55;
+  }
+  .label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+  .free {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .field label {
     font-size: 11px;

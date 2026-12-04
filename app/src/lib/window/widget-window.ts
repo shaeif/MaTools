@@ -36,6 +36,12 @@ export interface SaveFile {
   contents: string;
 }
 
+/** A found device to open: its web page, an SSH session or Remote Desktop. */
+export type DeviceOpen =
+  | { kind: 'browser'; address: string; port: number; secure: boolean }
+  | { kind: 'ssh'; address: string }
+  | { kind: 'rdp'; address: string };
+
 export interface WidgetState {
   /** Kept on top of other windows. */
   pinned: boolean;
@@ -66,6 +72,8 @@ export interface WidgetWindow {
    * they cancelled; rejects if it could not be written.
    */
   saveFile(file: SaveFile): Promise<string | null>;
+  /** Opens a device in the browser, an SSH session or Remote Desktop. */
+  openDevice(open: DeviceOpen): Promise<void>;
   /** Shows a folder in File Explorer. Rejects if it doesn't exist. */
   openFolder(path: string): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;

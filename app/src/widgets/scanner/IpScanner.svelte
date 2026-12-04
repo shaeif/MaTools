@@ -2,8 +2,9 @@
   // The large IP Scanner widget: what to scan (addresses, ranges, CIDR
   // blocks or this subnet), which ports to try and how many addresses at
   // once, Scan/Stop, and the devices as they are found, with filters,
-  // search, CSV export and IP conflicts flagged. The scan runs in the
-  // MaTools Service and keeps going while this widget is closed.
+  // search, CSV export and IP conflicts flagged; and actions on a chosen
+  // device. The scan runs in the MaTools Service and keeps going while this
+  // widget is closed.
   import { onMount } from 'svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
@@ -11,6 +12,7 @@
   import { useServiceState } from '../../lib/service/state.svelte';
   import { useWidgetWindow } from '../../lib/window/context';
   import { adapters as readAdapters, onAdaptersChanged, type Adapter } from '../ip-config/adapters';
+  import { copyText, pingDevice, reserveDevice, wakeDevice, webPage } from './actions';
   import {
     DEFAULT_CONCURRENCY,
     DEFAULT_PORTS,
@@ -27,6 +29,7 @@
     toCsv,
     visibleRows,
     withDevice,
+    type Device,
     type Filters,
     type ScanState,
   } from './scanner';
@@ -51,6 +54,10 @@
     search: '',
   });
   let exported: string | undefined = $state();
+  /** The chosen device's address. */
+  let selected: string | undefined = $state();
+  let acting = $state(false);
+  let actionNote: { text: string; ok: boolean } | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(scan?.running ?? false);
@@ -63,6 +70,7 @@
   );
   const progress = $derived(scan?.progress);
   const rows = $derived(scan ? visibleRows(scan, filters) : []);
+  const chosen = $derived(scan?.devices.find((d) => d.address === selected));
   const empty = $derived.by(() => {
     if (scan?.started_at == null) return t.noScan;
     if (scan.devices.length > 0 || !filters.aliveOnly) return t.noMatches;
@@ -128,6 +136,61 @@
       exported = t.saveFailed;
     }
   }
+
+  function choose(device: Device) {
+    selected = selected === device.address ? undefined : device.address;
+    actionNote = undefined;
+  }
+
+  /** Runs an action on the chosen device and says how it went. */
+  async function act(action: (device: Device) => Promise<string>) {
+    if (!chosen) return;
+    acting = true;
+    actionNote = undefined;
+    try {
+      actionNote = { text: await action(chosen), ok: true };
+    } catch (reason) {
+      const code = reason instanceof ServiceError ? reason.code : 'other';
+      const detail = reason instanceof ServiceError ? reason.detail : '';
+      actionNote = {
+        text:
+          code === 'invalid_settings' && detail
+            ? t.actionErrors.invalid_settings + ` ${detail}`
+            : (t.actionErrors[code] ?? t.actionErrors.other),
+        ok: false,
+      };
+    } finally {
+      acting = false;
+    }
+  }
+
+  const actions = {
+    browser: (device: Device) =>
+      window
+        .openDevice({ kind: 'browser', address: device.address, ...webPage(device) })
+        .then(() => t.opened),
+    ssh: (device: Device) =>
+      window.openDevice({ kind: 'ssh', address: device.address }).then(() => t.opened),
+    rdp: (device: Device) =>
+      window.openDevice({ kind: 'rdp', address: device.address }).then(() => t.opened),
+    ping: async (device: Device) => {
+      await pingDevice(client, device);
+      await window.openWidget('ping', 'large');
+      return t.pinging(device.address);
+    },
+    wake: async (device: Device) => {
+      await wakeDevice(client, device, adapters);
+      return t.woke(device.hostname ?? device.address);
+    },
+    reserve: async (device: Device) => {
+      await reserveDevice(client, device);
+      return t.reserved(device.address, device.mac ?? '');
+    },
+    copy: async (device: Device) => {
+      await navigator.clipboard.writeText(copyText(device));
+      return t.copied;
+    },
+  };
 
   function refresh() {
     scanState(client).then(
@@ -290,7 +353,17 @@
       {#each rows as row ('device' in row ? row.device.address : row.silent)}
         {#if 'device' in row}
           {@const device = row.device}
-          <li class="device" class:conflict={device.other_macs.length > 0}>
+          <li
+            class="device"
+            class:conflict={device.other_macs.length > 0}
+            class:chosen={device.address === selected}
+          >
+            <button
+              class="pick"
+              aria-pressed={device.address === selected}
+              title={t.choose}
+              onclick={() => choose(device)}
+            >
             <span class="what">
               <span class="line">
                 <span class="address">{device.address}</span>
@@ -315,6 +388,7 @@
             <span class="by" title={t.foundByHint[device.found_by]}
               >{t.foundBy[device.found_by]}</span
             >
+            </button>
           </li>
         {:else}
           <li class="device silent">
@@ -327,9 +401,120 @@
       {/each}
     </ul>
   {/if}
+  {#if chosen}
+    <div class="actions" role="group" aria-label={t.actionsFor(chosen.address)}>
+      <span class="chosen-name"
+        >{chosen.hostname ? `${chosen.hostname} · ${chosen.address}` : chosen.address}</span
+      >
+      <div class="buttons">
+        <button class="small" disabled={acting} onclick={() => act(actions.browser)}
+          >{t.browser}</button
+        >
+        <button class="small" disabled={acting} onclick={() => act(actions.ssh)}>{t.ssh}</button>
+        <button class="small" disabled={acting} onclick={() => act(actions.rdp)}>{t.rdp}</button>
+        <button
+          class="small"
+          disabled={acting || !service.canChange}
+          onclick={() => act(actions.ping)}>{t.ping}</button
+        >
+        <button
+          class="small"
+          disabled={acting || !service.canChange || !chosen.mac}
+          onclick={() => act(actions.wake)}>{t.wake}</button
+        >
+        <button
+          class="small primary"
+          disabled={acting || !service.canChange || !chosen.mac || chosen.address.includes(':')}
+          onclick={() => act(actions.reserve)}>{t.reserve}</button
+        >
+        <button
+          class="small"
+          aria-label={t.copy}
+          title={t.copy}
+          disabled={acting}
+          onclick={() => act(actions.copy)}
+        >
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg>
+        </button>
+      </div>
+      {#if actionNote}
+        <p class="action-note" class:bad={!actionNote.ok} role="status">{actionNote.text}</p>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
+  .pick {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .device.chosen {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--soft, var(--ctrl));
+    flex: none;
+  }
+  .chosen-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .small {
+    height: 26px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    border-radius: 4px;
+    border: 1px solid var(--ctrl-border);
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .small.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  .small:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .action-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--sub);
+  }
+  .action-note.bad {
+    color: var(--danger);
+  }
   .scanner {
     height: 100%;
     display: flex;

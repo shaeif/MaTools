@@ -1,4 +1,5 @@
 import type {
+  DeviceOpen,
   Preferences,
   SaveFile,
   ThemeChoice,
@@ -26,6 +27,7 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedCloses = 0;
   /** Every folder shown in File Explorer, in order. */
   recordedOpenedFolders: string[] = [];
+  recordedDeviceOpens: DeviceOpen[] = [];
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
   private picked: string | null = null;
@@ -62,6 +64,10 @@ export class FakeWidgetWindow implements WidgetWindow {
     if (this.savePath === null) return null;
     this.recordedSaves.push(file);
     return this.savePath;
+  }
+
+  async openDevice(open: DeviceOpen): Promise<void> {
+    this.recordedDeviceOpens.push(open);
   }
 
   async openFolder(path: string): Promise<void> {
