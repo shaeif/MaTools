@@ -10,7 +10,7 @@ use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
 use matools_netlogic::dhcp::packet::{BOOT_REQUEST, BROADCAST_FLAG, MessageType, Packet, option};
-use matools_protocol::dhcp::{DhcpSettings, DhcpState};
+use matools_protocol::dhcp::{DhcpOption, DhcpSettings, DhcpState, OptionKind};
 use matools_protocol::service::{Server, ServerChange};
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use matools_service::Service;
@@ -63,6 +63,7 @@ fn settings() -> DhcpSettings {
         dns: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)],
         domain: Some("lab.local".into()),
         wins: Some(Ipv4Addr::new(192, 168, 50, 5)),
+        options: vec![],
     }
 }
 
@@ -559,4 +560,99 @@ async fn when_the_client_port_is_taken_the_check_is_skipped() {
     let state = dhcp(&service, Request::DhcpStart).await.unwrap();
 
     assert!(state.running);
+}
+
+fn added(code: u8, kind: OptionKind, value: &str) -> DhcpOption {
+    DhcpOption {
+        code,
+        kind,
+        value: value.into(),
+    }
+}
+
+#[tokio::test]
+async fn added_options_are_sent_in_the_offer_and_the_ack() {
+    let host = host();
+    let service = new_service(host.clone());
+    let with_options = DhcpSettings {
+        options: vec![
+            added(66, OptionKind::Text, "192.168.50.1"),
+            added(67, OptionKind::Text, "pxelinux.0"),
+            added(42, OptionKind::Addresses, "192.168.50.1, 192.168.50.2"),
+            added(119, OptionKind::Domains, "lab.local"),
+            added(121, OptionKind::Routes, "10.17.0.0/16 192.168.50.254"),
+            added(43, OptionKind::Hex, "01 04 c0 a8 32 01"),
+        ],
+        ..settings()
+    };
+    dhcp(&service, Request::DhcpSaveSettings(with_options))
+        .await
+        .unwrap();
+    dhcp(&service, Request::DhcpStart).await.unwrap();
+
+    let (offer, _) = exchange(&host, &discover(PC)).await;
+    let (ack, _) = exchange(&host, &request(PC, offer.yiaddr)).await;
+
+    for reply in [&offer, &ack] {
+        assert_eq!(reply.option(66), Some(&b"192.168.50.1"[..]));
+        assert_eq!(reply.option(67), Some(&b"pxelinux.0"[..]));
+        assert_eq!(
+            reply.option(42),
+            Some(&[192, 168, 50, 1, 192, 168, 50, 2][..])
+        );
+        assert_eq!(reply.option(119), Some(&b"lablocal "[..]));
+        assert_eq!(
+            reply.option(121),
+            Some(&[16, 10, 17, 192, 168, 50, 254][..])
+        );
+        assert_eq!(reply.option(43), Some(&[1, 4, 192, 168, 50, 1][..]));
+    }
+    assert_eq!(ack.message_type(), Some(MessageType::Ack));
+}
+
+#[tokio::test]
+async fn options_are_kept_with_the_settings() {
+    let host = host();
+    let service = new_service(host.clone());
+    let with_option = DhcpSettings {
+        options: vec![added(150, OptionKind::Addresses, "192.168.50.1")],
+        ..settings()
+    };
+    dhcp(&service, Request::DhcpSaveSettings(with_option.clone()))
+        .await
+        .unwrap();
+
+    let restarted = new_service(host);
+    let state = dhcp(&restarted, Request::DhcpState).await.unwrap();
+
+    assert_eq!(state.settings, Some(with_option));
+}
+
+#[tokio::test]
+async fn options_that_cannot_be_sent_are_refused() {
+    let service = new_service(host());
+    for options in [
+        vec![added(3, OptionKind::Addresses, "192.168.50.1")],
+        vec![added(53, OptionKind::Hex, "01")],
+        vec![added(42, OptionKind::Text, "not addresses")],
+        vec![added(42, OptionKind::Addresses, "192.168.50")],
+        vec![added(200, OptionKind::Hex, "zz")],
+        vec![added(200, OptionKind::Text, "  ")],
+        vec![
+            added(66, OptionKind::Text, "a"),
+            added(66, OptionKind::Text, "b"),
+        ],
+    ] {
+        let refused = dhcp(
+            &service,
+            Request::DhcpSaveSettings(DhcpSettings {
+                options: options.clone(),
+                ..settings()
+            }),
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(refused.code, "invalid_settings", "{options:?}");
+    }
 }

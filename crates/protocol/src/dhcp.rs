@@ -23,6 +23,33 @@ pub struct DhcpSettings {
     pub domain: Option<String>,
     /// Option 44.
     pub wins: Option<Ipv4Addr>,
+    /// Options added on the Options tab, sent after the ones above.
+    #[serde(default)]
+    pub options: Vec<DhcpOption>,
+}
+
+/// An option added on the Options tab: its code and its value as typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DhcpOption {
+    pub code: u8,
+    pub kind: OptionKind,
+    pub value: String,
+}
+
+/// How an added option's value is typed and sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionKind {
+    /// IPv4 addresses separated by commas.
+    Addresses,
+    /// Text.
+    Text,
+    /// Domain names (option 119).
+    Domains,
+    /// Classless static routes like `10.1.0.0/16 192.168.50.1` (option 121).
+    Routes,
+    /// Raw bytes in hex.
+    Hex,
 }
 
 /// The server's state. Reply to every DHCP request and the

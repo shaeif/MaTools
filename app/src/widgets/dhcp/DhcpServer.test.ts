@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { ServiceError } from '../../lib/service/client';
 import { FakeServiceClient } from '../../lib/service/fake-client';
@@ -54,6 +54,7 @@ const savedLab: DhcpSettings = {
   dns: ['10.0.50.1', '1.1.1.1'],
   domain: 'lab.local',
   wins: null,
+  options: [{ code: 66, kind: 'text', value: '10.0.50.1' }],
 };
 
 const fresh: DhcpState = {
@@ -170,6 +171,7 @@ describe('DHCP Server', () => {
         dns: ['1.1.1.1'],
         domain: 'lab.local',
         wins: null,
+        options: [],
       },
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Saved');
@@ -366,5 +368,125 @@ describe('DHCP Server', () => {
     await waitFor(() => expect(serverSwitch()).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.queryByRole('button', { name: 'Start anyway' })).not.toBeInTheDocument();
     expect(screen.getByText('Serving 10.0.50.10 – 50')).toBeInTheDocument();
+  });
+
+  describe('Options tab', () => {
+    async function openOptions(service: FakeServiceClient) {
+      open(service);
+      await waitFor(() => expect(field('Pool start').value).not.toBe(''));
+      await userEvent.click(screen.getByRole('tab', { name: 'Options' }));
+      return screen.getByRole('list', { name: 'Options sent' });
+    }
+
+    const rows = (list: HTMLElement) =>
+      [...list.querySelectorAll('li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('lists every option sent, with the Settings tab ones locked', async () => {
+      const list = await openOptions(serviceWith({ ...fresh, settings: savedLab }));
+
+      expect(rows(list)).toEqual([
+        '1 Subnet mask 255.255.255.0',
+        '3 Router 10.0.50.254',
+        '6 DNS servers 10.0.50.1, 1.1.1.1',
+        '15 Domain name lab.local',
+        '51 Lease time 1d',
+        '66 TFTP server name 10.0.50.1',
+      ]);
+      expect(within(list).getAllByLabelText('Set on the Settings tab')).toHaveLength(5);
+      expect(within(list).getAllByRole('button')).toHaveLength(1);
+      expect(within(list).getByRole('button', { name: 'Remove option 66' })).toBeInTheDocument();
+    });
+
+    it('adds an option from the common list and saves it', async () => {
+      const service = serviceWith({ ...fresh, settings: savedLab });
+      const list = await openOptions(service);
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Option to add' }), '67');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Value' }), 'pxelinux.0');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(rows(list)).toContain('67 Boot file name pxelinux.0');
+      expect(service.recordedRequests).toContainEqual({
+        method: SAVE_SETTINGS,
+        params: {
+          ...savedLab,
+          options: [
+            { code: 66, kind: 'text', value: '10.0.50.1' },
+            { code: 67, kind: 'text', value: 'pxelinux.0' },
+          ],
+        },
+      });
+    });
+
+    it('adds a custom option by code with its value', async () => {
+      const service = serviceWith({ ...fresh, settings: savedLab });
+      const list = await openOptions(service);
+
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Option to add' }),
+        'other',
+      );
+      await userEvent.type(screen.getByRole('textbox', { name: 'Option code' }), '43');
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Value type' }), 'hex');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Value' }), '01 04 0a 00 32 01');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(rows(list)).toContain('43 Option 43 01 04 0a 00 32 01');
+      expect(service.recordedRequests).toContainEqual({
+        method: SAVE_SETTINGS,
+        params: {
+          ...savedLab,
+          options: [
+            { code: 66, kind: 'text', value: '10.0.50.1' },
+            { code: 43, kind: 'hex', value: '01 04 0a 00 32 01' },
+          ],
+        },
+      });
+    });
+
+    it('explains options that cannot be added', async () => {
+      const list = await openOptions(serviceWith({ ...fresh, settings: savedLab }));
+      const add = () => userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Option to add' }),
+        'other',
+      );
+      await userEvent.type(screen.getByRole('textbox', { name: 'Option code' }), '3');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Value' }), '10.0.50.1');
+      await add();
+      expect(
+        screen.getByText('Option 3 is set on the Settings tab or by the server.'),
+      ).toBeInTheDocument();
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Option to add' }), '42');
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Value' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Value' }), 'time.lab');
+      await add();
+      expect(
+        screen.getByText('Type addresses like 192.168.50.1, separated by commas.'),
+      ).toBeInTheDocument();
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Option to add' }), '66');
+      await add();
+      expect(screen.getByText('Option 66 is already added.')).toBeInTheDocument();
+      expect(rows(list)).toHaveLength(6);
+    });
+
+    it('removes an added option', async () => {
+      const service = serviceWith({ ...fresh, settings: savedLab });
+      const list = await openOptions(service);
+
+      await userEvent.click(within(list).getByRole('button', { name: 'Remove option 66' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(rows(list)).not.toContain('66 TFTP server name 10.0.50.1');
+      expect(service.recordedRequests).toContainEqual({
+        method: SAVE_SETTINGS,
+        params: { ...savedLab, options: [] },
+      });
+    });
   });
 });
