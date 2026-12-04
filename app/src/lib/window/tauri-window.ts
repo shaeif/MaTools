@@ -1,9 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type {
   AvailableUpdate,
   DeviceOpen,
   Preferences,
+  ProjectPage,
   SaveFile,
   ThemeChoice,
   WidgetSize,
@@ -64,6 +66,10 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_npcap_download');
   }
 
+  openProjectPage(page: ProjectPage): Promise<void> {
+    return invoke('open_project_page', { page });
+  }
+
   availableUpdate(): Promise<AvailableUpdate | null> {
     return invoke<AvailableUpdate | null>('available_update');
   }
@@ -89,6 +95,14 @@ export class TauriWidgetWindow implements WidgetWindow {
 
   onPreferencesChanged(listener: (preferences: Preferences) => void): () => void {
     const stop = listen<Preferences>('preferences-changed', (event) => listener(event.payload));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }
+
+  onFlash(listener: () => void): () => void {
+    // Sent to this window only (emit_to in widgets.rs), so listen on it.
+    const stop = getCurrentWebviewWindow().listen('widget-flash', () => listener());
     return () => {
       stop.then((unlisten) => unlisten());
     };

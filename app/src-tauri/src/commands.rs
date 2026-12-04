@@ -112,6 +112,26 @@ mod tests {
     use matools_protocol::service::RunningServersReply;
 
     #[test]
+    fn project_pages_go_only_to_the_projects_own_addresses() {
+        for page in [
+            "website", "author", "source", "issues", "privacy", "licence",
+        ] {
+            let url = project_page_url(page).expect(page);
+            assert!(
+                url.starts_with("https://github.com/shaeif")
+                    || url.starts_with("https://shaeif.github.io/MaTools"),
+                "{page}: {url}"
+            );
+        }
+        assert_eq!(
+            project_page_url("issues"),
+            Some("https://github.com/shaeif/MaTools/issues")
+        );
+        assert_eq!(project_page_url("https://example.com"), None);
+        assert_eq!(project_page_url(""), None);
+    }
+
+    #[test]
     fn hands_the_widget_only_the_reply_data() {
         let reply = Reply::RunningServers(RunningServersReply {
             running: vec![Server::Tftp],
@@ -203,6 +223,31 @@ const NPCAP_DOWNLOAD: &str = "https://npcap.com/#download";
 pub fn open_npcap_download() -> Result<(), String> {
     std::process::Command::new("explorer.exe")
         .arg(NPCAP_DOWNLOAD)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// The address of one of the project's own pages, by the name the About
+/// widget uses. Only these open: the widget cannot send any other address.
+fn project_page_url(page: &str) -> Option<&'static str> {
+    Some(match page {
+        "website" => "https://shaeif.github.io/MaTools/",
+        "author" => "https://github.com/shaeif",
+        "source" => "https://github.com/shaeif/MaTools",
+        "issues" => "https://github.com/shaeif/MaTools/issues",
+        "privacy" => "https://github.com/shaeif/MaTools/blob/main/PRIVACY.md",
+        "licence" => "https://github.com/shaeif/MaTools/blob/main/LICENSE",
+        _ => return None,
+    })
+}
+
+/// Opens one of the project's own pages in the default browser.
+#[tauri::command]
+pub fn open_project_page(page: String) -> Result<(), String> {
+    let url = project_page_url(&page).ok_or_else(|| format!("{page} is not a project page"))?;
+    std::process::Command::new("explorer.exe")
+        .arg(url)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())

@@ -9,6 +9,7 @@
   import type { WidgetSize } from '../../lib/window/widget-window';
   import { tools } from '../registry';
   import AllowPing from './AllowPing.svelte';
+  import TrayTip from './TrayTip.svelte';
   import UpdateNotice from './UpdateNotice.svelte';
   import { tiles, type Tile } from './tiles';
 
@@ -69,6 +70,7 @@
 </div>
 
 <UpdateNotice />
+<TrayTip />
 
 <ul class="tiles" aria-label={text.toolbox.tools}>
   {#each tiles as tile (tile.id)}
@@ -101,6 +103,7 @@
   {/each}
 </ul>
 <AllowPing />
+<button class="about" onclick={() => window.openWidget('about', 'large')}>{text.toolbox.about}</button>
 <span id={unavailableId} hidden>{text.toolbox.unavailable}</span>
 <span id={runningId} hidden>{text.toolbox.running}</span>
 
@@ -173,6 +176,21 @@
   }
   .tile.unavailable svg {
     color: var(--sub);
+  }
+  .about {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sub);
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .about:hover {
+    color: var(--text);
   }
   .name {
     font-size: 11px;

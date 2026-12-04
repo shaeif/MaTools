@@ -3,6 +3,8 @@
 // "Adding a widget" in the conventions).
 
 import { text } from '../lib/text';
+import About from './about/About.svelte';
+import AboutIcon from './about/AboutIcon.svelte';
 import DnsIcon from './dns/DnsIcon.svelte';
 import DnsLookup from './dns/DnsLookup.svelte';
 import ExtraIpIcon from './extra-ip/ExtraIpIcon.svelte';
@@ -198,6 +200,14 @@ export const tools: Record<string, Tool> = {
     label: text.wol.widgetLabel,
     icon: WolIcon,
     sizes: { large: { component: Wol, width: 424, height: 500 } },
+  },
+  about: {
+    id: 'about',
+    title: text.about.title,
+    label: text.about.widgetLabel,
+    icon: AboutIcon,
+    offline: true,
+    sizes: { large: { component: About, width: 376, height: 440 } },
   },
   syslog: {
     id: 'syslog',

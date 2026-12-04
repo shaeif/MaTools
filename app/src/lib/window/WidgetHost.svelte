@@ -45,10 +45,27 @@
   let windowsDark = $state(windowsTheme.dark);
   const colours = $derived(themeStyle(themeColours(preferences, windowsDark)));
 
+  /** How long the border flashes when the widget is brought to the front. */
+  const FLASH_MS = 900;
+  let flashing = $state(false);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+
   let stopped = false;
   async function refreshStatus() {
+    // A hidden widget checks nothing; it checks at once when shown again.
+    if (document.visibilityState === 'hidden') return;
     const next = await service.status();
     if (!stopped) serviceState.status = next;
+  }
+
+  function onVisibility() {
+    if (document.visibilityState === 'visible') refreshStatus();
+  }
+
+  function flash() {
+    flashing = true;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flashing = false), FLASH_MS);
   }
 
   onMount(() => {
@@ -59,11 +76,16 @@
     const stopListening = window.onPreferencesChanged((next) => {
       preferences = next;
     });
+    const stopFlash = window.onFlash(flash);
+    document.addEventListener('visibilitychange', onVisibility);
     refreshStatus();
     const timer = setInterval(refreshStatus, STATUS_POLL_MS);
     return () => {
       stopped = true;
       clearInterval(timer);
+      clearTimeout(flashTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopFlash();
       stopListening();
       windowsTheme.stop();
     };
@@ -106,6 +128,7 @@
 <WidgetFrame
   {tool}
   {pinned}
+  {flashing}
   {colours}
   onpin={togglePin}
   onclose={() => window.close()}

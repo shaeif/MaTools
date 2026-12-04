@@ -13,6 +13,22 @@ describe('Toolbox', () => {
     expect(screen.getByRole('heading', { name: 'Network Toolbox' })).toBeInTheDocument();
   });
 
+  it('tells a new user the tray icon hides and shows widgets, until dismissed', async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    const first = renderWidgetWindow(tools.toolbox, 'large');
+    const tip = screen.getByRole('note');
+    expect(tip).toHaveTextContent('Click the MaTools icon by the clock to hide or show widgets');
+    expect(tip).toHaveTextContent('Ctrl+Alt+M');
+
+    await user.click(within(tip).getByRole('button', { name: 'Got it' }));
+
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    first.unmount();
+    renderWidgetWindow(tools.toolbox, 'large');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('shows the service version when connected', async () => {
     const service = new FakeServiceClient({ state: 'connected', version: '1.2.3' });
 
@@ -78,6 +94,15 @@ describe('Toolbox', () => {
 
     await user.click(screen.getByRole('button', { name: 'Neighbors CDP/LLDP' }));
     expect(window.recordedOpens).toEqual([{ tool: 'neighbors', size: 'large' }]);
+  });
+
+  it('opens About MaTools from the link at the bottom', async () => {
+    const user = userEvent.setup();
+    const { window } = renderWidgetWindow(tools.toolbox, 'large');
+
+    await user.click(screen.getByRole('button', { name: 'About MaTools' }));
+
+    expect(window.recordedOpens).toEqual([{ tool: 'about', size: 'large' }]);
   });
 
   it('marks tools whose server is running, and follows servers starting and stopping', async () => {
