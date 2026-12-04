@@ -696,6 +696,7 @@ export const en = {
     copyPublicIp: 'Copy public IP',
     copied: 'Public IP copied',
     everySecond: 'Updates every second',
+    downloadTrend: 'Download over the last 60 seconds',
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {

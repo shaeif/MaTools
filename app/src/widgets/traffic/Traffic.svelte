@@ -6,39 +6,26 @@
   import { text } from '../../lib/text';
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
-  import {
-    adapters as readAdapters,
-    formatSpeed,
-    onAdaptersChanged,
-    type Adapter,
-  } from '../ip-config/adapters';
+  import { useWidgetMemory } from '../../lib/window/context';
+  import { formatSpeed, type Adapter } from '../ip-config/adapters';
+  import { TrafficLive } from './live.svelte';
   import TrafficGraph from './TrafficGraph.svelte';
-  import {
-    bytes,
-    firstChoice,
-    onSample,
-    publicIp,
-    rate,
-    trafficState,
-    withSample,
-    type AdapterTraffic,
-  } from './traffic';
+  import { bytes, publicIp, rate } from './traffic';
 
   const t = text.traffic;
   const client = useServiceClient();
   const service = useServiceState();
   const id = $props.id();
 
-  let list: Adapter[] = $state([]);
-  let chosenId: string | undefined = $state();
-  let traffic: Record<string, AdapterTraffic> = $state({});
+  const live = new TrafficLive(client, useWidgetMemory());
   let publicAddress: string | undefined = $state();
   let asking = $state(false);
   let note: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
-  const adapter = $derived(list.find((a) => a.id === chosenId) ?? firstChoice(list));
-  const watched = $derived(adapter ? traffic[adapter.id] : undefined);
+  const list = $derived(live.adapters);
+  const adapter = $derived(live.adapter);
+  const watched = $derived(live.watched);
   const down = $derived(rate(watched?.now?.received_bps ?? 0));
   const up = $derived(rate(watched?.now?.sent_bps ?? 0));
   const localIp = $derived(adapter?.addresses[0]?.address ?? '—');
@@ -65,25 +52,10 @@
     note = t.copied;
   }
 
-  onMount(() => {
-    const stopSamples = onSample(client, (samples) => (traffic = withSample(traffic, samples)));
-    const stopAdapters = onAdaptersChanged(client, (next) => (list = next));
-    return () => {
-      stopSamples();
-      stopAdapters();
-    };
-  });
+  onMount(() => live.listen());
 
   $effect(() => {
-    if (!connected) return;
-    readAdapters(client).then(
-      (next) => (list = next),
-      () => {},
-    );
-    trafficState(client).then(
-      (state) => (traffic = Object.fromEntries(state.adapters.map((a) => [a.adapter_id, a]))),
-      () => {},
-    );
+    if (connected) live.refresh();
   });
 </script>
 
@@ -105,7 +77,7 @@
         id="{id}-adapter"
         value={adapter?.id}
         disabled={list.length === 0}
-        onchange={(event) => (chosenId = event.currentTarget.value)}
+        onchange={(event) => live.choose(event.currentTarget.value)}
       >
         {#each list as choice (choice.id)}
           <option value={choice.id}>{optionText(choice)}</option>
