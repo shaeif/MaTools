@@ -194,6 +194,9 @@ impl Service {
                 .map(Reply::PortsState),
             Request::PortsStop => Ok(Reply::PortsState(tools::ports::stop(self).await)),
             Request::PortsListening => tools::ports::listening(self).map(Reply::PortsListening),
+            Request::DnsLookup(request) => tools::dns::lookup(self, request)
+                .await
+                .map(Reply::DnsLookup),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),

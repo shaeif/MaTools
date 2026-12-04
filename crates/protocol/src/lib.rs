@@ -11,6 +11,7 @@
 //! only list them.
 
 pub mod dhcp;
+pub mod dns;
 pub mod firewall;
 pub mod ip_config;
 pub mod ping;
@@ -202,6 +203,11 @@ pub enum Request {
     #[serde(rename = "ports.listening")]
     PortsListening,
 
+    /// Looks a name up on several DNS servers at once. Replies
+    /// [`Reply::DnsLookup`].
+    #[serde(rename = "dns.lookup")]
+    DnsLookup(dns::LookupRequest),
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -263,6 +269,9 @@ pub enum Reply {
     PortsState(ports::PortCheckState),
     #[serde(rename = "ports.listening")]
     PortsListening(ports::ListeningReply),
+
+    #[serde(rename = "dns.lookup")]
+    DnsLookup(dns::LookupReply),
 
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),

@@ -4,6 +4,7 @@
 //! them.
 
 pub mod dhcp;
+pub mod dns;
 pub mod extra_ips;
 pub mod firewall;
 pub mod ip_config;
