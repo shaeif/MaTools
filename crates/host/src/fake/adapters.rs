@@ -36,7 +36,16 @@ impl Adapters for FakeHost {
         Ok(())
     }
 
+    fn release_lease(&self, adapter_id: &str) -> io::Result<()> {
+        self.fails("release_lease")?;
+        let mut state = self.state();
+        find(&mut state.adapters, adapter_id)?;
+        state.releases.push(adapter_id.to_string());
+        Ok(())
+    }
+
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()> {
+        self.fails("renew_lease")?;
         let mut state = self.state();
         find(&mut state.adapters, adapter_id)?;
         state.renewals.push(adapter_id.to_string());
@@ -84,5 +93,10 @@ impl FakeHost {
     /// The adapters whose lease was renewed, in order.
     pub fn recorded_renewals(&self) -> Vec<String> {
         self.state().renewals.clone()
+    }
+
+    /// The adapters whose lease was released, in order.
+    pub fn recorded_releases(&self) -> Vec<String> {
+        self.state().releases.clone()
     }
 }

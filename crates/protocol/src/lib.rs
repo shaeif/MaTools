@@ -15,6 +15,7 @@ pub mod firewall;
 pub mod ip_config;
 pub mod ping;
 pub mod ports;
+pub mod quick;
 pub mod scanner;
 pub mod service;
 pub mod syslog;
@@ -178,6 +179,10 @@ pub enum Request {
     /// The ports this PC listens on and their programs.
     #[serde(rename = "ports.listening")]
     PortsListening,
+
+    /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
+    #[serde(rename = "quick.fix")]
+    QuickFix(quick::FixRequest),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -234,6 +239,9 @@ pub enum Reply {
     PortsState(ports::PortCheckState),
     #[serde(rename = "ports.listening")]
     PortsListening(ports::ListeningReply),
+
+    #[serde(rename = "quick.fixed")]
+    QuickFixed(quick::FixReply),
 }
 
 /// Something the service tells every connected app without being asked.

@@ -80,6 +80,9 @@ pub trait Adapters {
     /// Changes an adapter's IPv4 address and DNS settings.
     fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()>;
 
+    /// Gives the adapter's DHCP lease back; it has no address until renewed.
+    fn release_lease(&self, adapter_id: &str) -> io::Result<()>;
+
     /// Asks the DHCP server for a new lease for the adapter.
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()>;
 

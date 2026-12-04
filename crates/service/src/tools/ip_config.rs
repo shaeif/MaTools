@@ -202,7 +202,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// Reads the adapters after a change and tells the apps straight away.
-async fn announce_now(service: &Service) -> Result<AdaptersReply, ErrorReply> {
+pub(crate) async fn announce_now(service: &Service) -> Result<AdaptersReply, ErrorReply> {
     let now = adapters(service).await?;
     announce_if_changed(service, &now);
     Ok(now)
