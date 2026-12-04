@@ -1,6 +1,20 @@
 {
   "tooltip": "MaTools",
+  "tooltipRunning": "MaTools · running: {servers}",
   "show": "Show widgets",
   "hide": "Hide widgets",
-  "quit": "Quit MaTools"
+  "shortcut": "Ctrl+Alt+M",
+  "openToolbox": "Open Toolbox",
+  "restore": "Restore widgets at sign-in",
+  "noneRunning": "No servers running",
+  "running": "Running: {servers}",
+  "about": "About MaTools",
+  "quit": "Quit MaTools",
+  "servers": {
+    "dhcp": "DHCP",
+    "tftp": "TFTP",
+    "syslog": "Syslog",
+    "neighbors": "Neighbors",
+    "iperf": "Speed Test"
+  }
 }

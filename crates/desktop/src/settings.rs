@@ -173,6 +173,15 @@ impl SettingsFile {
         id
     }
 
+    /// The widget for `tool`: the one already open, else a newly recorded
+    /// one at `size`. `true` with a new widget.
+    pub fn open_tool(&mut self, tool: &str, size: &str) -> (String, bool) {
+        match self.settings.widgets.iter().find(|w| w.tool == tool) {
+            Some(open) => (open.id.clone(), false),
+            None => (self.widget_opened(tool, size), true),
+        }
+    }
+
     pub fn widget_moved(&mut self, id: &str, position: Position) {
         if let Some(widget) = self.widget_mut(id) {
             widget.position = Some(position);

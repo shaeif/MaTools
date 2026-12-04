@@ -87,6 +87,8 @@ export interface WidgetWindow {
   openHostsFile(): Promise<void>;
   /** Opens Npcap's official download page in the browser. */
   openNpcapDownload(): Promise<void>;
+  /** Opens one of the project's own pages (About MaTools) in the browser. */
+  openProjectPage(page: ProjectPage): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;
   /** The newer version found by the daily check, if any. */
   availableUpdate(): Promise<AvailableUpdate | null>;
@@ -103,4 +105,12 @@ export interface WidgetWindow {
    * Windows accent colour. Returns a function that stops listening.
    */
   onPreferencesChanged(listener: (preferences: Preferences) => void): () => void;
+  /**
+   * Calls `listener` when this widget was opened again while already open
+   * and was brought to the front. Returns a function that stops listening.
+   */
+  onFlash(listener: () => void): () => void;
 }
+
+/** The project's own pages; the app knows their addresses. */
+export type ProjectPage = 'website' | 'author' | 'source' | 'issues' | 'privacy' | 'licence';

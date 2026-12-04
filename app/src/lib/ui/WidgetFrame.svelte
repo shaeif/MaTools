@@ -9,6 +9,7 @@
   let {
     tool,
     pinned,
+    flashing = false,
     colours,
     onpin,
     onclose,
@@ -19,6 +20,8 @@
   }: {
     tool: Tool;
     pinned: boolean;
+    /** Brought to the front: the border flashes once. */
+    flashing?: boolean;
     /** The theme's CSS variables (`--card: …;`), from lib/window/theme.ts. */
     colours: string;
     onpin: () => void;
@@ -44,6 +47,7 @@
 <section
   class="card"
   aria-label={tool.label}
+  data-flash={flashing ? '' : undefined}
   style={colours}
   style:width="{width}px"
   style:height="{height}px"
@@ -100,6 +104,18 @@
     gap: 12px;
     color: var(--text);
     overflow: hidden;
+  }
+  .card[data-flash] {
+    animation: flash 900ms ease-out;
+  }
+  @keyframes flash {
+    0%,
+    60% {
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+    100% {
+      box-shadow: inset 0 0 0 2px transparent;
+    }
   }
   .title-bar {
     display: flex;
@@ -162,5 +178,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    /* Notices (service stopped, an update, the tray tip) can stack up:
+       scroll rather than cut the screen off. */
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
 </style>

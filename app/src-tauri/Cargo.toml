@@ -25,5 +25,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 # Daily check of this repository's GitHub releases; installs on click.
 tauri-plugin-updater = "2"
+# Ctrl+Alt+M hides or shows every widget from any app.
+tauri-plugin-global-shortcut = "2"
 tokio.workspace = true
 tracing.workspace = true
