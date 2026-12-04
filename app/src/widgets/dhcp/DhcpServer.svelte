@@ -11,10 +11,13 @@
   import { useWidgetWindow } from '../../lib/window/context';
   import { adapters as readAdapters, onAdaptersChanged, type Adapter } from '../ip-config/adapters';
   import {
+    COMMON_OPTIONS,
     defaultForm,
     dhcpState,
     formFromSettings,
     onDhcpChanged,
+    optionName,
+    optionProblem,
     poolSummary,
     readForm,
     saveSettings,
@@ -23,6 +26,7 @@
     stopDhcp,
     type DhcpForm,
     type DhcpState,
+    type OptionKind,
   } from './dhcp';
 
   const t = text.dhcp;
@@ -31,7 +35,8 @@
   const window = useWidgetWindow();
   const id = $props.id();
 
-  const FIELDS: { key: keyof DhcpForm; placeholder?: string }[] = [
+  type TextField = Exclude<keyof DhcpForm, 'options'>;
+  const FIELDS: { key: TextField; placeholder?: string }[] = [
     { key: 'poolStart' },
     { key: 'poolEnd' },
     { key: 'mask' },
@@ -50,6 +55,31 @@
   let starting = $state(false);
   let error: string | undefined = $state();
   let toast: string | undefined = $state();
+  let tab: 'settings' | 'options' = $state('settings');
+  /** The option being added: a common code, or 'other'. */
+  let adding: string = $state(String(COMMON_OPTIONS[0].code));
+  let otherCode = $state('');
+  let otherKind: OptionKind = $state('text');
+  let addValue = $state('');
+
+  const addKind = $derived(
+    adding === 'other'
+      ? otherKind
+      : (COMMON_OPTIONS.find((c) => String(c.code) === adding)?.kind ?? 'text'),
+  );
+  /** What the server sends from the Settings tab, shown locked. */
+  const locked = $derived.by(() => {
+    if (!form) return [];
+    const rows: { code: number; value: string }[] = [
+      { code: 1, value: form.mask },
+      { code: 3, value: form.router },
+      { code: 6, value: form.dns },
+      { code: 15, value: form.domain },
+      { code: 44, value: form.wins },
+      { code: 51, value: form.lease },
+    ];
+    return rows.filter((row) => row.value.trim() !== '');
+  });
 
   const connected = $derived(service.status?.state === 'connected');
   const saved = $derived(server?.settings ?? null);
@@ -159,7 +189,33 @@
     error = undefined;
   }
 
-  function edit(key: keyof DhcpForm, value: string) {
+  function addOption() {
+    if (!form) return;
+    const option = {
+      code: adding === 'other' ? Number(otherCode.trim() || NaN) : Number(adding),
+      kind: addKind,
+      value: addValue,
+    };
+    const problem = optionProblem(option, form.options);
+    toast = undefined;
+    if (problem) {
+      error = problem;
+      return;
+    }
+    error = undefined;
+    form.options = [...form.options, { ...option, value: option.value.trim() }];
+    addValue = '';
+    otherCode = '';
+  }
+
+  function removeOption(code: number) {
+    if (!form) return;
+    form.options = form.options.filter((o) => o.code !== code);
+    toast = undefined;
+    error = undefined;
+  }
+
+  function edit(key: TextField, value: string) {
     if (!form) return;
     form[key] = value;
     toast = undefined;
@@ -255,10 +311,83 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label={t.sections}>
-    <button role="tab" aria-selected="true" class="tab on">{t.tabs.settings}</button>
+    {#each ['settings', 'options'] as const as name (name)}
+      <button
+        role="tab"
+        aria-selected={tab === name}
+        class="tab"
+        class:on={tab === name}
+        onclick={() => (tab = name)}>{t.tabs[name]}</button
+      >
+    {/each}
   </div>
 
-  {#if form}
+  {#if form && tab === 'options'}
+    <div class="options" role="tabpanel" aria-label={t.tabs.options}>
+      <ul class="sent" aria-label={t.optionsSent}>
+        {#each locked as row (row.code)}
+          <li class="option locked">
+            <span class="code">{row.code}</span>
+            <span class="name">{t.lockedNames[row.code]}</span>
+            <span class="value" title={row.value}>{row.value}</span>
+            <span class="lock" title={t.fromSettings} aria-label={t.fromSettings}>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+            </span>
+          </li>
+        {/each}
+        {#each form.options as option (option.code)}
+          <li class="option">
+            <span class="code">{option.code}</span>
+            <span class="name">{optionName(option.code)}</span>
+            <span class="value" title={option.value}>{option.value}</span>
+            <button
+              class="remove"
+              aria-label={t.removeOption(option.code)}
+              disabled={busy}
+              onclick={() => removeOption(option.code)}
+            >
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <div class="add">
+        <div class="add-row">
+          <div class="select grow">
+            <select aria-label={t.optionToAdd} bind:value={adding} disabled={busy}>
+              {#each COMMON_OPTIONS as common (common.code)}
+                <option value={String(common.code)}>{common.code} · {common.name}</option>
+              {/each}
+              <option value="other">{t.otherOption}</option>
+            </select>
+            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+          </div>
+          {#if adding === 'other'}
+            <input class="code-input" aria-label={t.optionCode} placeholder={t.placeholders.code} bind:value={otherCode} disabled={busy} />
+            <div class="select kind">
+              <select aria-label={t.valueType} bind:value={otherKind} disabled={busy}>
+                <option value="text">{t.kinds.text}</option>
+                <option value="addresses">{t.kinds.addresses}</option>
+                <option value="hex">{t.kinds.hex}</option>
+              </select>
+              <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+            </div>
+          {/if}
+        </div>
+        <div class="add-row">
+          <input
+            class="grow"
+            aria-label={t.optionValue}
+            placeholder={t.kindPlaceholders[addKind]}
+            bind:value={addValue}
+            disabled={busy}
+            onkeydown={(event) => event.key === 'Enter' && addOption()}
+          />
+          <button class="button" disabled={busy} onclick={addOption}>{t.addOption}</button>
+        </div>
+      </div>
+    </div>
+  {:else if form}
     <div class="fields" role="tabpanel" aria-label={t.tabs.settings}>
       {#each FIELDS as field (field.key)}
         <div class="field">
@@ -478,6 +607,93 @@
     flex-direction: column;
     gap: 3px;
     min-width: 0;
+  }
+  .options {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sent {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid var(--ctrl-border);
+    border-radius: 6px;
+  }
+  .option {
+    display: grid;
+    grid-template-columns: 28px 1fr minmax(0, 1.1fr) 22px;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--ctrl-border);
+  }
+  .option:last-child {
+    border-bottom: 0;
+  }
+  .option.locked {
+    color: var(--sub);
+  }
+  .code {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-weight: 600;
+  }
+  .name,
+  .value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .value {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11.5px;
+  }
+  .lock {
+    display: flex;
+    justify-content: center;
+    color: var(--sub);
+  }
+  .remove {
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--sub);
+    cursor: pointer;
+  }
+  .remove:hover {
+    background: var(--ctrl);
+    color: var(--text);
+  }
+  .add {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: none;
+  }
+  .add-row {
+    display: flex;
+    gap: 6px;
+  }
+  .code-input {
+    width: 56px;
+    flex: none;
+  }
+  .select.kind {
+    width: 104px;
+    flex: none;
   }
   .footer {
     display: flex;

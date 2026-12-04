@@ -16,6 +16,100 @@ export interface DhcpSettings {
   dns: string[];
   domain: string | null;
   wins: string | null;
+  /** Options added on the Options tab. */
+  options: DhcpOption[];
+}
+
+export type OptionKind = 'addresses' | 'text' | 'domains' | 'routes' | 'hex';
+
+export interface DhcpOption {
+  code: number;
+  kind: OptionKind;
+  /** As typed; the service encodes it. */
+  value: string;
+}
+
+/** The options most often added (mirrors crates/netlogic/src/dhcp/options.rs). */
+export const COMMON_OPTIONS: { code: number; name: string; kind: OptionKind }[] = [
+  { code: 42, name: 'NTP servers', kind: 'addresses' },
+  { code: 66, name: 'TFTP server name', kind: 'text' },
+  { code: 67, name: 'Boot file name', kind: 'text' },
+  { code: 119, name: 'Domain search list', kind: 'domains' },
+  { code: 121, name: 'Classless static routes', kind: 'routes' },
+  { code: 150, name: 'TFTP server addresses', kind: 'addresses' },
+  { code: 252, name: 'WPAD URL', kind: 'text' },
+];
+
+/** Codes from the Settings tab or managed by the server itself. */
+export function isReserved(code: number): boolean {
+  return [0, 1, 3, 6, 15, 44, 61, 255].includes(code) || (code >= 50 && code <= 59);
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const LABEL = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
+
+/** What is wrong with an option to add, or null if the service can send it. */
+export function optionProblem(option: DhcpOption, others: DhcpOption[]): string | null {
+  const { code, kind } = option;
+  const value = option.value.trim();
+  if (!Number.isInteger(code) || code < 1 || code > 254) return 'Option codes go from 1 to 254.';
+  if (isReserved(code)) return `Option ${code} is set on the Settings tab or by the server.`;
+  if (others.some((o) => o.code === code)) return `Option ${code} is already added.`;
+  const common = COMMON_OPTIONS.find((c) => c.code === code);
+  if (common && common.kind !== kind) return `Option ${code} takes ${KIND_NAMES[common.kind]}.`;
+  if (value === '') return `Type a value for option ${code}.`;
+  const items = value.split(/[\s,;]+/).filter((s) => s !== '');
+  switch (kind) {
+    case 'addresses':
+      return items.every((a) => IPV4.test(a))
+        ? null
+        : 'Type addresses like 192.168.50.1, separated by commas.';
+    case 'domains':
+      return items.every((d) =>
+        d
+          .replace(/\.$/, '')
+          .split('.')
+          .every((l) => LABEL.test(l)),
+      )
+        ? null
+        : 'Type domain names like lab.local, separated by commas.';
+    case 'routes':
+      return value
+        .split(/[,;]/)
+        .map((r) => r.trim())
+        .filter((r) => r !== '')
+        .every((r) => {
+          const [destination, gateway, extra] = r.split(/\s+/);
+          const [network, prefix] = (destination ?? '').split('/');
+          return (
+            extra === undefined &&
+            IPV4.test(network ?? '') &&
+            /^\d+$/.test(prefix ?? '') &&
+            Number(prefix) <= 32 &&
+            IPV4.test(gateway ?? '')
+          );
+        })
+        ? null
+        : 'Type routes like 10.1.0.0/16 192.168.50.1, separated by commas.';
+    case 'hex': {
+      const digits = value.replace(/[\s:-]/g, '').replace(/^0x/i, '');
+      return /^([0-9a-f]{2})+$/i.test(digits) ? null : 'Type bytes in hex, like 01 0a ff.';
+    }
+    case 'text':
+      return null;
+  }
+}
+
+export const KIND_NAMES: Record<OptionKind, string> = {
+  addresses: 'addresses',
+  text: 'text',
+  domains: 'domain names',
+  routes: 'routes',
+  hex: 'hex bytes',
+};
+
+export function optionName(code: number): string {
+  return COMMON_OPTIONS.find((c) => c.code === code)?.name ?? `Option ${code}`;
 }
 
 export interface DhcpState {
@@ -76,6 +170,7 @@ export interface DhcpForm {
   dns: string;
   domain: string;
   wins: string;
+  options: DhcpOption[];
 }
 
 export function formFromSettings(settings: DhcpSettings): DhcpForm {
@@ -88,6 +183,7 @@ export function formFromSettings(settings: DhcpSettings): DhcpForm {
     dns: settings.dns.join(', '),
     domain: settings.domain ?? '',
     wins: settings.wins ?? '',
+    options: settings.options.map((o) => ({ ...o })),
   };
 }
 
@@ -112,6 +208,7 @@ export function defaultForm(adapter: Adapter | undefined): DhcpForm {
       dns: '',
       domain: '',
       wins: '',
+      options: [],
     };
   }
   const prefix = main.prefix;
@@ -127,6 +224,7 @@ export function defaultForm(adapter: Adapter | undefined): DhcpForm {
     dns: adapter.dns.join(', '),
     domain: '',
     wins: '',
+    options: [],
   };
 }
 
@@ -160,6 +258,10 @@ export function readForm(form: DhcpForm, adapterId: string): FormResult {
   }
   const wins = optional(form.wins);
   if (wins === undefined) return problem('Type the WINS server as an address, or leave it empty.');
+  for (const [index, option] of form.options.entries()) {
+    const wrong = optionProblem(option, form.options.slice(0, index));
+    if (wrong) return problem(wrong);
+  }
   const domain = form.domain.trim();
   return {
     ok: true,
@@ -173,6 +275,7 @@ export function readForm(form: DhcpForm, adapterId: string): FormResult {
       dns,
       domain: domain === '' ? null : domain,
       wins,
+      options: form.options.map((o) => ({ ...o, value: o.value.trim() })),
     },
   };
 }

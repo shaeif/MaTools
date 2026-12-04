@@ -16,11 +16,12 @@ use std::time::{Duration, UNIX_EPOCH};
 use matools_host::Host;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
+use matools_netlogic::dhcp::options::{self, Kind};
 use matools_netlogic::dhcp::packet::{CLIENT_PORT, Packet, SERVER_PORT};
 use matools_netlogic::dhcp::probe;
 use matools_netlogic::dhcp::server::{Config, Lease, Server};
 use matools_netlogic::subnet::{self, Subnet};
-use matools_protocol::dhcp::{DhcpSettings, DhcpState};
+use matools_protocol::dhcp::{DhcpSettings, DhcpState, OptionKind};
 use matools_protocol::service::Server as ServerName;
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -460,7 +461,11 @@ fn config(settings: &DhcpSettings, server: Ipv4Addr) -> Config {
         dns: settings.dns.clone(),
         domain: settings.domain.clone(),
         wins: settings.wins,
-        extra_options: Vec::new(),
+        extra_options: settings
+            .options
+            .iter()
+            .filter_map(|o| Some((o.code, options::encode(kind(o.kind), &o.value).ok()?)))
+            .collect(),
         authoritative: true,
     }
 }
@@ -502,7 +507,32 @@ fn check(settings: DhcpSettings) -> Result<DhcpSettings, &'static str> {
     if domain.as_ref().is_some_and(|d| d.len() > 255) {
         return Err("the domain name is too long");
     }
+    for (index, added) in settings.options.iter().enumerate() {
+        if options::is_reserved(added.code) {
+            return Err("that option comes from the Settings tab or the server");
+        }
+        if settings.options[..index]
+            .iter()
+            .any(|o| o.code == added.code)
+        {
+            return Err("an option is added twice");
+        }
+        if options::kind_of(added.code).is_some_and(|k| k != kind(added.kind)) {
+            return Err("that option's value is of another kind");
+        }
+        options::encode(kind(added.kind), &added.value).map_err(|bad| bad.0)?;
+    }
     Ok(DhcpSettings { domain, ..settings })
+}
+
+fn kind(kind: OptionKind) -> Kind {
+    match kind {
+        OptionKind::Addresses => Kind::Addresses,
+        OptionKind::Text => Kind::Text,
+        OptionKind::Domains => Kind::Domains,
+        OptionKind::Routes => Kind::Routes,
+        OptionKind::Hex => Kind::Hex,
+    }
 }
 
 fn seconds(host: &dyn Host) -> u64 {
