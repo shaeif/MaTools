@@ -13,6 +13,7 @@ mod hosts_file;
 mod iperf;
 mod listeners;
 mod probes;
+mod sharing;
 mod sockets;
 mod storage;
 mod wifi;
@@ -63,6 +64,7 @@ struct State {
     radio: wifi::Radio,
     hosts: hosts_file::Hosts,
     iperf: iperf::Iperf3,
+    ics: sharing::Ics,
 }
 
 impl FakeHost {
@@ -94,6 +96,7 @@ impl FakeHost {
                 radio: Default::default(),
                 hosts: Default::default(),
                 iperf: Default::default(),
+                ics: Default::default(),
             }),
             udp: Default::default(),
             files: Default::default(),

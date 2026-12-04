@@ -60,6 +60,7 @@ pub struct Service {
     traffic: tools::traffic::State,
     wifi: tools::wifi::State,
     speed: tools::speed::State,
+    sharing: tools::sharing::State,
 }
 
 impl Service {
@@ -84,6 +85,7 @@ impl Service {
             traffic: Default::default(),
             wifi: Default::default(),
             speed: Default::default(),
+            sharing: Default::default(),
         })
     }
 
@@ -222,6 +224,11 @@ impl Service {
             Request::SpeedServerStop => {
                 Ok(Reply::SpeedState(tools::speed::server_stop(self).await))
             }
+            Request::SharingState => tools::sharing::state(self).await.map(Reply::SharingState),
+            Request::SharingStart(request) => tools::sharing::start(self, request)
+                .await
+                .map(Reply::SharingState),
+            Request::SharingStop => tools::sharing::stop(self).await.map(Reply::SharingState),
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),

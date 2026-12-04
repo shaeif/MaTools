@@ -10,6 +10,7 @@ mod hosts_file;
 mod iperf;
 mod listeners;
 mod probes;
+mod sharing;
 mod sockets;
 mod storage;
 mod wifi;

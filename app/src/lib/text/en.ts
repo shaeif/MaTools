@@ -844,6 +844,35 @@ export const en = {
       `${when} · ${protocol} ${seconds} s`,
     otherPcsRun: (address: string) => `Other PCs run: iperf3 -c ${address}`,
   },
+  sharing: {
+    title: 'Internet Sharing',
+    widgetLabel: 'Internet Sharing widget',
+    from: 'Share internet from',
+    to: 'To devices on',
+    adapterOption: (name: string, address: string | undefined) =>
+      address ? `${name} – ${address}` : name,
+    windowsSets: (adapter: string, address: string) =>
+      `Windows sets ${adapter} to ${address} and runs its own DHCP.`,
+    dhcpPaused: (adapter: string) =>
+      `Your DHCP Server on ${adapter} is paused while sharing is on.`,
+    sharingDevices: (count: number) =>
+      `Sharing · ${count === 1 ? '1 device' : `${count} devices`} online`,
+    off: 'Not sharing',
+    turnOn: 'Turn on',
+    turnOff: 'Turn off',
+    dhcpServer: 'DHCP Server',
+    sameAdapter: 'Choose two different adapters.',
+    problem: (code: string) =>
+      code === 'not_allowed'
+        ? 'Windows refused: Internet Sharing needs administrator rights.'
+        : code === 'same_adapter'
+          ? 'Choose two different adapters.'
+          : code === 'adapter_not_found'
+            ? 'That adapter is no longer there.'
+            : code === 'sharing_unavailable'
+              ? 'Windows did not say whether Internet Sharing is on.'
+              : 'Windows could not change Internet Sharing.',
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',
