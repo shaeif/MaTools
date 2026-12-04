@@ -14,6 +14,7 @@ pub mod dhcp;
 pub mod firewall;
 pub mod ip_config;
 pub mod ping;
+pub mod ports;
 pub mod scanner;
 pub mod service;
 pub mod syslog;
@@ -166,6 +167,14 @@ pub enum Request {
     /// Send a magic packet.
     #[serde(rename = "wol.wake")]
     WolWake(wol::Wake),
+    /// The latest port check.
+    #[serde(rename = "ports.state")]
+    PortsState,
+    /// Check ports on a host (stopping a check that is running).
+    #[serde(rename = "ports.check")]
+    PortsCheck(ports::PortCheckRequest),
+    #[serde(rename = "ports.stop")]
+    PortsStop,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -217,6 +226,9 @@ pub enum Reply {
     /// Reply to every Wake-on-LAN request: the saved devices now.
     #[serde(rename = "wol.state")]
     WolState(wol::WolState),
+    /// Reply to every Port Check request: the check now.
+    #[serde(rename = "ports.state")]
+    PortsState(ports::PortCheckState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -278,6 +290,9 @@ pub enum Event {
     /// A device was saved, removed or woken.
     #[serde(rename = "wol.changed")]
     WolChanged(wol::WolState),
+    /// A port check started, checked a port, or ended.
+    #[serde(rename = "ports.changed")]
+    PortsChanged(ports::PortCheckState),
 }
 
 /// Why a request could not be carried out.

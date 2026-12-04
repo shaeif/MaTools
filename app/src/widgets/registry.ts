@@ -16,6 +16,8 @@ import DhcpSmall from './dhcp/DhcpSmall.svelte';
 import Ping from './ping/Ping.svelte';
 import PingIcon from './ping/PingIcon.svelte';
 import PingSmall from './ping/PingSmall.svelte';
+import PortCheck from './ports/PortCheck.svelte';
+import PortsIcon from './ports/PortsIcon.svelte';
 import IpScanner from './scanner/IpScanner.svelte';
 import ScannerIcon from './scanner/ScannerIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
@@ -72,6 +74,13 @@ export const tools: Record<string, Tool> = {
       small: { component: PingSmall, width: 180, height: 180 },
       large: { component: Ping, width: 424, height: 560 },
     },
+  },
+  ports: {
+    id: 'ports',
+    title: text.ports.title,
+    label: text.ports.widgetLabel,
+    icon: PortsIcon,
+    sizes: { large: { component: PortCheck, width: 424, height: 560 } },
   },
   tftp: {
     id: 'tftp',

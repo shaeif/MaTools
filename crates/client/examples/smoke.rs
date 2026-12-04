@@ -98,6 +98,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the Wake-on-LAN state, got {reply:?}").into());
     };
     println!("Wake-on-LAN devices: {}", wol.devices.len());
+    let reply = client.request(Request::PortsState).await?;
+    let Reply::PortsState(ports) = reply else {
+        return Err(format!("expected the port check, got {reply:?}").into());
+    };
+    println!("Port Check running: {}", ports.running);
     Ok(())
 }
 

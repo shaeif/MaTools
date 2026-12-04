@@ -1,5 +1,5 @@
 //! Asking other devices whether they are there and what they are: ICMP
-//! echo (ping), TCP connect, the MAC address the PC learned for an address
+//! echo (ping), TCP connect, a UDP datagram, the MAC address the PC learned for an address
 //! (ARP for IPv4, neighbor discovery for IPv6), its reverse DNS name, and
 //! its web page.
 //!
@@ -46,6 +46,17 @@ pub enum Echo {
     NoAnswer,
 }
 
+/// What came back from one UDP datagram.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UdpAnswer {
+    /// The port answered with this datagram.
+    Reply(Vec<u8>),
+    /// The device said nothing listens on the port (ICMP port unreachable).
+    Unreachable,
+    /// Nothing came back in time: open and silent, or filtered.
+    NoAnswer,
+}
+
 /// What came back from one TCP connect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connect {
@@ -63,6 +74,14 @@ pub trait Probes {
 
     /// Opens a TCP connection to `to` and closes it again.
     fn connect_tcp(&self, to: SocketAddr, timeout: Duration) -> BoxFuture<'_, io::Result<Connect>>;
+
+    /// Sends `payload` to UDP port `to` and waits for an answer.
+    fn probe_udp<'a>(
+        &'a self,
+        to: SocketAddr,
+        payload: &'a [u8],
+        timeout: Duration,
+    ) -> BoxFuture<'a, io::Result<UdpAnswer>>;
 
     /// The MAC address the PC has learned for `address`, if it has one that
     /// is still believed to be right.

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::FakeHost;
 use crate::Probes;
-use crate::probes::{Connect, Echo, EchoOptions};
+use crate::probes::{Connect, Echo, EchoOptions, UdpAnswer};
 use crate::sockets::BoxFuture;
 
 /// The fake's other devices: who answers what, and how busy the probes got.
@@ -20,6 +20,12 @@ pub(super) struct Network {
     /// What names resolve to.
     addresses: HashMap<String, Vec<IpAddr>>,
     open_ports: HashMap<SocketAddr, Duration>,
+    /// TCP ports that refuse connections.
+    closed_ports: std::collections::HashSet<SocketAddr>,
+    /// How UDP ports answer; silent if not here.
+    udp_ports: HashMap<SocketAddr, UdpAnswer>,
+    /// Every UDP probe sent: where, and what.
+    udp_probes: Vec<(SocketAddr, Vec<u8>)>,
     /// The MACs learned for an address, in turn; the last one stays.
     neighbors: HashMap<IpAddr, Vec<[u8; 6]>>,
     names: HashMap<IpAddr, String>,
@@ -81,8 +87,10 @@ impl Probes for FakeHost {
                 .open_ports
                 .get(&to)
                 .copied();
+            let closed = self.network().closed_ports.contains(&to);
             Ok(match open {
                 Some(time) => Connect::Open { time },
+                None if closed => Connect::Refused,
                 None => Connect::NoAnswer,
             })
         })
@@ -114,6 +122,26 @@ impl Probes for FakeHost {
 
     fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>> {
         Box::pin(async move { Ok(self.network().names.get(&address).cloned()) })
+    }
+
+    fn probe_udp<'a>(
+        &'a self,
+        to: SocketAddr,
+        payload: &'a [u8],
+        _timeout: Duration,
+    ) -> BoxFuture<'a, io::Result<UdpAnswer>> {
+        Box::pin(async move {
+            let _probe = Probe::start(&self.network, to.ip());
+            let delay = self.network().delay;
+            tokio::time::sleep(delay).await;
+            let mut network = self.network();
+            network.udp_probes.push((to, payload.to_vec()));
+            Ok(network
+                .udp_ports
+                .get(&to)
+                .cloned()
+                .unwrap_or(UdpAnswer::NoAnswer))
+        })
     }
 
     fn web_page(
@@ -194,6 +222,21 @@ impl FakeHost {
     /// `port` on `address` accepts connections after `time`.
     pub fn set_open_port(&self, address: SocketAddr, time: Duration) {
         self.network().open_ports.insert(address, time);
+    }
+
+    /// TCP connections to `address` are refused: nothing listens there.
+    pub fn set_closed_port(&self, address: SocketAddr) {
+        self.network().closed_ports.insert(address);
+    }
+
+    /// UDP datagrams to `address` get this answer (unset: silence).
+    pub fn set_udp_port(&self, address: SocketAddr, answer: UdpAnswer) {
+        self.network().udp_ports.insert(address, answer);
+    }
+
+    /// Every UDP probe sent, in order: where, and its payload.
+    pub fn recorded_udp_probes(&self) -> Vec<(SocketAddr, Vec<u8>)> {
+        self.network().udp_probes.clone()
     }
 
     /// The PC has learned `mac` for `address`.
