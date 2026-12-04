@@ -4,6 +4,7 @@
     "active": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/matools-service"],
+    "resources": { "binaries/iperf3/*": "iperf3/" },
     "windows": {
       "nsis": {
         "installMode": "perMachine",

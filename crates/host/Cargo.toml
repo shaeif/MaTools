@@ -12,7 +12,7 @@ fake = []
 [dependencies]
 matools-netlogic.workspace = true
 # Sockets are asynchronous (see `sockets.rs`).
-tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [

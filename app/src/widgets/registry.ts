@@ -36,6 +36,8 @@ import TrafficIcon from './traffic/TrafficIcon.svelte';
 import TrafficSmall from './traffic/TrafficSmall.svelte';
 import HostsFile from './hosts/HostsFile.svelte';
 import HostsIcon from './hosts/HostsIcon.svelte';
+import SpeedIcon from './speed/SpeedIcon.svelte';
+import SpeedTest from './speed/SpeedTest.svelte';
 import Wifi from './wifi/Wifi.svelte';
 import WifiIcon from './wifi/WifiIcon.svelte';
 import WifiSmall from './wifi/WifiSmall.svelte';
@@ -145,6 +147,13 @@ export const tools: Record<string, Tool> = {
     label: text.hosts.widgetLabel,
     icon: HostsIcon,
     sizes: { large: { component: HostsFile, width: 424, height: 540 } },
+  },
+  'speed-test': {
+    id: 'speed-test',
+    title: text.speed.title,
+    label: text.speed.widgetLabel,
+    icon: SpeedIcon,
+    sizes: { large: { component: SpeedTest, width: 424, height: 560 } },
   },
   subnet: {
     id: 'subnet',
