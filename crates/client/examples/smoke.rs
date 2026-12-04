@@ -88,6 +88,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the ping state, got {reply:?}").into());
     };
     println!("Ping targets: {}", ping.targets.len());
+    let reply = client.request(Request::TraceState).await?;
+    let Reply::TraceState(trace) = reply else {
+        return Err(format!("expected the trace state, got {reply:?}").into());
+    };
+    println!("Traceroute running: {}", trace.running);
     Ok(())
 }
 
