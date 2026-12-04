@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
+use matools_netlogic::netbios;
 use matools_protocol::scanner::{Device, FoundBy, ScanSettings, ScanState};
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use matools_service::Service;
@@ -74,6 +75,9 @@ async fn a_cidr_block_is_scanned_and_devices_answering_ping_are_found_with_mac_a
             response_ms: 2.3,
             found_by: FoundBy::Ping,
             open_ports: vec![],
+            hostname: None,
+            vendor: Some("Ayecom Technology Co., Ltd.".into()),
+            web_title: None,
         }]
     );
     assert_eq!(state.progress.checked, 6);
@@ -112,8 +116,75 @@ async fn a_device_that_blocks_ping_is_found_by_an_open_port() {
             response_ms: 7.0,
             found_by: FoundBy::Tcp,
             open_ports: vec![80, 443],
+            hostname: None,
+            vendor: None,
+            web_title: None,
         }]
     );
+}
+
+#[tokio::test]
+async fn a_device_gets_its_hostname_vendor_and_web_page_title() {
+    let host = Arc::new(FakeHost::new());
+    let nas = ip("10.0.0.7");
+    host.set_echo_reply(nas, Duration::from_millis(1));
+    host.set_neighbor(nas, [0xB8, 0x27, 0xEB, 0x12, 0x34, 0x56]);
+    host.set_reverse_dns(nas, "nas.lab.example");
+    host.set_open_port(SocketAddr::new(nas, 80), Duration::from_millis(1));
+    host.set_web_page(
+        SocketAddr::new(nas, 80),
+        false,
+        b"<html><head><title>Lab NAS &amp; Backup</title></head></html>",
+    );
+    let service = Service::new(host);
+
+    let state = scan(&service, settings("10.0.0.7")).await;
+
+    let device = &state.devices[0];
+    assert_eq!(device.hostname.as_deref(), Some("nas.lab.example"));
+    assert_eq!(device.vendor.as_deref(), Some("Raspberry Pi Foundation"));
+    assert_eq!(device.web_title.as_deref(), Some("Lab NAS & Backup"));
+    assert_eq!(device.open_ports, [80]);
+}
+
+#[tokio::test]
+async fn without_reverse_dns_the_netbios_name_is_used() {
+    let host = Arc::new(FakeHost::new());
+    let printer = ip("10.0.0.8");
+    host.set_echo_reply(printer, Duration::from_millis(1));
+    host.set_udp_answer(SocketAddr::new(printer, 137), |query| {
+        netbios::status_answer(
+            u16::from_be_bytes([query[0], query[1]]),
+            &[("WORKGROUP", 0x00, true), ("PRINTER-2", 0x00, false)],
+        )
+    });
+    let service = Service::new(host);
+
+    let state = scan(&service, settings("10.0.0.8")).await;
+
+    assert_eq!(state.devices[0].hostname.as_deref(), Some("PRINTER-2"));
+}
+
+#[tokio::test]
+async fn the_title_comes_from_the_first_web_port_that_has_one_over_https_too() {
+    let host = Arc::new(FakeHost::new());
+    let switch = ip("10.0.0.9");
+    for port in [80, 443] {
+        host.set_open_port(SocketAddr::new(switch, port), Duration::from_millis(1));
+    }
+    // Port 80 answers without a title; HTTPS has the login page.
+    host.set_web_page(SocketAddr::new(switch, 80), false, b"<html>moved</html>");
+    host.set_web_page(
+        SocketAddr::new(switch, 443),
+        true,
+        b"<title>GS308E Login</title>",
+    );
+    let service = Service::new(host);
+
+    let state = scan(&service, settings("10.0.0.9")).await;
+
+    assert_eq!(state.devices[0].web_title.as_deref(), Some("GS308E Login"));
+    assert_eq!(state.devices[0].hostname, None);
 }
 
 #[tokio::test]

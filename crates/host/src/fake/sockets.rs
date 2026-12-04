@@ -19,6 +19,20 @@ pub(super) struct Udp {
     sent: Vec<SentDatagram>,
     /// The last port handed out for port 0.
     last_ephemeral: u16,
+    /// Devices that answer what is sent to them, by address.
+    answers: HashMap<SocketAddr, Responder>,
+}
+
+/// Makes a device's answer from what was sent to it.
+type Respond = dyn Fn(&[u8]) -> Vec<u8> + Send + Sync;
+
+#[derive(Clone)]
+struct Responder(Arc<Respond>);
+
+impl std::fmt::Debug for Responder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Responder")
+    }
 }
 
 /// A datagram the service sent.
@@ -89,11 +103,17 @@ impl UdpSocket for FakeUdpSocket {
 
     fn send_to<'a>(&'a self, data: &'a [u8], to: SocketAddr) -> BoxFuture<'a, io::Result<usize>> {
         Box::pin(async move {
-            self.udp.lock().expect("fake udp").sent.push(SentDatagram {
+            let mut udp = self.udp.lock().expect("fake udp");
+            udp.sent.push(SentDatagram {
                 from: self.local,
                 to,
                 data: data.to_vec(),
             });
+            if let Some(Responder(respond)) = udp.answers.get(&to)
+                && let Some(socket) = udp.bound.get(&self.local)
+            {
+                let _ = socket.send((respond(data), to));
+            }
             Ok(data.len())
         })
     }
@@ -124,6 +144,20 @@ impl FakeHost {
             Some(socket) => socket.send((data.to_vec(), from)).is_ok(),
             None => false,
         }
+    }
+
+    /// A device at `at` answers every datagram sent to it with what
+    /// `respond` makes of it.
+    pub fn set_udp_answer(
+        &self,
+        at: SocketAddr,
+        respond: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) {
+        self.udp
+            .lock()
+            .expect("fake udp")
+            .answers
+            .insert(at, Responder(Arc::new(respond)));
     }
 
     /// Another program holds this address and port, so binding it fails.

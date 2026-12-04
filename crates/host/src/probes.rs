@@ -1,6 +1,7 @@
-//! Asking other devices whether they are there: ICMP echo (ping), TCP
-//! connect, and the MAC address the PC learned for an address (ARP for
-//! IPv4, neighbor discovery for IPv6).
+//! Asking other devices whether they are there and what they are: ICMP
+//! echo (ping), TCP connect, the MAC address the PC learned for an address
+//! (ARP for IPv4, neighbor discovery for IPv6), its reverse DNS name, and
+//! its web page.
 //!
 //! Probes are asynchronous so a scan can keep hundreds in flight on the
 //! service's Tokio runtime.
@@ -66,4 +67,20 @@ pub trait Probes {
     /// The MAC address the PC has learned for `address`, if it has one that
     /// is still believed to be right.
     fn neighbor_mac(&self, address: IpAddr) -> io::Result<Option<[u8; 6]>>;
+
+    /// The name reverse DNS gives for `address`; `None` if it has none.
+    fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>>;
+
+    /// The start of the page at `/` on `to` (up to 64 KiB), over HTTPS when
+    /// `secure`. Certificates aren't checked: devices use their own.
+    /// Redirects are followed.
+    fn web_page(
+        &self,
+        to: SocketAddr,
+        secure: bool,
+        timeout: Duration,
+    ) -> BoxFuture<'_, io::Result<Vec<u8>>>;
 }
+
+/// The most of a web page read.
+pub const WEB_PAGE_LIMIT: usize = 64 * 1024;

@@ -1,6 +1,7 @@
 //! Probes: echo through IP Helper's `IcmpSendEcho2` / `Icmp6SendEcho2` (no
 //! raw sockets, so no administrator rights needed), TCP connect through
-//! Tokio, and learned MAC addresses through `GetIpNetTable2`.
+//! Tokio, learned MAC addresses through `GetIpNetTable2`, reverse DNS
+//! through `GetNameInfoW`, and web pages through WinHTTP (Windows' own TLS).
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -13,9 +14,19 @@ use windows::Win32::NetworkManagement::IpHelper::{
     IP_OPTION_INFORMATION, IP_REQ_TIMED_OUT, IP_SUCCESS, IP_TTL_EXPIRED_TRANSIT, Icmp6CreateFile,
     Icmp6SendEcho2, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho2, MIB_IPNET_TABLE2,
 };
-use windows::Win32::Networking::WinSock::{
-    AF_INET, AF_INET6, AF_UNSPEC, NlnsIncomplete, NlnsUnreachable, SOCKADDR_IN6,
+use windows::Win32::Networking::WinHttp::{
+    SECURITY_FLAG_IGNORE_CERT_CN_INVALID, SECURITY_FLAG_IGNORE_CERT_DATE_INVALID,
+    SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE, SECURITY_FLAG_IGNORE_UNKNOWN_CA,
+    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
+    WINHTTP_OPTION_SECURITY_FLAGS, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
+    WinHttpOpenRequest, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetOption, WinHttpSetTimeouts,
 };
+use windows::Win32::Networking::WinSock::{
+    AF_INET, AF_INET6, AF_UNSPEC, GetNameInfoW, IN_ADDR, NI_MAXHOST, NI_NAMEREQD, NlnsIncomplete,
+    NlnsUnreachable, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, WSADATA, WSAStartup, socklen_t,
+};
+use windows::core::{HSTRING, PCWSTR};
 
 use super::WindowsHost;
 use crate::Probes;
@@ -88,6 +99,177 @@ impl Probes for WindowsHost {
         // SAFETY: allocated by GetIpNetTable2 above.
         unsafe { FreeMibTable(table as *const _) };
         Ok(found)
+    }
+
+    fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || reverse_dns(address))
+                .await
+                .map_err(io::Error::other)?
+        })
+    }
+
+    fn web_page(
+        &self,
+        to: SocketAddr,
+        secure: bool,
+        timeout: Duration,
+    ) -> BoxFuture<'_, io::Result<Vec<u8>>> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || web_page(to, secure, timeout))
+                .await
+                .map_err(io::Error::other)?
+        })
+    }
+}
+
+/// Reverse DNS through Windows' resolver (call off the runtime).
+fn reverse_dns(address: IpAddr) -> io::Result<Option<String>> {
+    winsock_started();
+    let mut name = vec![0u16; NI_MAXHOST as usize];
+    let result = match address {
+        IpAddr::V4(v4) => {
+            let raw = SOCKADDR_IN {
+                sin_family: AF_INET,
+                sin_addr: IN_ADDR {
+                    S_un: windows::Win32::Networking::WinSock::IN_ADDR_0 {
+                        S_addr: u32::from_ne_bytes(v4.octets()),
+                    },
+                },
+                ..Default::default()
+            };
+            // SAFETY: `raw` is a whole SOCKADDR_IN; `name` is writable.
+            unsafe {
+                GetNameInfoW(
+                    (&raw as *const SOCKADDR_IN).cast::<SOCKADDR>(),
+                    socklen_t(size_of::<SOCKADDR_IN>() as i32),
+                    Some(&mut name),
+                    None,
+                    NI_NAMEREQD as i32,
+                )
+            }
+        }
+        IpAddr::V6(v6) => {
+            let mut raw = SOCKADDR_IN6 {
+                sin6_family: AF_INET6,
+                ..Default::default()
+            };
+            raw.sin6_addr.u.Byte = v6.octets();
+            // SAFETY: as above.
+            unsafe {
+                GetNameInfoW(
+                    (&raw as *const SOCKADDR_IN6).cast::<SOCKADDR>(),
+                    socklen_t(size_of::<SOCKADDR_IN6>() as i32),
+                    Some(&mut name),
+                    None,
+                    NI_NAMEREQD as i32,
+                )
+            }
+        }
+    };
+    if result != 0 {
+        // No name (WSAHOST_NOT_FOUND, WSANO_DATA, a DNS failure…).
+        return Ok(None);
+    }
+    let length = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    let name = String::from_utf16_lossy(&name[..length]);
+    Ok((!name.is_empty() && name.parse::<IpAddr>().is_err()).then_some(name))
+}
+
+/// Winsock must be started once before `GetNameInfoW`.
+fn winsock_started() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let mut data = WSADATA::default();
+        // SAFETY: `data` is writable; never cleaned up (lives as long as
+        // the process).
+        unsafe { WSAStartup(0x0202, &mut data) };
+    });
+}
+
+/// A WinHTTP handle, closed when dropped.
+struct Internet(*mut core::ffi::c_void);
+
+impl Internet {
+    fn new(handle: *mut core::ffi::c_void) -> io::Result<Self> {
+        if handle.is_null() {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(Internet(handle))
+        }
+    }
+}
+
+impl Drop for Internet {
+    fn drop(&mut self) {
+        // SAFETY: opened by WinHttpOpen / Connect / OpenRequest.
+        let _ = unsafe { WinHttpCloseHandle(self.0) };
+    }
+}
+
+/// `GET /` on `to` (call off the runtime).
+fn web_page(to: SocketAddr, secure: bool, timeout: Duration) -> io::Result<Vec<u8>> {
+    let millis = timeout.as_millis().clamp(1, i32::MAX as u128) as i32;
+    let host = HSTRING::from(match to.ip() {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    });
+    // SAFETY: plain WinHTTP calls on handles kept alive by `Internet`;
+    // the buffers outlive each call.
+    unsafe {
+        let session = Internet::new(WinHttpOpen(
+            &HSTRING::from("MaTools"),
+            WINHTTP_ACCESS_TYPE_NO_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        ))?;
+        WinHttpSetTimeouts(session.0, millis, millis, millis, millis).map_err(io::Error::other)?;
+        let connection = Internet::new(WinHttpConnect(session.0, &host, to.port(), 0))?;
+        let request = Internet::new(WinHttpOpenRequest(
+            connection.0,
+            &HSTRING::from("GET"),
+            &HSTRING::from("/"),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            std::ptr::null(),
+            if secure {
+                WINHTTP_FLAG_SECURE
+            } else {
+                WINHTTP_OPEN_REQUEST_FLAGS(0)
+            },
+        ))?;
+        // Devices use certificates of their own making.
+        let ignore = (SECURITY_FLAG_IGNORE_UNKNOWN_CA
+            | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID
+            | SECURITY_FLAG_IGNORE_CERT_CN_INVALID
+            | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE)
+            .to_ne_bytes();
+        let _ = WinHttpSetOption(
+            Some(request.0),
+            WINHTTP_OPTION_SECURITY_FLAGS,
+            Some(&ignore),
+        );
+        WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(io::Error::other)?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(io::Error::other)?;
+        let mut page = Vec::new();
+        let mut buffer = vec![0u8; 16 * 1024];
+        while page.len() < crate::probes::WEB_PAGE_LIMIT {
+            let mut read = 0u32;
+            WinHttpReadData(
+                request.0,
+                buffer.as_mut_ptr().cast(),
+                buffer.len() as u32,
+                &mut read,
+            )
+            .map_err(io::Error::other)?;
+            if read == 0 {
+                break;
+            }
+            page.extend_from_slice(&buffer[..read as usize]);
+        }
+        page.truncate(crate::probes::WEB_PAGE_LIMIT);
+        Ok(page)
     }
 }
 
@@ -254,6 +436,39 @@ mod tests {
 
         assert!(matches!(answer, Connect::Open { .. }), "{answer:?}");
         assert!(!matches!(closed, Connect::Open { .. }), "{closed:?}");
+    }
+
+    #[tokio::test]
+    async fn a_web_page_is_read() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 31\r\nConnection: close\r\n\r\n<title>Switch admin</title>\r\n\r\n",
+                )
+                .unwrap();
+        });
+
+        let page = WindowsHost::new()
+            .web_page(to, false, Duration::from_secs(5))
+            .await
+            .unwrap();
+        server.join().unwrap();
+
+        assert_eq!(page, b"<title>Switch admin</title>\r\n\r\n");
+    }
+
+    #[tokio::test]
+    async fn an_address_without_a_name_is_not_an_error() {
+        WindowsHost::new()
+            .reverse_dns(IpAddr::from([192, 0, 2, 1]))
+            .await
+            .unwrap();
     }
 
     #[test]

@@ -226,8 +226,22 @@
       {#each scan?.devices ?? [] as device (device.address)}
         <li class="device">
           <span class="what">
-            <span class="address">{device.address}</span>
-            <span class="sub">{device.mac ?? t.noMac} · {formatTime(device.response_ms)}</span>
+            <span class="line">
+              <span class="address">{device.address}</span>
+              <span class="name" title={device.hostname ?? undefined}
+                >{device.hostname ?? t.missing}</span
+              >
+            </span>
+            <span class="sub" title={device.vendor ?? undefined}
+              >{device.mac ?? t.missing} · {device.vendor ?? t.missing} · {formatTime(
+                device.response_ms,
+              )}</span
+            >
+            <span class="sub" title={device.web_title ?? undefined}
+              >{t.openPorts(
+                device.open_ports.length ? device.open_ports.join(', ') : t.missing,
+              )} · {t.page(device.web_title ?? t.missing)}</span
+            >
           </span>
           <span class="by" title={t.foundByHint[device.found_by]}
             >{t.foundBy[device.found_by]}</span
@@ -397,17 +411,31 @@
     flex-direction: column;
     gap: 1px;
   }
+  .line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
   .address {
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 12.5px;
     font-weight: 600;
+    flex: none;
+  }
+  .name {
+    font-size: 12px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .sub {
-    font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 11px;
     color: var(--sub);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .by {
     font-size: 10.5px;

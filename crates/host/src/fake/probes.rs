@@ -15,6 +15,9 @@ pub(super) struct Network {
     echo_replies: HashMap<IpAddr, Duration>,
     open_ports: HashMap<SocketAddr, Duration>,
     neighbors: HashMap<IpAddr, [u8; 6]>,
+    names: HashMap<IpAddr, String>,
+    /// Pages by address and whether HTTPS.
+    pages: HashMap<(SocketAddr, bool), Vec<u8>>,
     /// How long every probe takes (real time, so probes overlap).
     delay: Duration,
     /// Addresses being probed now, with how many probes each.
@@ -76,6 +79,25 @@ impl Probes for FakeHost {
             .get(&address)
             .copied())
     }
+
+    fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>> {
+        Box::pin(async move { Ok(self.network().names.get(&address).cloned()) })
+    }
+
+    fn web_page(
+        &self,
+        to: SocketAddr,
+        secure: bool,
+        _timeout: Duration,
+    ) -> BoxFuture<'_, io::Result<Vec<u8>>> {
+        Box::pin(async move {
+            self.network()
+                .pages
+                .get(&(to, secure))
+                .cloned()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::ConnectionRefused))
+        })
+    }
 }
 
 /// Counts an address as being probed until dropped.
@@ -120,6 +142,16 @@ impl FakeHost {
     /// The PC has learned `mac` for `address`.
     pub fn set_neighbor(&self, address: IpAddr, mac: [u8; 6]) {
         self.network().neighbors.insert(address, mac);
+    }
+
+    /// Reverse DNS names `address` `name`.
+    pub fn set_reverse_dns(&self, address: IpAddr, name: &str) {
+        self.network().names.insert(address, name.into());
+    }
+
+    /// `to` serves `page` at `/`, over HTTPS when `secure`.
+    pub fn set_web_page(&self, to: SocketAddr, secure: bool, page: &[u8]) {
+        self.network().pages.insert((to, secure), page.to_vec());
     }
 
     /// Every probe takes this long, in real time. Lets tests see how many

@@ -56,6 +56,9 @@ function device(partial: Partial<Device> = {}): Device {
     response_ms: 1.2,
     found_by: 'ping',
     open_ports: [],
+    hostname: null,
+    vendor: null,
+    web_title: null,
     ...partial,
   };
 }
@@ -167,14 +170,35 @@ describe('IP Scanner', () => {
 
     await waitFor(() =>
       expect(rows()).toEqual([
-        '192.168.1.3 9C-C9-EB-18-5E-9F · <1 ms Ping',
-        '192.168.1.20 MAC unknown · 14 ms TCP',
+        '192.168.1.3 — 9C-C9-EB-18-5E-9F · — · <1 ms Ports: — · Page: — Ping',
+        '192.168.1.20 — — · — · 14 ms Ports: — · Page: — TCP',
       ]),
     );
     expect(screen.getByText('Checked 120 of 254 · 2 found')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Scan progress' })).toHaveAttribute(
       'aria-valuenow',
       '120',
+    );
+  });
+
+  it('shows hostname, vendor, open ports and web page title', async () => {
+    const service = serviceWith({
+      ...running({ target: '192.168.1.0/24', ports: [80, 443], concurrency: 64 }),
+      devices: [
+        device({
+          hostname: 'routerlogin.net',
+          vendor: 'NETGEAR',
+          open_ports: [80, 443],
+          web_title: 'NETGEAR Router R7000',
+        }),
+      ],
+    });
+    open(service);
+
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        '192.168.1.1 routerlogin.net 9C-C9-EB-18-5E-9F · NETGEAR · 1.2 ms Ports: 80, 443 · Page: NETGEAR Router R7000 Ping',
+      ]),
     );
   });
 
@@ -194,7 +218,9 @@ describe('IP Scanner', () => {
 
     expect(service.recordedRequests).toContainEqual({ method: STOP });
     expect(await screen.findByText('Stopped at 300 of 65,534 · 1 found')).toBeInTheDocument();
-    expect(rows()).toEqual(['192.168.1.1 9C-C9-EB-18-5E-9F · 1.2 ms Ping']);
+    expect(rows()).toEqual([
+      '192.168.1.1 — 9C-C9-EB-18-5E-9F · — · 1.2 ms Ports: — · Page: — Ping',
+    ]);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
