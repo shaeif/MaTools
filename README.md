@@ -3,6 +3,32 @@
 Desktop widgets for network work on Windows 11: IP configuration, DHCP server,
 allow ping, IP scanner, neighbor discovery (CDP/LLDP/…), TFTP, syslog and more.
 
+## Download
+
+Get the setup program from the [latest release](https://github.com/shaeif/MaTools/releases/latest)
+(`MaTools_<version>_x64-setup.exe`, for Windows 11 x64), run it and approve the administrator
+prompt. It installs MaTools for all users and the MaTools Service, which carries out network
+changes so the widgets never need to run as administrator. Uninstall from Settings → Apps.
+
+Neighbor Discovery's CDP, LLDP, EDP, FDP and SONMP need [Npcap](https://npcap.com), installed
+separately; everything else works without it.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [shaeif](https://github.com/shaeif)
+- Approvers: [shaeif](https://github.com/shaeif)
+
+Releases are built from this repository by its release workflow
+(`.github/workflows/release.yml`), and each one is approved by hand before it is signed.
+
+## Privacy
+
+MaTools collects no personal data and sends nothing to its authors: see the
+[privacy policy](PRIVACY.md).
+
 ## Licence
 
 GPL-3.0. See `LICENSE`.
