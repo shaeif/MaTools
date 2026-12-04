@@ -8,6 +8,7 @@ mod adapters;
 mod clock;
 mod files;
 mod firewall;
+mod probes;
 mod sockets;
 mod storage;
 
@@ -24,6 +25,8 @@ pub struct FakeHost {
     udp: std::sync::Arc<Mutex<sockets::Udp>>,
     /// Apart from `state`: files being written hold on to it.
     files: std::sync::Arc<Mutex<files::Store>>,
+    /// Apart from `state`: probes wait while holding none of it.
+    network: Mutex<probes::Network>,
 }
 
 #[derive(Debug)]
@@ -65,6 +68,7 @@ impl FakeHost {
             }),
             udp: Default::default(),
             files: Default::default(),
+            network: Default::default(),
         }
     }
 

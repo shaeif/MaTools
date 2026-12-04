@@ -13,6 +13,8 @@ import DhcpIcon from './dhcp/DhcpIcon.svelte';
 import DhcpMedium from './dhcp/DhcpMedium.svelte';
 import DhcpServer from './dhcp/DhcpServer.svelte';
 import DhcpSmall from './dhcp/DhcpSmall.svelte';
+import IpScanner from './scanner/IpScanner.svelte';
+import ScannerIcon from './scanner/ScannerIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
 import TftpServer from './tftp/TftpServer.svelte';
 import type { Tool } from './tool';
@@ -48,6 +50,13 @@ export const tools: Record<string, Tool> = {
       medium: { component: DhcpMedium, width: 376, height: 180 },
       large: { component: DhcpServer, width: 376, height: 612 },
     },
+  },
+  scanner: {
+    id: 'scanner',
+    title: text.scanner.title,
+    label: text.scanner.widgetLabel,
+    icon: ScannerIcon,
+    sizes: { large: { component: IpScanner, width: 376, height: 612 } },
   },
   tftp: {
     id: 'tftp',

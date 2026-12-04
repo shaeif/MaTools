@@ -336,6 +336,42 @@ export const en = {
       other: 'The TFTP Server could not do that. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
+  scanner: {
+    title: 'IP Scanner',
+    widgetLabel: 'IP Scanner widget',
+    target: 'Addresses',
+    targetHint: 'Addresses, ranges and CIDR blocks: 192.168.1.0/24, 10.0.0.1-50, fe80::1',
+    thisSubnet: 'This subnet',
+    subnetOption: (name: string, block: string) => `${name} – ${block}`,
+    ports: 'Ports',
+    portsHint: 'TCP ports tried when a device doesn’t answer ping, like 22, 80, 8000-8010',
+    concurrency: 'At once',
+    concurrencyHint: 'How many addresses are checked at the same time',
+    scan: 'Scan',
+    stop: 'Stop',
+    progressLabel: 'Scan progress',
+    scanning: (checked: string, total: string, found: number) =>
+      `Checked ${checked} of ${total} · ${found} found`,
+    done: (total: string, found: number) => `Done · ${total} checked · ${found} found`,
+    stopped: (checked: string, total: string, found: number) =>
+      `Stopped at ${checked} of ${total} · ${found} found`,
+    devices: 'Devices',
+    noScan: 'Type addresses or pick This subnet, then Scan.',
+    noDevices: 'No devices found.',
+    noDevicesYet: 'No devices found yet.',
+    noMac: 'MAC unknown',
+    foundBy: { ping: 'Ping', tcp: 'TCP' } as Record<string, string>,
+    foundByHint: {
+      ping: 'Answered ping',
+      tcp: 'Doesn’t answer ping; found by an open port',
+    } as Record<string, string>,
+    errors: {
+      invalid_target: 'Type addresses, ranges or CIDR blocks, like 192.168.1.0/24 or 10.0.0.1-50.',
+      invalid_ports: 'Ports are numbers from 1 to 65535, like 22, 80, 8000-8010.',
+      invalid_concurrency: 'Check 1 to 1024 addresses at once.',
+      other: 'The IP Scanner could not do that. Details are in the MaTools Service log.',
+    } as Record<string, string>,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

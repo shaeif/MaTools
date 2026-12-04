@@ -52,6 +52,7 @@ pub struct Service {
     syslog: tools::syslog::State,
     dhcp: tools::dhcp::State,
     tftp: tools::tftp::State,
+    scanner: tools::scanner::State,
 }
 
 impl Service {
@@ -68,6 +69,7 @@ impl Service {
             syslog: Default::default(),
             dhcp: Default::default(),
             tftp: Default::default(),
+            scanner: Default::default(),
         })
     }
 
@@ -131,6 +133,11 @@ impl Service {
                 .map(Reply::TftpState),
             Request::TftpStart => tools::tftp::start(self).await.map(Reply::TftpState),
             Request::TftpStop => Ok(Reply::TftpState(tools::tftp::stop(self).await)),
+            Request::ScannerState => Ok(Reply::ScannerState(tools::scanner::state(self))),
+            Request::ScannerStart(settings) => tools::scanner::start(self, settings)
+                .await
+                .map(Reply::ScannerState),
+            Request::ScannerStop => Ok(Reply::ScannerState(tools::scanner::stop(self).await)),
         }
     }
 

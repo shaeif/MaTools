@@ -78,6 +78,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the TFTP state, got {reply:?}").into());
     };
     println!("TFTP Server running: {}", tftp.running);
+    let reply = client.request(Request::ScannerState).await?;
+    let Reply::ScannerState(scan) = reply else {
+        return Err(format!("expected the scanner state, got {reply:?}").into());
+    };
+    println!("IP Scanner running: {}", scan.running);
     Ok(())
 }
 

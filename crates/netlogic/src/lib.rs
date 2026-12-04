@@ -7,6 +7,7 @@
 //! the code they test.
 
 pub mod dhcp;
+pub mod scan;
 pub mod subnet;
 pub mod syslog;
 pub mod syslog_files;
