@@ -122,6 +122,7 @@ impl Service {
             Request::DhcpStart => tools::dhcp::start(self, true).await.map(Reply::DhcpState),
             Request::DhcpStartAnyway => tools::dhcp::start(self, false).await.map(Reply::DhcpState),
             Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
+            Request::DhcpLeases => Ok(Reply::DhcpLeases(tools::dhcp::leases(self))),
         }
     }
 

@@ -26,6 +26,46 @@ pub struct DhcpSettings {
     /// Options added on the Options tab, sent after the ones above.
     #[serde(default)]
     pub options: Vec<DhcpOption>,
+    /// Addresses pinned to devices.
+    #[serde(default)]
+    pub reservations: Vec<Reservation>,
+    /// Answer only devices with a reservation.
+    #[serde(default)]
+    pub reserved_only: bool,
+    /// Refuse (NAK) requests for addresses the server can't give, or from
+    /// clients it has no lease for, instead of staying silent.
+    #[serde(default)]
+    pub authoritative: bool,
+}
+
+/// An address pinned to a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reservation {
+    /// `AA-BB-CC-DD-EE-FF`
+    pub mac: String,
+    pub address: Ipv4Addr,
+    /// The device's name, as its lease gave it.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// A client's address, as the Leases tab shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaseInfo {
+    /// `AA-BB-CC-DD-EE-FF`
+    pub mac: String,
+    pub address: Ipv4Addr,
+    pub hostname: Option<String>,
+    /// When it runs out, in milliseconds since 1970.
+    pub expires_at: u64,
+    /// The address is reserved for this device.
+    pub reserved: bool,
+}
+
+/// Reply to `dhcp.leases`: the leases in use, by address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeasesReply {
+    pub leases: Vec<LeaseInfo>,
 }
 
 /// An option added on the Options tab: its code and its value as typed.

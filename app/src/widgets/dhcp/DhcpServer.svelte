@@ -13,6 +13,7 @@
   import {
     COMMON_OPTIONS,
     defaultForm,
+    dhcpLeases,
     dhcpState,
     formFromSettings,
     onDhcpChanged,
@@ -24,7 +25,10 @@
     startDhcp,
     startDhcpAnyway,
     stopDhcp,
+    timeLeft,
     type DhcpForm,
+    type DhcpSettings,
+    type LeaseInfo,
     type DhcpState,
     type OptionKind,
   } from './dhcp';
@@ -35,7 +39,7 @@
   const window = useWidgetWindow();
   const id = $props.id();
 
-  type TextField = Exclude<keyof DhcpForm, 'options'>;
+  type TextField = Exclude<keyof DhcpForm, 'options' | 'reservedOnly' | 'authoritative'>;
   const FIELDS: { key: TextField; placeholder?: string }[] = [
     { key: 'poolStart' },
     { key: 'poolEnd' },
@@ -55,7 +59,9 @@
   let starting = $state(false);
   let error: string | undefined = $state();
   let toast: string | undefined = $state();
-  let tab: 'settings' | 'options' = $state('settings');
+  let tab: 'settings' | 'options' | 'leases' = $state('settings');
+  let leases: LeaseInfo[] = $state([]);
+  let now = $state(Date.now());
   /** The option being added: a common code, or 'other'. */
   let adding: string = $state(String(COMMON_OPTIONS[0].code));
   let otherCode = $state('');
@@ -106,7 +112,8 @@
   // A new interface or newly loaded settings reset the form.
   let formFor: string | undefined;
   $effect(() => {
-    const key = `${chosen?.id}|${JSON.stringify(saved)}`;
+    // Reserving from the Leases tab saves at once; it mustn't undo edits.
+    const key = `${chosen?.id}|${JSON.stringify({ ...saved, reservations: null })}`;
     if (key !== formFor && chosen) {
       formFor = key;
       form = { ...baseline };
@@ -121,7 +128,7 @@
   /** Saves the form; false if it can't be read or the service refused. */
   async function save(): Promise<boolean> {
     if (!form || !chosen) return false;
-    const result = readForm(form, chosen.id);
+    const result = readForm(form, chosen.id, saved?.reservations ?? []);
     if (!result.ok) {
       error = result.problem;
       return false;
@@ -226,17 +233,64 @@
       (next) => (server = next),
       () => {},
     );
+    refreshLeases();
+  }
+
+  function refreshLeases() {
+    dhcpLeases(client).then(
+      (next) => (leases = next),
+      () => {},
+    );
+  }
+
+  /** Reservations not in use by a lease now. */
+  const idleReservations = $derived(
+    (saved?.reservations ?? []).filter((r) => !leases.some((l) => l.mac === r.mac)),
+  );
+
+  async function saveReservations(reservations: DhcpSettings['reservations']) {
+    if (!saved) return;
+    busy = true;
+    error = undefined;
+    toast = undefined;
+    try {
+      server = await saveSettings(client, { ...saved, reservations });
+      refreshLeases();
+    } catch (reason) {
+      failed(reason);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function reserve(lease: LeaseInfo) {
+    const others = (saved?.reservations ?? []).filter((r) => r.mac !== lease.mac);
+    saveReservations([
+      ...others,
+      { mac: lease.mac, address: lease.address, name: lease.hostname },
+    ]);
+  }
+
+  function unreserve(mac: string) {
+    saveReservations((saved?.reservations ?? []).filter((r) => r.mac !== mac));
   }
 
   onMount(() => {
     const stops = [
-      onDhcpChanged(client, (next) => (server = next)),
+      onDhcpChanged(client, (next) => {
+        server = next;
+        refreshLeases();
+      }),
       onAdaptersChanged(client, (next) => (adapters = next)),
       client.onServerChanged((name) => {
         if (name === 'dhcp') refresh();
       }),
     ];
-    return () => stops.forEach((stop) => stop());
+    const ticking = setInterval(() => (now = Date.now()), 30_000);
+    return () => {
+      clearInterval(ticking);
+      stops.forEach((stop) => stop());
+    };
   });
 
   $effect(() => {
@@ -311,7 +365,7 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label={t.sections}>
-    {#each ['settings', 'options'] as const as name (name)}
+    {#each ['settings', 'options', 'leases'] as const as name (name)}
       <button
         role="tab"
         aria-selected={tab === name}
@@ -322,7 +376,61 @@
     {/each}
   </div>
 
-  {#if form && tab === 'options'}
+  {#if tab === 'leases'}
+    <div class="leases" role="tabpanel" aria-label={t.tabs.leases}>
+      {#if leases.length === 0 && idleReservations.length === 0}
+        <p class="empty">{server?.running ? t.noLeases : t.noLeasesStopped}</p>
+      {:else}
+        <ul class="lease-list" aria-label={t.leasesList}>
+          {#each leases as lease (lease.mac)}
+            <li class="lease">
+              <span class="who">
+                <span class="host">{lease.hostname ?? t.unnamed}</span>
+                <span class="mac">{lease.mac}</span>
+              </span>
+              <span class="where">
+                <span class="address">{lease.address}</span>
+                <span class="left">{t.timeLeft(timeLeft(lease.expires_at, now))}</span>
+              </span>
+              <button
+                class="pin"
+                class:on={lease.reserved}
+                aria-pressed={lease.reserved}
+                aria-label={t.reserveLabel(lease.address, lease.hostname ?? lease.mac)}
+                title={lease.reserved ? t.reserved : t.reserve}
+                disabled={!canChange || !saved}
+                onclick={() => (lease.reserved ? unreserve(lease.mac) : reserve(lease))}
+              >
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill={lease.reserved ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 4 3v2H6v-2l4-3z"></path><path d="M12 15v6"></path></svg>
+              </button>
+            </li>
+          {/each}
+          {#each idleReservations as reservation (reservation.mac)}
+            <li class="lease idle">
+              <span class="who">
+                <span class="host">{reservation.name ?? t.unnamed}</span>
+                <span class="mac">{reservation.mac}</span>
+              </span>
+              <span class="where">
+                <span class="address">{reservation.address}</span>
+                <span class="left">{t.notConnected}</span>
+              </span>
+              <button
+                class="pin on"
+                aria-pressed="true"
+                aria-label={t.reserveLabel(reservation.address, reservation.name ?? reservation.mac)}
+                title={t.reserved}
+                disabled={!canChange}
+                onclick={() => unreserve(reservation.mac)}
+              >
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 4 3v2H6v-2l4-3z"></path><path d="M12 15v6"></path></svg>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else if form && tab === 'options'}
     <div class="options" role="tabpanel" aria-label={t.tabs.options}>
       <ul class="sent" aria-label={t.optionsSent}>
         {#each locked as row (row.code)}
@@ -401,6 +509,24 @@
           />
         </div>
       {/each}
+      <label class="check wide">
+        <input
+          type="checkbox"
+          checked={form.reservedOnly}
+          disabled={busy}
+          onchange={(event) => form && (form.reservedOnly = event.currentTarget.checked)}
+        />
+        <span>{t.reservedOnly}</span>
+      </label>
+      <label class="check wide">
+        <input
+          type="checkbox"
+          checked={form.authoritative}
+          disabled={busy}
+          onchange={(event) => form && (form.authoritative = event.currentTarget.checked)}
+        />
+        <span>{t.authoritative}</span>
+      </label>
     </div>
   {/if}
 
@@ -694,6 +820,110 @@
   .select.kind {
     width: 104px;
     flex: none;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .check.wide {
+    grid-column: 1 / -1;
+  }
+  .check input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .leases {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .empty {
+    margin: 24px 8px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--sub);
+  }
+  .lease-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid var(--ctrl-border);
+    border-radius: 6px;
+  }
+  .lease {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--ctrl-border);
+  }
+  .lease:last-child {
+    border-bottom: 0;
+  }
+  .lease.idle {
+    color: var(--sub);
+  }
+  .who,
+  .where {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .who {
+    flex: 1;
+  }
+  .where {
+    align-items: flex-end;
+  }
+  .host {
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mac,
+  .address {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11.5px;
+  }
+  .mac,
+  .left {
+    font-size: 11px;
+    color: var(--sub);
+  }
+  .pin {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--sub);
+    cursor: pointer;
+    flex: none;
+  }
+  .pin.on {
+    color: var(--accent-text);
+  }
+  .pin:hover:not(:disabled) {
+    background: var(--ctrl);
+  }
+  .pin:disabled {
+    cursor: default;
+    opacity: 0.5;
   }
   .footer {
     display: flex;

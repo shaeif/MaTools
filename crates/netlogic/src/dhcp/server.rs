@@ -28,9 +28,22 @@ pub struct Config {
     pub wins: Option<Ipv4Addr>,
     /// Further options by code, already encoded, sent after the others.
     pub extra_options: Vec<(u8, Vec<u8>)>,
-    /// Refuse (NAK) requests for addresses this server can't give, instead
-    /// of staying silent.
+    /// Refuse (NAK) requests for addresses this server can't give, or from
+    /// clients it has no lease for, instead of staying silent.
     pub authoritative: bool,
+    /// Addresses pinned to devices. A reserved address may be outside the
+    /// pool (but in the subnet) and is never given to anyone else.
+    pub reservations: Vec<Reservation>,
+    /// Answer only devices with a reservation.
+    pub reserved_only: bool,
+}
+
+/// An address pinned to a device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reservation {
+    /// `AA-BB-CC-DD-EE-FF`
+    pub mac: String,
+    pub address: Ipv4Addr,
 }
 
 /// An address given to (or offered to) a client.
@@ -110,8 +123,24 @@ impl Server {
         }
     }
 
+    fn reservation(&self, mac: &str) -> Option<Ipv4Addr> {
+        self.config
+            .reservations
+            .iter()
+            .find(|r| r.mac.eq_ignore_ascii_case(mac))
+            .map(|r| r.address)
+    }
+
+    /// Reserved-only mode ignores devices without a reservation.
+    fn ignores(&self, mac: &str) -> bool {
+        self.config.reserved_only && self.reservation(mac).is_none()
+    }
+
     fn discover(&mut self, request: &Packet, now: u64) -> Handled {
         let mac = request.mac();
+        if self.ignores(&mac) {
+            return Handled::default();
+        }
         let Some(address) = self.address_for(&mac, request, now) else {
             return Handled::default();
         };
@@ -148,6 +177,9 @@ impl Server {
 
     fn request(&mut self, request: &Packet, now: u64) -> Handled {
         let mac = request.mac();
+        if self.ignores(&mac) {
+            return Handled::default();
+        }
         let server_id = request.address_option(option::SERVER_ID);
         if server_id.is_some_and(|id| id != self.config.server) {
             // The client chose another server's offer: forget ours.
@@ -160,7 +192,13 @@ impl Server {
         let Some(wanted) = wanted else {
             return Handled::default();
         };
-        if self.can_give(&mac, wanted, now) {
+        // Choosing our offer, or confirming an address we gave it before.
+        let known = server_id.is_some()
+            || self
+                .leases
+                .iter()
+                .any(|l| l.mac == mac && l.address == wanted);
+        if known && self.can_give(&mac, wanted, now) {
             let hostname = request.hostname();
             let lease = Lease {
                 mac: mac.clone(),
@@ -248,6 +286,9 @@ impl Server {
     /// The address to offer `mac`: its own lease's, else the one it asks
     /// for, else a free one (never used first, then the longest run out).
     fn address_for(&self, mac: &str, request: &Packet, now: u64) -> Option<Ipv4Addr> {
+        if let Some(reserved) = self.reservation(mac) {
+            return self.can_give(mac, reserved, now).then_some(reserved);
+        }
         if let Some(lease) = self.leases.iter().find(|l| l.mac == mac)
             && self.can_give(mac, lease.address, now)
         {
@@ -274,14 +315,25 @@ impl Server {
         })
     }
 
-    /// Whether `address` may go to `mac` now: in the pool, not this PC's,
-    /// not declined, and not held by another client.
+    /// Whether `address` may go to `mac` now: its reservation, or in the
+    /// pool and reserved for no one; not this PC's, not declined, and not
+    /// held by another client.
     fn can_give(&self, mac: &str, address: Ipv4Addr, now: u64) -> bool {
         let value = u32::from(address);
-        let in_pool = (u32::from(self.config.pool_start)..=u32::from(self.config.pool_end))
-            .contains(&value)
-            && self.subnet().contains(address);
-        in_pool
+        let allowed = match self.reservation(mac) {
+            Some(reserved) => reserved == address,
+            None => {
+                (u32::from(self.config.pool_start)..=u32::from(self.config.pool_end))
+                    .contains(&value)
+                    && !self
+                        .config
+                        .reservations
+                        .iter()
+                        .any(|r| r.address == address)
+            }
+        };
+        allowed
+            && self.subnet().contains(address)
             && address != self.config.server
             && !self
                 .declined
@@ -410,6 +462,8 @@ mod tests {
             wins: None,
             extra_options: vec![],
             authoritative: true,
+            reservations: vec![],
+            reserved_only: false,
         }
     }
 
@@ -744,5 +798,98 @@ mod tests {
         offer.op = BOOT_REPLY;
 
         assert_eq!(server.handle(&offer, NOW), Handled::default());
+    }
+
+    fn reserving(reservations: &[([u8; 6], Ipv4Addr)], reserved_only: bool) -> Server {
+        Server::new(
+            Config {
+                reservations: reservations
+                    .iter()
+                    .map(|(mac, address)| Reservation {
+                        mac: mac.map(|b| format!("{b:02X}")).join("-"),
+                        address: *address,
+                    })
+                    .collect(),
+                reserved_only,
+                ..config()
+            },
+            vec![],
+        )
+    }
+
+    #[test]
+    fn a_reserved_device_always_gets_its_address_even_outside_the_pool() {
+        let pinned = Ipv4Addr::new(192, 168, 50, 20);
+        let mut server = reserving(&[(PC, pinned)], false);
+
+        let mut asking = discover(PC, 7);
+        asking
+            .options
+            .push((option::REQUESTED_ADDRESS, vec![192, 168, 50, 101]));
+        let offer = reply_of(&server.handle(&asking, NOW)).clone();
+        let ack = server.handle(&request(PC, pinned, Some(SERVER)), NOW);
+
+        assert_eq!(offer.yiaddr, pinned);
+        assert_eq!(reply_of(&ack).message_type(), Some(MessageType::Ack));
+        assert_eq!(reply_of(&ack).yiaddr, pinned);
+    }
+
+    #[test]
+    fn a_reserved_address_is_never_given_to_another_device() {
+        let mut server = reserving(&[(PHONE, Ipv4Addr::new(192, 168, 50, 100))], false);
+
+        let offer = reply_of(&server.handle(&discover(PC, 7), NOW)).clone();
+        let taken = server.handle(&request(PC, Ipv4Addr::new(192, 168, 50, 100), None), NOW);
+
+        assert_eq!(offer.yiaddr, Ipv4Addr::new(192, 168, 50, 101));
+        assert_eq!(reply_of(&taken).message_type(), Some(MessageType::Nak));
+    }
+
+    #[test]
+    fn a_reserved_device_asking_for_another_address_is_refused() {
+        let mut server = reserving(&[(PC, Ipv4Addr::new(192, 168, 50, 20))], false);
+
+        let handled = server.handle(
+            &request(PC, Ipv4Addr::new(192, 168, 50, 101), Some(SERVER)),
+            NOW,
+        );
+
+        assert_eq!(reply_of(&handled).message_type(), Some(MessageType::Nak));
+    }
+
+    #[test]
+    fn reserved_only_mode_ignores_unknown_devices() {
+        let mut server = reserving(&[(PHONE, Ipv4Addr::new(192, 168, 50, 20))], true);
+
+        assert_eq!(server.handle(&discover(PC, 7), NOW), Handled::default());
+        assert_eq!(
+            server.handle(&request(PC, Ipv4Addr::new(192, 168, 50, 100), None), NOW),
+            Handled::default()
+        );
+        assert_eq!(
+            reply_of(&server.handle(&discover(PHONE, 8), NOW)).yiaddr,
+            Ipv4Addr::new(192, 168, 50, 20)
+        );
+    }
+
+    #[test]
+    fn a_request_from_a_client_without_a_lease_is_refused_only_when_authoritative() {
+        let unknown = request(PC, Ipv4Addr::new(192, 168, 50, 100), None);
+
+        let mut authoritative = server();
+        assert_eq!(
+            reply_of(&authoritative.handle(&unknown, NOW)).message_type(),
+            Some(MessageType::Nak)
+        );
+        assert!(authoritative.leases().is_empty());
+
+        let mut quiet = Server::new(
+            Config {
+                authoritative: false,
+                ..config()
+            },
+            vec![],
+        );
+        assert_eq!(quiet.handle(&unknown, NOW), Handled::default());
     }
 }
