@@ -15,3 +15,4 @@ pub mod subnet;
 pub mod syslog;
 pub mod syslog_files;
 pub mod tftp;
+pub mod wol;

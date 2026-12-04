@@ -18,6 +18,7 @@ pub mod scanner;
 pub mod service;
 pub mod syslog;
 pub mod tftp;
+pub mod wol;
 
 use serde::{Deserialize, Serialize};
 
@@ -154,6 +155,17 @@ pub enum Request {
     TraceStart(ping::TraceRequest),
     #[serde(rename = "trace.stop")]
     TraceStop,
+    /// The saved Wake-on-LAN devices.
+    #[serde(rename = "wol.state")]
+    WolState,
+    /// Save a new device, or change a saved one.
+    #[serde(rename = "wol.save")]
+    WolSave(wol::SaveDevice),
+    #[serde(rename = "wol.remove")]
+    WolRemove(wol::RemoveDevice),
+    /// Send a magic packet.
+    #[serde(rename = "wol.wake")]
+    WolWake(wol::Wake),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -202,6 +214,9 @@ pub enum Reply {
     /// Reply to every trace request: the trace now.
     #[serde(rename = "trace.state")]
     TraceState(ping::TraceState),
+    /// Reply to every Wake-on-LAN request: the saved devices now.
+    #[serde(rename = "wol.state")]
+    WolState(wol::WolState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -260,6 +275,9 @@ pub enum Event {
     /// A trace started, found a hop or its name, or ended.
     #[serde(rename = "trace.changed")]
     TraceChanged(ping::TraceState),
+    /// A device was saved, removed or woken.
+    #[serde(rename = "wol.changed")]
+    WolChanged(wol::WolState),
 }
 
 /// Why a request could not be carried out.

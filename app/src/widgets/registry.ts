@@ -21,6 +21,8 @@ import ScannerIcon from './scanner/ScannerIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
 import TftpServer from './tftp/TftpServer.svelte';
 import type { Tool } from './tool';
+import Wol from './wol/Wol.svelte';
+import WolIcon from './wol/WolIcon.svelte';
 import Toolbox from './toolbox/Toolbox.svelte';
 import ToolboxIcon from './toolbox/ToolboxIcon.svelte';
 
@@ -77,6 +79,13 @@ export const tools: Record<string, Tool> = {
     label: text.tftp.widgetLabel,
     icon: TftpIcon,
     sizes: { large: { component: TftpServer, width: 376, height: 612 } },
+  },
+  wol: {
+    id: 'wol',
+    title: text.wol.title,
+    label: text.wol.widgetLabel,
+    icon: WolIcon,
+    sizes: { large: { component: Wol, width: 424, height: 500 } },
   },
   syslog: {
     id: 'syslog',
