@@ -3,7 +3,7 @@ use std::net::Ipv4Addr;
 
 use super::FakeHost;
 use crate::Adapters;
-use crate::adapters::{Adapter, AddressSettings, DnsSettings, Ipv4Settings};
+use crate::adapters::{Adapter, AddressSettings, DnsSettings, Ipv4Interface, Ipv4Settings};
 
 impl Adapters for FakeHost {
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
@@ -33,6 +33,29 @@ impl Adapters for FakeHost {
         state
             .ipv4_changes
             .push((adapter_id.to_string(), settings.clone()));
+        Ok(())
+    }
+
+    fn add_ipv4_address(&self, adapter_id: &str, address: Ipv4Interface) -> io::Result<()> {
+        self.fails("add_ipv4_address")?;
+        let mut state = self.state();
+        find(&mut state.adapters, adapter_id)?
+            .addresses
+            .push(address);
+        Ok(())
+    }
+
+    fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()> {
+        let mut state = self.state();
+        let adapter = find(&mut state.adapters, adapter_id)?;
+        let before = adapter.addresses.len();
+        adapter.addresses.retain(|a| a.address != address);
+        if adapter.addresses.len() == before {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{address} is not on {adapter_id}"),
+            ));
+        }
         Ok(())
     }
 
@@ -70,6 +93,11 @@ impl FakeHost {
     /// Replaces the PC's adapters.
     pub fn set_adapters(&self, adapters: Vec<Adapter>) {
         self.state().adapters = adapters;
+    }
+
+    /// The PC's adapters now.
+    pub fn adapters_now(&self) -> Vec<Adapter> {
+        self.state().adapters.clone()
     }
 
     /// Changes one adapter in place, as Windows would when a cable is

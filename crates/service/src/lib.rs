@@ -99,6 +99,17 @@ impl Service {
             Request::IpConfigRenew(request) => tools::ip_config::renew(self, request)
                 .await
                 .map(Reply::IpConfigRenewed),
+            Request::IpConfigAddAddress(request) => tools::extra_ips::add(self, request)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigRemoveAddress(request) => tools::extra_ips::remove(self, request)
+                .await
+                .map(Reply::IpConfigAdapters),
+            Request::IpConfigRemoveExtraAddresses(request) => {
+                tools::extra_ips::remove_extra(self, request)
+                    .await
+                    .map(Reply::IpConfigAdapters)
+            }
             Request::IpConfigCheckAddress(request) => {
                 tools::ip_config::check_address(self, request)
                     .await
