@@ -22,19 +22,14 @@ pub struct FakeHost {
     state: Mutex<State>,
     /// Apart from `state`: bound sockets hold on to it.
     udp: std::sync::Arc<Mutex<sockets::Udp>>,
+    /// Apart from `state`: files being written hold on to it.
+    files: std::sync::Arc<Mutex<files::Store>>,
 }
 
 #[derive(Debug)]
 struct State {
     now: SystemTime,
     utc_offset_seconds: i32,
-    /// Files by folder, then name: contents and last change.
-    files: std::collections::BTreeMap<
-        std::path::PathBuf,
-        std::collections::BTreeMap<String, (Vec<u8>, SystemTime)>,
-    >,
-    /// Folders that can't be written to.
-    read_only_folders: Vec<std::path::PathBuf>,
     adapters: Vec<crate::adapters::Adapter>,
     ipv4_changes: Vec<(String, crate::adapters::Ipv4Settings)>,
     renewals: Vec<String>,
@@ -59,8 +54,6 @@ impl FakeHost {
             state: Mutex::new(State {
                 now: Self::start_time(),
                 utc_offset_seconds: 0,
-                files: Default::default(),
-                read_only_folders: Vec::new(),
                 adapters: Vec::new(),
                 ipv4_changes: Vec::new(),
                 renewals: Vec::new(),
@@ -71,6 +64,7 @@ impl FakeHost {
                 firewall_rule_additions: Vec::new(),
             }),
             udp: Default::default(),
+            files: Default::default(),
         }
     }
 

@@ -9,6 +9,7 @@ import { ADAPTERS, type Adapter } from '../ip-config/adapters';
 import { tools } from '../registry';
 import {
   CHANGED,
+  askToShow,
   SAVE_SETTINGS,
   START,
   START_ANYWAY,
@@ -637,5 +638,14 @@ describe('DHCP Server', () => {
       method: SAVE_SETTINGS,
       params: { ...savedLab, reserved_only: true, authoritative: true },
     });
+  });
+
+  it('opens on the tab another widget asked for', async () => {
+    askToShow('options');
+
+    open(serviceWith({ ...fresh, settings: savedLab }));
+
+    expect(screen.getByRole('tab', { name: 'Options' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('list', { name: 'Options sent' })).toBeInTheDocument();
   });
 });

@@ -73,6 +73,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the DHCP leases, got {reply:?}").into());
     };
     println!("DHCP leases: {}", leases.leases.len());
+    let reply = client.request(Request::TftpState).await?;
+    let Reply::TftpState(tftp) = reply else {
+        return Err(format!("expected the TFTP state, got {reply:?}").into());
+    };
+    println!("TFTP Server running: {}", tftp.running);
     Ok(())
 }
 

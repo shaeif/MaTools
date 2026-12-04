@@ -51,6 +51,7 @@ pub struct Service {
     servers: servers::Servers,
     syslog: tools::syslog::State,
     dhcp: tools::dhcp::State,
+    tftp: tools::tftp::State,
 }
 
 impl Service {
@@ -66,6 +67,7 @@ impl Service {
             servers: Default::default(),
             syslog: Default::default(),
             dhcp: Default::default(),
+            tftp: Default::default(),
         })
     }
 
@@ -123,6 +125,12 @@ impl Service {
             Request::DhcpStartAnyway => tools::dhcp::start(self, false).await.map(Reply::DhcpState),
             Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
             Request::DhcpLeases => Ok(Reply::DhcpLeases(tools::dhcp::leases(self))),
+            Request::TftpState => Ok(Reply::TftpState(tools::tftp::state(self))),
+            Request::TftpSaveSettings(settings) => tools::tftp::save_settings(self, settings)
+                .await
+                .map(Reply::TftpState),
+            Request::TftpStart => tools::tftp::start(self).await.map(Reply::TftpState),
+            Request::TftpStop => Ok(Reply::TftpState(tools::tftp::stop(self).await)),
         }
     }
 

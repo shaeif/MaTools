@@ -156,6 +156,39 @@ export const STOP = 'dhcp.stop';
 export const CHANGED = 'dhcp.changed';
 export const LEASES = 'dhcp.leases';
 
+/** Where another widget asks the DHCP Server widget to show a tab. */
+const SHOW_KEY = 'matools.dhcp.show';
+export type DhcpTab = 'settings' | 'options' | 'leases';
+
+/** Asks the DHCP Server widget (open now or opened next) to show `tab`. */
+export function askToShow(tab: DhcpTab): void {
+  localStorage.setItem(SHOW_KEY, JSON.stringify({ tab, at: Date.now() }));
+}
+
+/** The tab another widget asked for in the last 10 seconds, once. */
+export function takeShowRequest(): DhcpTab | undefined {
+  const raw = localStorage.getItem(SHOW_KEY);
+  if (!raw) return undefined;
+  localStorage.removeItem(SHOW_KEY);
+  try {
+    const { tab, at } = JSON.parse(raw) as { tab: DhcpTab; at: number };
+    return Date.now() - at < 10_000 ? tab : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Calls `listener` when another window asks to show a tab. */
+export function onShowRequest(listener: (tab: DhcpTab) => void): () => void {
+  const handle = (event: StorageEvent) => {
+    if (event.key !== SHOW_KEY || !event.newValue) return;
+    const tab = takeShowRequest();
+    if (tab) listener(tab);
+  };
+  window.addEventListener('storage', handle);
+  return () => window.removeEventListener('storage', handle);
+}
+
 export async function dhcpLeases(client: ServiceClient): Promise<LeaseInfo[]> {
   return (await client.request<{ leases: LeaseInfo[] }>(LEASES)).leases;
 }
