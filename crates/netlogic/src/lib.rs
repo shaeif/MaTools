@@ -10,6 +10,7 @@ pub mod dhcp;
 pub mod html;
 pub mod netbios;
 pub mod oui;
+pub mod ports;
 pub mod scan;
 pub mod subnet;
 pub mod syslog;

@@ -56,6 +56,7 @@ pub struct Service {
     pings: tools::pings::State,
     trace: tools::trace::State,
     wol: tools::wol::State,
+    ports: tools::ports::State,
 }
 
 impl Service {
@@ -76,6 +77,7 @@ impl Service {
             pings: Default::default(),
             trace: Default::default(),
             wol: Default::default(),
+            ports: Default::default(),
         })
     }
 
@@ -165,6 +167,11 @@ impl Service {
                 Ok(Reply::WolState(tools::wol::remove(self, request.id)))
             }
             Request::WolWake(request) => tools::wol::wake(self, request).await.map(Reply::WolState),
+            Request::PortsState => Ok(Reply::PortsState(tools::ports::state(self))),
+            Request::PortsCheck(request) => tools::ports::check(self, request)
+                .await
+                .map(Reply::PortsState),
+            Request::PortsStop => Ok(Reply::PortsState(tools::ports::stop(self).await)),
             Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
                 self,
                 request.running,

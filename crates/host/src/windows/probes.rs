@@ -24,13 +24,15 @@ use windows::Win32::Networking::WinHttp::{
 };
 use windows::Win32::Networking::WinSock::{
     AF_INET, AF_INET6, AF_UNSPEC, GetNameInfoW, IN_ADDR, NI_MAXHOST, NI_NAMEREQD, NlnsIncomplete,
-    NlnsUnreachable, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, WSADATA, WSAStartup, socklen_t,
+    NlnsUnreachable, SIO_TCP_INITIAL_RTO, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKET,
+    TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS, TCP_INITIAL_RTO_PARAMETERS, WSADATA, WSAIoctl,
+    WSAStartup, socklen_t,
 };
 use windows::core::{HSTRING, PCWSTR};
 
 use super::WindowsHost;
 use crate::Probes;
-use crate::probes::{Connect, Echo, EchoOptions};
+use crate::probes::{Connect, Echo, EchoOptions, UdpAnswer};
 use crate::sockets::BoxFuture;
 
 impl Probes for WindowsHost {
@@ -45,8 +47,14 @@ impl Probes for WindowsHost {
     fn connect_tcp(&self, to: SocketAddr, timeout: Duration) -> BoxFuture<'_, io::Result<Connect>> {
         Box::pin(async move {
             let started = Instant::now();
+            let socket = if to.is_ipv4() {
+                tokio::net::TcpSocket::new_v4()?
+            } else {
+                tokio::net::TcpSocket::new_v6()?
+            };
+            no_syn_retries(&socket);
             Ok(
-                match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(to)).await {
+                match tokio::time::timeout(timeout, socket.connect(to)).await {
                     Ok(Ok(_stream)) => Connect::Open {
                         time: started.elapsed(),
                     },
@@ -54,6 +62,45 @@ impl Probes for WindowsHost {
                         Connect::Refused
                     }
                     Ok(Err(_)) | Err(_) => Connect::NoAnswer,
+                },
+            )
+        })
+    }
+
+    fn probe_udp<'a>(
+        &'a self,
+        to: SocketAddr,
+        payload: &'a [u8],
+        timeout: Duration,
+    ) -> BoxFuture<'a, io::Result<UdpAnswer>> {
+        Box::pin(async move {
+            let local = if to.is_ipv4() {
+                SocketAddr::from(([0, 0, 0, 0], 0))
+            } else {
+                SocketAddr::from(([0u16; 8], 0))
+            };
+            let socket = tokio::net::UdpSocket::bind(local).await?;
+            socket.connect(to).await?;
+            socket.send(payload).await?;
+            let mut buffer = vec![0; 4096];
+            Ok(
+                match tokio::time::timeout(timeout, socket.recv(&mut buffer)).await {
+                    Ok(Ok(length)) => {
+                        buffer.truncate(length);
+                        UdpAnswer::Reply(buffer)
+                    }
+                    // Windows reports an ICMP "port unreachable" as a reset
+                    // on the next receive.
+                    Ok(Err(error))
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
+                        ) =>
+                    {
+                        UdpAnswer::Unreachable
+                    }
+                    Ok(Err(error)) => return Err(error),
+                    Err(_) => UdpAnswer::NoAnswer,
                 },
             )
         })
@@ -436,7 +483,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_listening_port_is_open_and_a_closed_one_is_not() {
+    async fn a_listening_port_is_open_and_a_closed_one_refuses_at_once() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let open = listener.local_addr().unwrap();
         let host = WindowsHost::new();
@@ -446,13 +493,14 @@ mod tests {
             .await
             .unwrap();
         drop(listener);
+        // Windows would retry a refused connect for about 2 s.
         let closed = host
-            .connect_tcp(open, Duration::from_millis(300))
+            .connect_tcp(open, Duration::from_millis(1500))
             .await
             .unwrap();
 
         assert!(matches!(answer, Connect::Open { .. }), "{answer:?}");
-        assert!(!matches!(closed, Connect::Open { .. }), "{closed:?}");
+        assert_eq!(closed, Connect::Refused);
     }
 
     #[tokio::test]
@@ -506,5 +554,33 @@ mod tests {
             .unwrap();
 
         assert_eq!(mac, None);
+    }
+}
+
+/// Asks Windows to send a connect's SYN once. Otherwise it answers a
+/// refusal (RST) by trying again for about two seconds before saying the
+/// port is closed, and a closed port looks like a silent one. Best effort:
+/// without it, connects still work, just slower to refuse.
+fn no_syn_retries(socket: &tokio::net::TcpSocket) {
+    use std::os::windows::io::AsRawSocket;
+    let parameters = TCP_INITIAL_RTO_PARAMETERS {
+        Rtt: 0,
+        MaxSynRetransmissions: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS as u8,
+    };
+    let mut returned = 0u32;
+    // SAFETY: the socket is open; the parameters outlive the call, which
+    // doesn't use overlapped I/O.
+    unsafe {
+        WSAIoctl(
+            SOCKET(socket.as_raw_socket() as usize),
+            SIO_TCP_INITIAL_RTO,
+            Some(&parameters as *const _ as *const core::ffi::c_void),
+            size_of::<TCP_INITIAL_RTO_PARAMETERS>() as u32,
+            None,
+            0,
+            &mut returned,
+            None,
+            None,
+        );
     }
 }
