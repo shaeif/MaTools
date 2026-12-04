@@ -164,8 +164,8 @@ pub(crate) async fn start(
         service,
         Server::Syslog,
         Opening {
-            protocol: RuleProtocol::Udp(PORT),
-            address,
+            protocols: vec![RuleProtocol::Udp(PORT)],
+            address: Some(address),
         },
         receiving,
     )

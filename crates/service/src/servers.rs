@@ -35,7 +35,7 @@ pub(crate) fn rule_name(server: Server) -> &'static str {
         Server::Tftp => "MaTools – TFTP Server",
         Server::Syslog => "MaTools – Syslog",
         Server::Neighbors => "MaTools – Neighbor Discovery",
-        Server::Iperf => "MaTools – iperf3 server",
+        Server::Iperf => "MaTools – iperf3",
     }
 }
 
@@ -49,12 +49,12 @@ fn description(server: Server) -> &'static str {
     }
 }
 
-/// What a server lets in through the firewall: a protocol and port, to one
-/// address of this PC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a server lets in through the firewall: protocols and ports, to one
+/// address of this PC (or all of them).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Opening {
-    pub protocol: RuleProtocol,
-    pub address: Ipv4Addr,
+    pub protocols: Vec<RuleProtocol>,
+    pub address: Option<Ipv4Addr>,
 }
 
 /// The servers running now.
@@ -92,17 +92,23 @@ pub(crate) async fn start(
     serve: impl Future<Output = io::Result<()>> + Send + 'static,
 ) -> Result<(), ErrorReply> {
     let host = service.host_handle();
-    let rule = InboundRule {
-        name: rule_name(server).into(),
-        description: description(server).into(),
-        protocol: opening.protocol,
-        profiles: NetworkProfiles::ALL,
-        local_address: Some(opening.address),
-    };
+    let rules: Vec<InboundRule> = opening
+        .protocols
+        .iter()
+        .map(|&protocol| InboundRule {
+            name: rule_name(server).into(),
+            description: description(server).into(),
+            protocol,
+            profiles: NetworkProfiles::ALL,
+            local_address: opening.address,
+        })
+        .collect();
     blocking(host.clone(), move |host| {
         // A rule left behind by a run that ended badly would double up.
-        host.remove_firewall_rules_named(&rule.name)?;
-        host.add_firewall_rule(&rule)
+        host.remove_firewall_rules_named(rule_name(server))?;
+        rules
+            .iter()
+            .try_for_each(|rule| host.add_firewall_rule(rule))
     })
     .await
     .map_err(|error| {
@@ -143,7 +149,7 @@ pub(crate) async fn start(
     });
     running.insert(server, Running { run, task });
     drop(running);
-    tracing::info!(?server, address = %opening.address, "server started");
+    tracing::info!(?server, address = ?opening.address, "server started");
     service.publish(changed(server, true));
     Ok(())
 }

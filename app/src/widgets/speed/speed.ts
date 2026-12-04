@@ -27,8 +27,30 @@ export interface Test {
   error: string | null;
 }
 
+/** A test another PC ran against this PC's iperf3 server. */
+export interface ServerTest {
+  from: string;
+  /** When it began, in milliseconds since 1970. */
+  at_ms: number;
+  protocol: Protocol;
+  seconds: number;
+  /** This PC sent (the other PC used `-R`). */
+  reverse: boolean;
+  bits_per_second: number;
+}
+
+export interface ServerState {
+  running: boolean;
+  port: number;
+  /** Newest first. */
+  tests: ServerTest[];
+  /** Why the server stopped by itself. */
+  error: string | null;
+}
+
 export interface SpeedState {
   test: Test | null;
+  server: ServerState;
 }
 
 export const DEFAULT_PORT = 5201;
@@ -36,6 +58,8 @@ export const STATE = 'speed.state';
 export const RUN = 'speed.run';
 export const STOP = 'speed.stop';
 export const CHANGED = 'speed.changed';
+export const SERVER_START = 'speed.server_start';
+export const SERVER_STOP = 'speed.server_stop';
 
 export function speedState(client: ServiceClient): Promise<SpeedState> {
   return client.request<SpeedState>(STATE);
@@ -47,6 +71,14 @@ export function runTest(client: ServiceClient, request: TestRequest): Promise<Sp
 
 export function stopTest(client: ServiceClient): Promise<SpeedState> {
   return client.request<SpeedState>(STOP);
+}
+
+export function startServer(client: ServiceClient, port: number): Promise<SpeedState> {
+  return client.request<SpeedState>(SERVER_START, { port });
+}
+
+export function stopServer(client: ServiceClient): Promise<SpeedState> {
+  return client.request<SpeedState>(SERVER_STOP);
 }
 
 export function onChanged(

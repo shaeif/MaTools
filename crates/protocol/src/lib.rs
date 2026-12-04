@@ -253,6 +253,14 @@ pub enum Request {
     /// Stops the running test. Replies [`Reply::SpeedState`].
     #[serde(rename = "speed.stop")]
     SpeedStop,
+    /// Starts this PC's iperf3 server (all interfaces, TCP and UDP) with
+    /// its firewall rule. Replies [`Reply::SpeedState`].
+    #[serde(rename = "speed.server_start")]
+    SpeedServerStart(speed::ServerStartRequest),
+    /// Stops the iperf3 server and removes its rule. Replies
+    /// [`Reply::SpeedState`].
+    #[serde(rename = "speed.server_stop")]
+    SpeedServerStop,
 
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]

@@ -827,6 +827,22 @@ export const en = {
       reverse: boolean,
     ) =>
       `iperf3 ${reverse ? 'from' : 'to'} ${server}:${port} (${protocol}, ${seconds} s, ${streams === 1 ? '1 stream' : `${streams} streams`})`,
+    sections: 'Speed Test modes',
+    tabs: { client: 'Test to a server', server: 'Be the server' },
+    serverRunning: 'Server running',
+    listening: (port: number) => `Listening on TCP ${port} · all interfaces`,
+    notListening: 'Other PCs can test against this PC',
+    startProblem: (code: string) =>
+      code === 'iperf_missing'
+        ? 'iperf3 is missing from this MaTools installation. Reinstall MaTools.'
+        : code === 'firewall_failed'
+          ? 'The firewall rule for the server could not be added.'
+          : 'The server could not be started.',
+    recent: 'Recent tests from other PCs',
+    noTests: 'No tests yet',
+    testWhen: (when: string, protocol: string, seconds: number) =>
+      `${when} · ${protocol} ${seconds} s`,
+    otherPcsRun: (address: string) => `Other PCs run: iperf3 -c ${address}`,
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
