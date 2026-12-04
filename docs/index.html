@@ -75,7 +75,6 @@
       <a href="#tools">Tools</a>
       <a href="#install">Install</a>
       <a href="#privacy">Privacy</a>
-      <a href="#code-signing-policy">Code signing</a>
       <a href="https://github.com/shaeif/MaTools">GitHub</a>
     </nav>
   </header>
@@ -134,27 +133,16 @@
     <h2>Install</h2>
     <ol class="steps">
       <li>Download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a>.</li>
-      <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.<br>The setup program isn't code-signed yet, so Windows says the publisher is unknown: choose <strong>More info</strong> → <strong>Run anyway</strong>.</li>
+      <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.</li>
       <li>For CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
     </ol>
-    <p class="small">Uninstall from Settings → Apps → MaTools. Work PCs that only allow signed programs block the installer until <a href="#code-signing-policy">code signing</a> is in place.</p>
+    <p class="small">Uninstall from Settings → Apps → MaTools.</p>
   </section>
 
   <section id="privacy">
     <h2>Privacy</h2>
     <p class="sub">MaTools collects no personal data: no accounts, no analytics, no telemetry, and nothing is sent to its authors. It only talks to the devices and servers you point it at, and asks one public DNS server for your public IP when you click for it.</p>
     <p><a href="https://github.com/shaeif/MaTools/blob/main/PRIVACY.md">Read the privacy policy</a></p>
-  </section>
-
-  <section id="code-signing-policy">
-    <h2>Code signing policy</h2>
-    <div class="note" style="margin: 0 0 20px"><p><strong>Status: applied for, not yet provided.</strong> MaTools has applied to the SignPath Foundation for free code signing. Until it is approved, releases are not signed. Once it is:</p></div>
-    <p class="sub">Free code signing provided by <a href="https://signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
-    <ul>
-      <li>Committers and reviewers: <a href="https://github.com/shaeif">shaeif</a></li>
-      <li>Approvers: <a href="https://github.com/shaeif">shaeif</a></li>
-    </ul>
-    <p>Releases are built from <a href="https://github.com/shaeif/MaTools">the repository</a> by its release workflow, and each one is approved by hand before it is signed.</p>
   </section>
 
   <footer>
