@@ -287,8 +287,11 @@ pub fn widget_close(
     window.destroy().map_err(|e| e.to_string())
 }
 
+/// Async, so it runs off the main thread: on Windows, a synchronous command
+/// that builds a window can stall the new window's web view, which then
+/// stays blank.
 #[tauri::command]
-pub fn open_widget(
+pub async fn open_widget(
     app: AppHandle,
     desktop: tauri::State<'_, Desktop>,
     tool: String,
@@ -315,4 +318,25 @@ pub fn set_theme(app: AppHandle, desktop: tauri::State<'_, Desktop>, theme: Them
 pub fn set_restore_at_sign_in(app: AppHandle, desktop: tauri::State<'_, Desktop>, on: bool) {
     desktop.change(|settings| settings.set_restore_at_sign_in(on));
     broadcast_preferences(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    /// The widgets talk to the app through Tauri's IPC addresses. If the
+    /// page's content security policy blocks them, Tauri falls back to a
+    /// slower route on which a new widget window stays blank.
+    #[test]
+    fn the_content_security_policy_lets_widgets_reach_the_app() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let connect = csp
+            .split(';')
+            .map(str::trim)
+            .find(|directive| directive.starts_with("connect-src"))
+            .expect("the policy names where the page may connect");
+        let sources: Vec<&str> = connect.split_whitespace().collect();
+        assert!(sources.contains(&"ipc:"), "{connect}");
+        assert!(sources.contains(&"http://ipc.localhost"), "{connect}");
+    }
 }
