@@ -734,6 +734,7 @@ export const en = {
     hidden: 'Hidden network',
     connected: 'Connected',
     bars: (level: number) => `Signal ${level} of 4`,
+    signalWord: 'signal',
     crowded: (channel: number, count: number, clearer: number[]) => {
       const busy = `2.4 GHz channel ${channel} is crowded (${count} networks).`;
       if (clearer.length === 0) return busy;
