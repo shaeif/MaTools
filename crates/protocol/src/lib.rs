@@ -13,6 +13,7 @@
 pub mod dhcp;
 pub mod dns;
 pub mod firewall;
+pub mod hosts;
 pub mod ip_config;
 pub mod ping;
 pub mod ports;
@@ -233,6 +234,14 @@ pub enum Request {
     #[serde(rename = "wifi.disconnect")]
     WifiDisconnect,
 
+    /// The hosts file's entries. Replies [`Reply::HostsState`].
+    #[serde(rename = "hosts.state")]
+    HostsState,
+    /// Backs the hosts file up, then saves the entries. Replies
+    /// [`Reply::HostsSaved`].
+    #[serde(rename = "hosts.save")]
+    HostsSave(hosts::SaveRequest),
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -307,6 +316,11 @@ pub enum Reply {
     WifiState(wifi::WifiState),
     #[serde(rename = "wifi.password")]
     WifiPassword(wifi::PasswordReply),
+
+    #[serde(rename = "hosts.state")]
+    HostsState(hosts::HostsState),
+    #[serde(rename = "hosts.saved")]
+    HostsSaved(hosts::SaveReply),
 
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
