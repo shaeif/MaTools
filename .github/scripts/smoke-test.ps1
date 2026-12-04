@@ -68,6 +68,9 @@ New-NetFirewallRule -DisplayName $ours[0] -Direction Inbound -Protocol UDP -Loca
 New-NetFirewallRule -DisplayName $ours[1] -Direction Inbound -Protocol TCP -LocalPort 9 -Action Allow | Out-Null
 $other = 'Smoke test - not MaTools'
 New-NetFirewallRule -DisplayName $other -Direction Inbound -Protocol UDP -LocalPort 9 -Action Allow | Out-Null
+# What the app sets for "Start MaTools when I sign in".
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+New-ItemProperty -Path $run -Name 'MaTools' -Value "`"$InstallDir\matools.exe`" --autostarted" -Force | Out-Null
 
 # `_?=` makes the uninstaller run in place and wait, instead of copying
 # itself to a temporary folder and returning at once.
@@ -80,6 +83,7 @@ $left = Get-NetFirewallRule -DisplayName "$($RulePrefix)*" -ErrorAction Silently
 if ($left) { Fail "MaTools firewall rules left behind: $($left.DisplayName -join ', ')" }
 if (-not (Get-NetFirewallRule -DisplayName $other -ErrorAction SilentlyContinue)) { Fail "uninstalling removed a rule that is not MaTools'" }
 Remove-NetFirewallRule -DisplayName $other
+if (Get-ItemProperty -Path $run -Name 'MaTools' -ErrorAction SilentlyContinue) { Fail "the start-at-sign-in entry is still there" }
 if (Test-Path (Join-Path $InstallDir 'matools.exe')) { Fail "matools.exe is still installed" }
 if (Test-Path (Join-Path $InstallDir 'matools-service.exe')) { Fail "matools-service.exe is still installed" }
 

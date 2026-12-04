@@ -62,6 +62,16 @@ describe('Toolbox: updates', () => {
     );
   });
 
+  it('says Windows asks for permission to install', async () => {
+    const { user } = open();
+
+    await user.click(await updateButton());
+
+    expect(await screen.findByRole('group', { name: 'Install MaTools 0.2.0' })).toHaveTextContent(
+      'Windows asks for permission, as when MaTools was installed.',
+    );
+  });
+
   it('says no server is interrupted when none is running', async () => {
     const { user } = open();
 

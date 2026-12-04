@@ -267,15 +267,15 @@ impl Service {
         }
     }
 
-    /// Gets the service going: removes firewall rules left by servers that
-    /// aren't running, then starts watching (see [`Self::start_watching`]).
-    /// Needs a Tokio runtime.
     /// Starts again the servers that were running when the setup program
     /// stopped the service for an update (see [`Request::RememberServers`]).
     pub async fn resume_servers(&self) {
         resume::resume(self).await;
     }
 
+    /// Gets the service going: removes firewall rules left by servers that
+    /// aren't running, then starts watching (see [`Self::start_watching`]).
+    /// Needs a Tokio runtime.
     pub fn start_up(self: &Arc<Self>) {
         servers::remove_leftover_rules(self);
         self.start_watching();

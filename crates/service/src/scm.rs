@@ -24,6 +24,12 @@ pub const SERVICE_NAME: &str = "MaToolsService";
 /// The name shown in the Services console.
 pub const DISPLAY_NAME: &str = "MaTools Service";
 
+/// Who may do what to the service: Windows' default for services, plus
+/// "start" (RP) for signed-in users, so a widget can start it without a
+/// permission prompt (ADR 0001). Stopping and changing it stay with
+/// administrators.
+const PERMISSIONS: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+
 /// Windows calls `service_main` on its own thread, so the host is handed over here.
 static HOST: OnceLock<Arc<dyn Host>> = OnceLock::new();
 
@@ -118,7 +124,8 @@ pub fn install() -> Result<(), Box<dyn Error>> {
     let access = ServiceAccess::QUERY_STATUS
         | ServiceAccess::STOP
         | ServiceAccess::CHANGE_CONFIG
-        | ServiceAccess::START;
+        | ServiceAccess::START
+        | ServiceAccess::WRITE_DAC;
     let service = match open(&manager, access)? {
         Some(service) => {
             stop_and_wait(&service)?;
@@ -128,8 +135,46 @@ pub fn install() -> Result<(), Box<dyn Error>> {
         None => manager.create_service(&info, access)?,
     };
     service.set_description("Carries out MaTools network changes and runs its servers")?;
+    set_permissions(&service)?;
     service.start::<&str>(&[])?;
     tracing::info!("service installed and started");
+    Ok(())
+}
+
+/// Gives the service [`PERMISSIONS`].
+fn set_permissions(service: &Service) -> Result<(), Box<dyn Error>> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    use windows_sys::Win32::System::Services::SetServiceObjectSecurity;
+
+    let text: Vec<u16> = PERMISSIONS.encode_utf16().chain([0]).collect();
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `text` is a NUL-terminated UTF-16 string that outlives the
+    // call; Windows allocates `descriptor`, freed below with LocalFree.
+    let made = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            std::ptr::null_mut(),
+        )
+    };
+    if made == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: the handle is open with WRITE_DAC and the descriptor is valid.
+    let set = unsafe {
+        SetServiceObjectSecurity(service.raw_handle(), DACL_SECURITY_INFORMATION, descriptor)
+    };
+    let error = std::io::Error::last_os_error();
+    // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
+    unsafe { LocalFree(descriptor) };
+    if set == 0 {
+        return Err(error.into());
+    }
     Ok(())
 }
 

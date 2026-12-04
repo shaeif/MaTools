@@ -23,8 +23,7 @@ GPL-3.0. See `LICENSE`.
 
 ## Building and testing
 
-Needs Rust (stable) and Node 24. On Linux also the Tauri build packages
-(`libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev`).
+MaTools is Windows only. Needs Rust (stable) and Node 24.
 
 ```
 cd app && npm ci && npm run build && cd ..
@@ -32,7 +31,7 @@ cargo test --workspace          # service, protocol, host, client
 cd app && npm test              # widget screens
 ```
 
-Run it for development (outside Windows the service runs against the fake host):
+Run it for development:
 
 ```
 cargo run -p matools-service -- --console
@@ -81,3 +80,7 @@ Segoe UI Variable (Inter fallback), JetBrains Mono / Consolas for addresses.
 - Windows 11 has no built-in DHCP server; the app ships its own.
 - CDP/LLDP/EDP/FDP/SONMP need the Npcap driver; MNDP works without it.
 - Internet Sharing (ICS) forces 192.168.137.1 on the shared adapter and pauses our DHCP server.
+- Speed Test bundles iperf3 from [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds)
+  (built from the official source, pinned by version and checksum): the iperf3 project itself
+  publishes no Windows programs. There is no ARM64 build, so ARM64 PCs run the x64 one under
+  Windows 11's x64 emulation.
