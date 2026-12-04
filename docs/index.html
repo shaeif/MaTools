@@ -40,8 +40,8 @@
   .button { display: inline-block; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 600; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   .button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .small { font-size: 13px; color: var(--muted); margin-top: 14px; }
-  .shot { justify-self: center; }
-  .shot img { width: 100%; max-width: 390px; border-radius: 8px; border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, .14); display: block; }
+  .shot { justify-self: center; width: 100%; max-width: 390px; }
+  .shot img { width: 100%; border-radius: 9px; box-shadow: 0 16px 40px rgba(0, 0, 0, .18); display: block; }
   section { padding: clamp(32px, 6vw, 48px) 0; border-top: 1px solid var(--line); }
   h2 { font-size: clamp(22px, 3vw, 26px); margin: 0 0 8px; font-weight: 600; }
   p.sub { color: var(--muted); margin: 0 0 28px; }
@@ -62,7 +62,7 @@
   footer a { color: var(--muted); }
   @media (max-width: 820px) {
     .hero { grid-template-columns: 1fr; }
-    .shot img { max-width: 340px; }
+    .shot { max-width: 340px; }
   }
   @media (max-width: 520px) {
     header.top nav { margin-left: 0; width: 100%; }
@@ -97,7 +97,10 @@
       <p class="small">Free and open source (GPL-3.0). Windows 11, x64.</p>
     </div>
     <div class="shot">
-      <img src="assets/toolbox.png" alt="The MaTools Network Toolbox widget, listing its tools and the Allow ping switch" width="488" height="700">
+      <picture>
+        <source srcset="assets/toolbox-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="assets/toolbox.png" alt="The MaTools Network Toolbox widget, listing its tools and the Allow ping switch" width="752" height="1104">
+      </picture>
     </div>
   </div>
 
@@ -109,7 +112,7 @@
       <div class="tool"><h3>Server status at a glance</h3><p>A green dot on the tray icon while a server runs; its menu names them, opens the Toolbox and switches restore at sign-in.</p></div>
       <div class="tool"><h3>Snaps into line</h3><p>Let a widget go near a screen edge or another widget and it lines up with a neat 12&nbsp;px gap.</p></div>
       <div class="tool"><h3>Opens in a free place</h3><p>New widgets open beside the Toolbox without covering others. Already open? It comes to the front and flashes once.</p></div>
-      <div class="tool"><h3>About MaTools</h3><p>Version, project pages, licence and credits, from the tray menu or the foot of the Toolbox.</p></div>
+      <div class="tool"><h3>About MaTools</h3><p>Version, project pages, licence and credits, from the tray menu or the link at the top of the Toolbox.</p></div>
       <div class="tool"><h3>Light when hidden</h3><p>Hidden widgets stop checking the service until you show them again.</p></div>
     </div>
   </section>
