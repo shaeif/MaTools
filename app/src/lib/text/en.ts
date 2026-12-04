@@ -359,7 +359,9 @@ export const en = {
     noScan: 'Type addresses or pick This subnet, then Scan.',
     noDevices: 'No devices found.',
     noDevicesYet: 'No devices found yet.',
-    noMac: 'MAC unknown',
+    missing: '—',
+    openPorts: (ports: string) => `Ports: ${ports}`,
+    page: (title: string) => `Page: ${title}`,
     foundBy: { ping: 'Ping', tcp: 'TCP' } as Record<string, string>,
     foundByHint: {
       ping: 'Answered ping',

@@ -25,6 +25,12 @@ export interface Device {
   response_ms: number;
   found_by: FoundBy;
   open_ports: number[];
+  /** Reverse DNS, else NetBIOS. */
+  hostname: string | null;
+  /** From the MAC's OUI. */
+  vendor: string | null;
+  /** The title of its web page. */
+  web_title: string | null;
 }
 
 export interface ScanProgress {

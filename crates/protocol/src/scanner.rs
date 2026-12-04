@@ -45,7 +45,29 @@ pub struct Device {
     pub found_by: FoundBy,
     /// The chosen ports that accepted a connection, lowest first.
     pub open_ports: Vec<u16>,
+    /// From reverse DNS, else NetBIOS.
+    #[serde(default)]
+    pub hostname: Option<String>,
+    /// Who made its network card, from the MAC.
+    #[serde(default)]
+    pub vendor: Option<String>,
+    /// The title of its web page, when a web port is open.
+    #[serde(default)]
+    pub web_title: Option<String>,
 }
+
+/// Open ports whose web page title is read: plain HTTP ones, then HTTPS.
+pub const WEB_PORTS: &[(u16, bool)] = &[
+    (80, false),
+    (443, true),
+    (8080, false),
+    (8443, true),
+    (8000, false),
+    (8008, false),
+    (8081, false),
+    (8888, false),
+    (4443, true),
+];
 
 /// How far a scan has got. The [`crate::Event::ScannerProgress`] event.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

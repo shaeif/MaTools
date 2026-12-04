@@ -1,7 +1,9 @@
 //! IP Scanner: checks every address of a target for a device, a chosen
 //! number at a time. An address counts as a device when it answers ping or
 //! when one of the chosen TCP ports accepts a connection (devices that block
-//! ping still show up). The MAC comes from what the PC learned while asking.
+//! ping still show up). The MAC comes from what the PC learned while asking,
+//! the vendor from the MAC, the hostname from reverse DNS or else NetBIOS,
+//! and the web page title from the first open web port.
 //!
 //! One scan runs at a time, in a task that publishes each device as it is
 //! found. Stopping ends the task and keeps what was found. The last settings
@@ -9,14 +11,16 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use matools_host::Host;
 use matools_host::probes::{Connect, Echo, EchoOptions};
 use matools_netlogic::scan::{Targets, parse_targets};
+use matools_netlogic::{html, netbios, oui};
 use matools_protocol::scanner::{
-    Device, FoundBy, MAX_CONCURRENCY, ScanProgress, ScanSettings, ScanState,
+    Device, FoundBy, MAX_CONCURRENCY, ScanProgress, ScanSettings, ScanState, WEB_PORTS,
 };
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -28,6 +32,8 @@ use crate::servers::Events;
 const SETTINGS_DOCUMENT: &str = "scanner";
 /// How long to wait for a ping or a connection.
 const TIMEOUT: Duration = Duration::from_secs(1);
+/// How long to wait for a name or a web page.
+const DETAIL_TIMEOUT: Duration = Duration::from_secs(2);
 /// How often progress is published while scanning.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
@@ -350,11 +356,66 @@ async fn check(
                 .join("-"),
         )
     });
+    let open_ports: Vec<u16> = open.into_iter().map(|(port, _)| port).collect();
+    let (hostname, web_title) = tokio::join!(
+        hostname(host.as_ref(), address),
+        web_title(host.as_ref(), address, &open_ports)
+    );
     Some(Device {
         address,
+        vendor: mac.as_deref().and_then(oui::vendor).map(str::to_string),
         mac,
         response_ms: (time.as_secs_f64() * 10_000.0).round() / 10.0,
         found_by,
-        open_ports: open.into_iter().map(|(port, _)| port).collect(),
+        open_ports,
+        hostname,
+        web_title,
     })
+}
+
+/// Reverse DNS, else the NetBIOS name (IPv4).
+async fn hostname(host: &dyn Host, address: IpAddr) -> Option<String> {
+    if let Ok(Ok(Some(name))) =
+        tokio::time::timeout(DETAIL_TIMEOUT, host.reverse_dns(address)).await
+    {
+        return Some(name);
+    }
+    if !address.is_ipv4() {
+        return None;
+    }
+    static NEXT_ID: AtomicU16 = AtomicU16::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let socket = host.bind_udp(SocketAddr::from(([0, 0, 0, 0], 0))).ok()?;
+    let to = SocketAddr::new(address, netbios::PORT);
+    socket.send_to(&netbios::status_query(id), to).await.ok()?;
+    let mut buffer = vec![0u8; 2048];
+    tokio::time::timeout(TIMEOUT, async {
+        loop {
+            let (length, from) = socket.recv_from(&mut buffer).await.ok()?;
+            if from == to
+                && let Some(name) = netbios::name_from_status(&buffer[..length], id)
+            {
+                return Some(name);
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// The title of the page on the first open web port that has one.
+async fn web_title(host: &dyn Host, address: IpAddr, open_ports: &[u16]) -> Option<String> {
+    for &(port, secure) in WEB_PORTS {
+        if !open_ports.contains(&port) {
+            continue;
+        }
+        let to = SocketAddr::new(address, port);
+        if let Ok(page) = host.web_page(to, secure, DETAIL_TIMEOUT).await
+            && let Some(title) = html::title(&page)
+        {
+            return Some(title);
+        }
+    }
+    None
 }
