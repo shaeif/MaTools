@@ -614,6 +614,30 @@ export const en = {
       other: 'Extra IPs could not do that. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
+  subnet: {
+    title: 'Subnet Calculator',
+    widgetLabel: 'Subnet Calculator widget',
+    input: 'Address / prefix or mask',
+    prefix: 'Prefix',
+    bad: 'Type an address like 192.168.50.10/24 or 10.0.0.1 255.255.0.0',
+    results: 'Subnet details',
+    network: 'Network',
+    broadcast: 'Broadcast',
+    firstHost: 'First host',
+    lastHost: 'Last host',
+    usableHosts: 'Usable hosts',
+    mask: 'Subnet mask',
+    wildcard: 'Wildcard',
+    type: 'Type',
+    typeText: (addressClass: string, isPrivate: boolean) =>
+      `Class ${addressClass} · ${isPrivate ? 'private' : 'public'}`,
+    maskBinary: (bits: string) => `Mask ${bits}`,
+    split: 'Split into smaller subnets',
+    splitPrefix: 'Split prefix',
+    subnets: 'Smaller subnets',
+    more: (count: number, shown: number, hosts: number) =>
+      `${count > shown ? `and ${(count - shown).toLocaleString('en-US')} more · ` : ''}${count.toLocaleString('en-US')} subnets of ${hosts.toLocaleString('en-US')} hosts`,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

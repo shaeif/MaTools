@@ -18,6 +18,8 @@ export interface Tool {
   label: string;
   /** 13 px white-on-accent icon in the title bar (an <svg> component). */
   icon: Component;
+  /** Works without the MaTools Service, so its notices are not shown. */
+  offline?: boolean;
   /** The sizes this tool has; at least one. */
   sizes: Partial<Record<WidgetSize, WidgetScreen>>;
 }

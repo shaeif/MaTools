@@ -24,6 +24,8 @@ import QuickActions from './quick/QuickActions.svelte';
 import QuickIcon from './quick/QuickIcon.svelte';
 import IpScanner from './scanner/IpScanner.svelte';
 import ScannerIcon from './scanner/ScannerIcon.svelte';
+import SubnetCalc from './subnet/SubnetCalc.svelte';
+import SubnetIcon from './subnet/SubnetIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
 import TftpServer from './tftp/TftpServer.svelte';
 import type { Tool } from './tool';
@@ -99,6 +101,14 @@ export const tools: Record<string, Tool> = {
     label: text.extraIp.widgetLabel,
     icon: ExtraIpIcon,
     sizes: { large: { component: ExtraIps, width: 424, height: 500 } },
+  },
+  subnet: {
+    id: 'subnet',
+    title: text.subnet.title,
+    label: text.subnet.widgetLabel,
+    icon: SubnetIcon,
+    offline: true,
+    sizes: { large: { component: SubnetCalc, width: 424, height: 580 } },
   },
   quick: {
     id: 'quick',
