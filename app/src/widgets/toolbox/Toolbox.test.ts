@@ -96,7 +96,7 @@ describe('Toolbox', () => {
     expect(window.recordedOpens).toEqual([{ tool: 'neighbors', size: 'large' }]);
   });
 
-  it('opens About MaTools from the link at the bottom', async () => {
+  it('opens About MaTools from the link beside the service status', async () => {
     const user = userEvent.setup();
     const { window } = renderWidgetWindow(tools.toolbox, 'large');
 
