@@ -21,6 +21,7 @@ pub mod scanner;
 pub mod service;
 pub mod syslog;
 pub mod tftp;
+pub mod traffic;
 pub mod wol;
 
 use serde::{Deserialize, Serialize};
@@ -208,6 +209,14 @@ pub enum Request {
     #[serde(rename = "dns.lookup")]
     DnsLookup(dns::LookupRequest),
 
+    /// Every adapter's speeds over the last minute and today's totals.
+    #[serde(rename = "traffic.state")]
+    TrafficState,
+    /// Asks an outside DNS service for this PC's public IP address. Only
+    /// ever sent when the user asks.
+    #[serde(rename = "traffic.public_ip")]
+    TrafficPublicIp,
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -272,6 +281,11 @@ pub enum Reply {
 
     #[serde(rename = "dns.lookup")]
     DnsLookup(dns::LookupReply),
+
+    #[serde(rename = "traffic.state")]
+    TrafficState(traffic::TrafficState),
+    #[serde(rename = "traffic.public_ip")]
+    TrafficPublicIp(traffic::PublicIpReply),
 
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
@@ -343,6 +357,10 @@ pub enum Event {
     /// A port check started, checked a port, or ended.
     #[serde(rename = "ports.changed")]
     PortsChanged(ports::PortCheckState),
+
+    /// Every adapter's speeds and totals, every second.
+    #[serde(rename = "traffic.sample")]
+    TrafficSample(traffic::TrafficSample),
 }
 
 /// Why a request could not be carried out.

@@ -31,6 +31,8 @@ import SubnetIcon from './subnet/SubnetIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
 import TftpServer from './tftp/TftpServer.svelte';
 import type { Tool } from './tool';
+import Traffic from './traffic/Traffic.svelte';
+import TrafficIcon from './traffic/TrafficIcon.svelte';
 import Wol from './wol/Wol.svelte';
 import WolIcon from './wol/WolIcon.svelte';
 import Toolbox from './toolbox/Toolbox.svelte';
@@ -110,6 +112,13 @@ export const tools: Record<string, Tool> = {
     label: text.dns.widgetLabel,
     icon: DnsIcon,
     sizes: { large: { component: DnsLookup, width: 424, height: 540 } },
+  },
+  traffic: {
+    id: 'traffic',
+    title: text.traffic.title,
+    label: text.traffic.widgetLabel,
+    icon: TrafficIcon,
+    sizes: { large: { component: Traffic, width: 424, height: 500 } },
   },
   subnet: {
     id: 'subnet',

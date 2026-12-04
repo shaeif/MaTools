@@ -16,6 +16,7 @@ use matools_protocol::ip_config::{
 };
 use matools_protocol::{Event, Reply, Request};
 use matools_service::Service;
+use tokio::sync::broadcast;
 
 fn ethernet() -> HostAdapter {
     HostAdapter {
@@ -108,12 +109,9 @@ async fn tells_the_apps_when_a_cable_is_unplugged() {
     });
     tokio::time::sleep(Duration::from_secs(5)).await;
 
-    let event = events.try_recv().expect("an adapters event");
-    let Event::IpConfigAdaptersChanged(AdaptersReply { adapters }) = event else {
-        panic!("expected adapters changed, got {event:?}");
-    };
-    assert!(!adapters[0].connected);
-    assert!(events.try_recv().is_err(), "one event per change");
+    let changes = adapter_changes(&mut events);
+    assert_eq!(changes.len(), 1, "one event per change");
+    assert!(!changes[0][0].connected);
 }
 
 #[tokio::test(start_paused = true)]
@@ -124,7 +122,19 @@ async fn says_nothing_while_the_adapters_stay_the_same() {
 
     tokio::time::sleep(Duration::from_secs(30)).await;
 
-    assert!(events.try_recv().is_err());
+    assert!(adapter_changes(&mut events).is_empty());
+}
+
+/// The adapter lists announced so far; other events (e.g. the traffic
+/// samples sent every second) are skipped.
+fn adapter_changes(events: &mut broadcast::Receiver<Event>) -> Vec<Vec<Adapter>> {
+    let mut changes = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let Event::IpConfigAdaptersChanged(AdaptersReply { adapters }) = event {
+            changes.push(adapters);
+        }
+    }
+    changes
 }
 
 const ETHERNET: &str = "{11111111-1111-1111-1111-111111111111}";
@@ -305,8 +315,11 @@ async fn an_applied_change_is_announced_once() {
         .expect("applied");
     tokio::time::sleep(Duration::from_secs(10)).await;
 
-    assert!(events.try_recv().is_ok());
-    assert!(events.try_recv().is_err(), "the watcher must not repeat it");
+    assert_eq!(
+        adapter_changes(&mut events).len(),
+        1,
+        "the watcher must not repeat it"
+    );
 }
 
 #[tokio::test]

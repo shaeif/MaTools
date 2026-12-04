@@ -93,9 +93,10 @@ pub(crate) async fn lookup(
     })
 }
 
-struct Asked {
-    status: LookupStatus,
-    records: Vec<DnsRecord>,
+/// How one server answered.
+pub(crate) struct Asked {
+    pub(crate) status: LookupStatus,
+    pub(crate) records: Vec<DnsRecord>,
     time_ms: Option<f64>,
     detail: Option<String>,
 }
@@ -112,7 +113,13 @@ impl Default for Asked {
     }
 }
 
-async fn ask(host: Arc<dyn Host>, server: IpAddr, query: &str, kind: dns::RecordType) -> Asked {
+/// Asks one server, waiting at most [`TIMEOUT`].
+pub(crate) async fn ask(
+    host: Arc<dyn Host>,
+    server: IpAddr,
+    query: &str,
+    kind: dns::RecordType,
+) -> Asked {
     let id = (RandomState::new().hash_one(server) & 0xFFFF) as u16;
     let Ok(payload) = dns::query(id, query, kind) else {
         return failed("the name cannot be asked");
