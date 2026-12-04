@@ -10,6 +10,7 @@ mod listeners;
 mod probes;
 mod sockets;
 mod storage;
+mod wifi;
 
 /// The PC the service is running on.
 #[derive(Debug, Default)]

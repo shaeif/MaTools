@@ -18,4 +18,5 @@ pub mod syslog;
 pub mod tftp;
 pub mod trace;
 pub mod traffic;
+pub mod wifi;
 pub mod wol;

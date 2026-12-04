@@ -18,6 +18,7 @@ pub mod listeners;
 pub mod probes;
 pub mod sockets;
 pub mod storage;
+pub mod wifi;
 
 #[cfg(feature = "fake")]
 pub mod fake;
@@ -34,6 +35,7 @@ pub use listeners::Listeners;
 pub use probes::Probes;
 pub use sockets::Sockets;
 pub use storage::Storage;
+pub use wifi::Wifi;
 
 /// Everything the service needs from the PC.
 ///
@@ -49,6 +51,7 @@ pub trait Host:
     + Probes
     + Sockets
     + Storage
+    + Wifi
     + Send
     + Sync
     + 'static
@@ -65,6 +68,7 @@ impl<T> Host for T where
         + Probes
         + Sockets
         + Storage
+        + Wifi
         + Send
         + Sync
         + 'static

@@ -698,6 +698,50 @@ export const en = {
     everySecond: 'Updates every second',
     downloadTrend: 'Download over the last 60 seconds',
   },
+  wifi: {
+    title: 'Wi-Fi',
+    widgetLabel: 'Wi-Fi widget',
+    signal: (percent: number) => `Signal ${percent}%`,
+    channel: (channel: number, width: number | null) =>
+      width ? `channel ${channel} (${width} MHz)` : `channel ${channel}`,
+    link: (mbps: number) => `Link ${mbps} Mbps`,
+    generation: (generation: number) => `Wi-Fi ${generation}`,
+    notConnected: 'Not connected',
+    notConnectedWhy: 'The PC is not connected to a Wi-Fi network.',
+    showPassword: 'Show saved password',
+    hidePassword: 'Hide password',
+    password: 'Password',
+    copy: 'Copy',
+    copied: 'Password copied',
+    noPassword: 'This network has no password.',
+    passwordProblem: (code: string) =>
+      code === 'password_hidden'
+        ? 'Windows would not reveal the password.'
+        : code === 'no_saved_password'
+          ? 'No password is saved for this network.'
+          : 'The password could not be read.',
+    disconnect: 'Disconnect',
+    disconnectAsk: (ssid: string) => `Disconnect from ${ssid}?`,
+    disconnectWhy:
+      'Anything reaching this PC over Wi-Fi, such as a remote session, will lose its connection.',
+    disconnectFailed: 'The PC could not disconnect.',
+    cancel: 'Cancel',
+    rescan: 'Rescan',
+    scanning: 'Scanning…',
+    scanFailed: 'The scan failed.',
+    nearby: 'Nearby networks',
+    noNetworks: 'No networks heard yet.',
+    hidden: 'Hidden network',
+    connected: 'Connected',
+    bars: (level: number) => `Signal ${level} of 4`,
+    crowded: (channel: number, count: number, clearer: number[]) => {
+      const busy = `2.4 GHz channel ${channel} is crowded (${count} networks).`;
+      if (clearer.length === 0) return busy;
+      return `${busy} Channel ${clearer.join(' or ')} is clearer.`;
+    },
+    noWifi: 'This PC has no Wi-Fi adapter.',
+    unavailable: 'The Wi-Fi could not be read.',
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',
