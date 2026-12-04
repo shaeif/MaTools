@@ -66,7 +66,9 @@ pub struct NeighborsState {
     pub protocols: Vec<Protocol>,
     /// In the order first heard.
     pub neighbors: Vec<Neighbor>,
-    /// Why listening stopped by itself.
+    /// This PC announces itself by LLDP while listening (needs Npcap).
+    pub announce: bool,
+    /// Why listening stopped by itself, or what went wrong while listening.
     pub error: Option<String>,
 }
 
@@ -74,6 +76,12 @@ pub struct NeighborsState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartRequest {
     pub adapter_id: String,
+}
+
+/// `neighbors.set_announce`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnnounceRequest {
+    pub on: bool,
 }
 
 /// `neighbors.set_protocols`.

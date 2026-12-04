@@ -1,6 +1,7 @@
 // IP Scanner: what to scan, the scan's progress and the devices found.
 // Mirrors crates/protocol/src/scanner.rs.
 
+import { csv, csvName as csvFileName } from '../../lib/csv';
 import type { ServiceClient } from '../../lib/service/client';
 import type { Adapter } from '../ip-config/adapters';
 
@@ -215,9 +216,6 @@ export function visibleRows(state: ScanState, filters: Filters): Row[] {
   return [...devices, ...silent].sort((a, b) => compareAddresses(rowAddress(a), rowAddress(b)));
 }
 
-/** Tells Excel the file is UTF-8. */
-const BOM = String.fromCharCode(0xfeff);
-
 const CSV_COLUMNS = [
   'Address',
   'Hostname',
@@ -247,18 +245,10 @@ export function toCsv(rows: Row[]): string {
       d.other_macs.length ? `Also answered by ${d.other_macs.join(' ')}` : '',
     ];
   });
-  const text = [CSV_COLUMNS, ...lines].map((line) => line.map(csvField).join(','));
-  return `${BOM}${text.join('\r\n')}\r\n`;
-}
-
-/** Quoted when needed; text a spreadsheet would run as a formula is defused. */
-function csvField(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return csv([CSV_COLUMNS, ...lines]);
 }
 
 /** `ip-scan-2026-12-04-0631.csv`, from the local time `at`. */
 export function csvName(at: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `ip-scan-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.csv`;
+  return csvFileName('ip-scan', at);
 }

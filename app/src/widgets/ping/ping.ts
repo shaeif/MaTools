@@ -42,6 +42,14 @@ export function addTarget(client: ServiceClient, target: string): Promise<PingSt
   return client.request<PingState>(ADD, { target });
 }
 
+/** Pings `address` in the Ping tool, unless it is pinged already. */
+export async function pingAddress(client: ServiceClient, address: string): Promise<void> {
+  const state = await pingState(client);
+  if (!state.targets.some((t) => t.address === address || t.target === address)) {
+    await addTarget(client, address);
+  }
+}
+
 export function removeTarget(client: ServiceClient, id: number): Promise<PingState> {
   return client.request<PingState>(REMOVE, { id });
 }

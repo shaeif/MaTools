@@ -178,6 +178,10 @@ impl Adapters for WindowsHost {
         win32(result.0)?;
         Ok(row.State != NlnsUnreachable && row.State != NlnsIncomplete)
     }
+
+    fn computer_name(&self) -> io::Result<String> {
+        std::env::var("COMPUTERNAME").map_err(|_| io::Error::other("the computer has no name"))
+    }
 }
 
 /// What the changes need to know about an adapter.

@@ -8,6 +8,10 @@ use crate::adapters::{
 };
 
 impl Adapters for FakeHost {
+    fn computer_name(&self) -> io::Result<String> {
+        Ok(self.state().computer_name.clone())
+    }
+
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
         Ok(self.state().adapters.clone())
     }
@@ -108,6 +112,11 @@ fn find<'a>(adapters: &'a mut [Adapter], id: &str) -> io::Result<&'a mut Adapter
 }
 
 impl FakeHost {
+    /// Renames the PC (`LAB-PC` by default).
+    pub fn set_computer_name(&self, name: &str) {
+        self.state().computer_name = name.to_string();
+    }
+
     /// Replaces the PC's adapters.
     pub fn set_adapters(&self, adapters: Vec<Adapter>) {
         self.state().adapters = adapters;

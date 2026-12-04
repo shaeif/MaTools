@@ -107,4 +107,7 @@ pub trait Adapters {
 
     /// Whether a device answers ARP for `address` on the adapter's network.
     fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool>;
+
+    /// This PC's name, as other devices see it (e.g. `LAB-PC`).
+    fn computer_name(&self) -> io::Result<String>;
 }

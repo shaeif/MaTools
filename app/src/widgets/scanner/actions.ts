@@ -5,7 +5,7 @@
 import { ServiceError, type ServiceClient } from '../../lib/service/client';
 import { dhcpState, saveSettings, type DhcpState } from '../dhcp/dhcp';
 import type { Adapter } from '../ip-config/adapters';
-import { addTarget, pingState } from '../ping/ping';
+import { pingAddress } from '../ping/ping';
 import { DEFAULT_PORT, EVERYWHERE, broadcastOf, wake } from '../wol/wol';
 import type { Device } from './scanner';
 
@@ -51,11 +51,8 @@ function toNumber(address: string): number | null {
 }
 
 /** Pings the device in the Ping tool (unless it is pinged already). */
-export async function pingDevice(client: ServiceClient, device: Device): Promise<void> {
-  const state = await pingState(client);
-  if (!state.targets.some((t) => t.address === device.address || t.target === device.address)) {
-    await addTarget(client, device.address);
-  }
+export function pingDevice(client: ServiceClient, device: Device): Promise<void> {
+  return pingAddress(client, device.address);
 }
 
 /** Sends the device a magic packet on its network. */

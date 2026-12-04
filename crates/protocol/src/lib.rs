@@ -293,6 +293,10 @@ pub enum Request {
     /// Chooses the protocols listened to. Replies [`Reply::NeighborsState`].
     #[serde(rename = "neighbors.set_protocols")]
     NeighborsSetProtocols(neighbors::ProtocolsRequest),
+    /// Turns announcing this PC by LLDP on or off; remembered. Replies
+    /// [`Reply::NeighborsState`].
+    #[serde(rename = "neighbors.set_announce")]
+    NeighborsSetAnnounce(neighbors::AnnounceRequest),
 
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]

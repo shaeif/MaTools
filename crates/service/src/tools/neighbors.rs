@@ -4,8 +4,9 @@
 //! and keeps the table of
 //! neighbors heard, merged across protocols and expired after their time to
 //! live. It is one of the service's servers, so it keeps listening when the
-//! widget is closed. The adapter and protocols are kept in the `neighbors`
-//! document.
+//! widget is closed. While listening it can also announce this PC by LLDP,
+//! so the switch shows it on its port. The adapter, protocols and whether to
+//! announce are kept in the `neighbors` document.
 
 use std::collections::BTreeSet;
 use std::io;
@@ -17,9 +18,11 @@ use matools_host::Host;
 use matools_host::firewall::RuleProtocol;
 use matools_host::frames::Capture;
 use matools_host::sockets::UdpSocket;
+use matools_netlogic::neighbors::lldp::{self, ThisPc};
 use matools_netlogic::neighbors::{self, Neighbor as Heard, Protocol as Kind, Table, mndp};
 use matools_protocol::neighbors::{
-    DEFAULT_PROTOCOLS, Neighbor, NeighborsState, Protocol, ProtocolsRequest, StartRequest,
+    AnnounceRequest, DEFAULT_PROTOCOLS, Neighbor, NeighborsState, Protocol, ProtocolsRequest,
+    StartRequest,
 };
 use matools_protocol::service::Server;
 use matools_protocol::{ErrorReply, Event};
@@ -44,6 +47,14 @@ struct Shared {
     settings: Option<Settings>,
     listening: bool,
     error: Option<String>,
+    /// While listening with Npcap: the adapter, and this PC as announced.
+    announcer: Option<Announcer>,
+}
+
+#[derive(Clone)]
+struct Announcer {
+    adapter_id: String,
+    pc: ThisPc,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,6 +62,8 @@ struct Settings {
     version: u32,
     adapter_id: Option<String>,
     protocols: Vec<Protocol>,
+    #[serde(default)]
+    announce: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +72,7 @@ impl Default for Settings {
             version: 1,
             adapter_id: None,
             protocols: DEFAULT_PROTOCOLS.to_vec(),
+            announce: false,
         }
     }
 }
@@ -86,6 +100,14 @@ impl Shared {
         if !self.settings(host).protocols.contains(&protocol) {
             return false;
         }
+        // Npcap also captures what this PC sends.
+        if self
+            .announcer
+            .as_ref()
+            .is_some_and(|a| a.pc.mac == announcement.source)
+        {
+            return false;
+        }
         self.table.hear(announcement, now_ms(host));
         true
     }
@@ -98,6 +120,7 @@ impl Shared {
             listening: self.listening,
             adapter_id: settings.adapter_id,
             protocols: settings.protocols,
+            announce: settings.announce,
             neighbors: self.table.neighbors().iter().map(neighbor).collect(),
             error: self.error.clone(),
         }
@@ -132,6 +155,12 @@ pub(crate) async fn start(
     // MNDP is heard on the adapter's address; with none, on every adapter.
     let address = adapter.addresses.first().map(|a| a.address);
     servers::stop(service, Server::Neighbors).await;
+    let previous = service.neighbors.lock().announcer.take();
+    if let Some(previous) = previous
+        && previous.adapter_id != adapter_id
+    {
+        forget_this_pc(service, previous).await;
+    }
     let capture = if service.host().npcap_installed() {
         let host = service.host_handle();
         let adapter_id = adapter_id.clone();
@@ -187,6 +216,21 @@ pub(crate) async fn start(
         }
         shared.listening = true;
         shared.error = note;
+        // Announcing needs Npcap, and the adapter's MAC to send from.
+        shared.announcer = capture
+            .as_ref()
+            .and(adapter.mac.as_deref().and_then(parse_mac))
+            .map(|mac| Announcer {
+                adapter_id: adapter_id.clone(),
+                pc: ThisPc {
+                    mac,
+                    name: host
+                        .computer_name()
+                        .unwrap_or_else(|_| "MaTools".to_string()),
+                    port_description: adapter.name.clone(),
+                    address,
+                },
+            });
     }
     let opening = Opening {
         protocols: if socket.is_some() {
@@ -213,8 +257,77 @@ pub(crate) async fn start(
 
 pub(crate) async fn stop(service: &Service) -> NeighborsState {
     servers::stop(service, Server::Neighbors).await;
-    service.neighbors.lock().listening = false;
+    let announcer = {
+        let mut shared = service.neighbors.lock();
+        shared.listening = false;
+        shared.announcer.take()
+    };
+    if let Some(announcer) = announcer {
+        forget_this_pc(service, announcer).await;
+    }
     publish(service)
+}
+
+pub(crate) async fn set_announce(service: &Service, request: AnnounceRequest) -> NeighborsState {
+    let announcer = {
+        let host = service.host();
+        let mut shared = service.neighbors.lock();
+        let settings = shared.settings(host);
+        let changed = settings.announce != request.on;
+        settings.announce = request.on;
+        let settings = settings.clone();
+        save(host, &settings);
+        if changed && shared.listening {
+            shared.announcer.clone()
+        } else {
+            None
+        }
+    };
+    if let Some(announcer) = announcer {
+        let frame = if request.on {
+            lldp::announcement(&announcer.pc)
+        } else {
+            lldp::shutdown(&announcer.pc)
+        };
+        if let Err(error) = send(service.host_handle(), &announcer.adapter_id, frame).await {
+            service.neighbors.lock().error = Some(announce_failed(&error));
+        }
+    }
+    publish(service)
+}
+
+/// Tells the switch to forget this PC, if it was being announced.
+async fn forget_this_pc(service: &Service, announcer: Announcer) {
+    let announcing = {
+        let host = service.host();
+        service.neighbors.lock().settings(host).announce
+    };
+    if announcing {
+        let frame = lldp::shutdown(&announcer.pc);
+        if let Err(error) = send(service.host_handle(), &announcer.adapter_id, frame).await {
+            tracing::warn!(%error, "could not tell the switch to forget this PC");
+        }
+    }
+}
+
+async fn send(host: Arc<dyn Host>, adapter_id: &str, frame: Vec<u8>) -> io::Result<()> {
+    let adapter_id = adapter_id.to_string();
+    tokio::task::spawn_blocking(move || host.send_frame(&adapter_id, &frame))
+        .await
+        .unwrap_or_else(|error| Err(io::Error::other(error)))
+}
+
+fn announce_failed(error: &io::Error) -> String {
+    format!("This PC could not be announced: {error}")
+}
+
+/// `3C-7C-3F-11-22-33` (or with colons).
+fn parse_mac(text: &str) -> Option<[u8; 6]> {
+    let bytes: Vec<u8> = text
+        .split(['-', ':'])
+        .map(|part| u8::from_str_radix(part, 16).ok())
+        .collect::<Option<_>>()?;
+    bytes.try_into().ok()
 }
 
 pub(crate) fn set_protocols(service: &Service, request: ProtocolsRequest) -> NeighborsState {
@@ -258,6 +371,7 @@ async fn listen(
     events: Events,
 ) -> io::Result<()> {
     let mut expiry = tokio::time::interval(EXPIRE_EVERY);
+    let mut announcing = tokio::time::interval(Duration::from_secs(lldp::ANNOUNCE_EVERY_SECONDS));
     let publish = |shared: &mut Shared| {
         let now = shared.snapshot(host.as_ref());
         let _ = events.send(Event::NeighborsChanged(now));
@@ -303,6 +417,21 @@ async fn listen(
                 let mut shared = state.lock();
                 if shared.hear(host.as_ref(), announcement) {
                     publish(&mut shared);
+                }
+            }
+            _ = announcing.tick() => {
+                let announcer = {
+                    let mut shared = state.lock();
+                    let on = shared.settings(host.as_ref()).announce;
+                    shared.announcer.clone().filter(|_| on)
+                };
+                if let Some(announcer) = announcer {
+                    let frame = lldp::announcement(&announcer.pc);
+                    if let Err(error) = send(host.clone(), &announcer.adapter_id, frame).await {
+                        let mut shared = state.lock();
+                        shared.error = Some(announce_failed(&error));
+                        publish(&mut shared);
+                    }
                 }
             }
             _ = expiry.tick() => {
