@@ -1,0 +1,45 @@
+# MaTools privacy policy
+
+MaTools does not collect personal data. It has no accounts, no analytics and
+no telemetry, and it sends nothing to the MaTools project or its authors.
+
+## What stays on your PC
+
+- Widget settings, in `%APPDATA%\io.github.shaeif.matools`.
+- What the MaTools Service keeps (saved Presets, DHCP leases and reservations,
+  server settings, traffic totals), in `%ProgramData%\MaTools\data`.
+- Log files, in `%ProgramData%\MaTools\logs` and `%LOCALAPPDATA%\MaTools\logs`.
+- Syslog messages, only when you choose to save them, in the folder you pick.
+
+Uninstalling removes the program, the MaTools Service and its firewall rules.
+The folders above can stay behind; delete them if you want them gone.
+
+## What goes over the network
+
+MaTools is a network toolbox, so most tools talk to devices and servers on
+your network. Each of these happens only when you use the tool:
+
+- **IP Scanner, Ping & Trace, Port Check, Wake-on-LAN:** the addresses you
+  enter or scan.
+- **DHCP Server, TFTP Server, Syslog, Speed Test server:** answer devices on
+  the network adapter you choose, while you have them turned on.
+- **DNS Lookup:** the DNS servers you pick.
+- **Speed Test:** the iperf3 server you enter.
+- **Traffic, "Public IP":** when you click it, one DNS question to OpenDNS
+  (`myip.opendns.com`), or to Google's name servers if OpenDNS doesn't
+  answer. Like any DNS question, it shows them your public IP address.
+- **Neighbor Discovery:** listens on your local network. If you turn on
+  "Announce this PC" (off by default), it sends this PC's name, adapter name
+  and address to the devices on that network.
+
+## Updates
+
+Installed releases check
+`https://github.com/shaeif/MaTools/releases/latest/download/latest.json`
+once a day for a newer version. GitHub sees that request like any download;
+see [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+Nothing is installed unless you click "Install and restart".
+
+## Questions
+
+Open an issue at https://github.com/shaeif/MaTools/issues.
