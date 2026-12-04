@@ -1,18 +1,21 @@
 <script lang="ts">
   // The large IP Scanner widget: what to scan (addresses, ranges, CIDR
   // blocks or this subnet), which ports to try and how many addresses at
-  // once, Scan/Stop, and the devices as they are found. The scan runs in
-  // the MaTools Service and keeps going while this widget is closed.
+  // once, Scan/Stop, and the devices as they are found, with filters,
+  // search, CSV export and IP conflicts flagged. The scan runs in the
+  // MaTools Service and keeps going while this widget is closed.
   import { onMount } from 'svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
+  import { useWidgetWindow } from '../../lib/window/context';
   import { adapters as readAdapters, onAdaptersChanged, type Adapter } from '../ip-config/adapters';
   import {
     DEFAULT_CONCURRENCY,
     DEFAULT_PORTS,
     MAX_CONCURRENCY,
+    csvName,
     formatPorts,
     formatTime,
     onScanEvents,
@@ -21,13 +24,17 @@
     startScan,
     stopScan,
     subnets,
+    toCsv,
+    visibleRows,
     withDevice,
+    type Filters,
     type ScanState,
   } from './scanner';
 
   const t = text.scanner;
   const client = useServiceClient();
   const service = useServiceState();
+  const window = useWidgetWindow();
   const id = $props.id();
 
   let adapters: Adapter[] = $state([]);
@@ -37,6 +44,13 @@
   let targetDraft: string | undefined = $state();
   let portsDraft: string | undefined = $state();
   let concurrencyDraft: number | undefined = $state();
+  let filters: Filters = $state({
+    aliveOnly: true,
+    openPorts: false,
+    unknownVendor: false,
+    search: '',
+  });
+  let exported: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(scan?.running ?? false);
@@ -48,6 +62,12 @@
     concurrencyDraft ?? scan?.settings?.concurrency ?? DEFAULT_CONCURRENCY,
   );
   const progress = $derived(scan?.progress);
+  const rows = $derived(scan ? visibleRows(scan, filters) : []);
+  const empty = $derived.by(() => {
+    if (scan?.started_at == null) return t.noScan;
+    if (scan.devices.length > 0 || !filters.aliveOnly) return t.noMatches;
+    return running ? t.noDevicesYet : t.noDevices;
+  });
   const status = $derived.by(() => {
     if (!scan || !progress || scan.started_at === null) return undefined;
     const [checked, total] = [count(progress.checked), count(progress.total)];
@@ -91,6 +111,21 @@
       failed(reason);
     } finally {
       busy = false;
+    }
+  }
+
+  async function exportCsv() {
+    exported = undefined;
+    try {
+      const path = await window.saveFile({
+        name: csvName(new Date()),
+        filter: t.csvFilter,
+        extension: 'csv',
+        contents: toCsv(rows),
+      });
+      if (path) exported = t.saved(path);
+    } catch {
+      exported = t.saveFailed;
     }
   }
 
@@ -216,37 +251,79 @@
     {/if}
   </div>
 
-  <h3 class="caption">{t.devices}</h3>
-  {#if (scan?.devices.length ?? 0) === 0}
-    <p class="empty">
-      {scan?.started_at == null ? t.noScan : running ? t.noDevicesYet : t.noDevices}
-    </p>
+  <div class="results-head">
+    <h3 class="caption">{t.devices}</h3>
+    <button class="link" disabled={rows.length === 0} onclick={exportCsv}>{t.exportCsv}</button>
+  </div>
+  <div class="filters">
+    <input
+      type="search"
+      aria-label={t.search}
+      placeholder={t.search}
+      bind:value={filters.search}
+    />
+    <div class="row checks">
+      <label class="check">
+        <input type="checkbox" bind:checked={filters.aliveOnly} />
+        <span>{t.aliveOnly}</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={filters.openPorts} />
+        <span>{t.hasOpenPorts}</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={filters.unknownVendor} />
+        <span>{t.unknownVendor}</span>
+      </label>
+    </div>
+    {#if exported}
+      <p class="note" role="status">{exported}</p>
+    {/if}
+    {#if !filters.aliveOnly && scan?.unanswered_capped}
+      <p class="note">{t.unansweredCapped}</p>
+    {/if}
+  </div>
+  {#if rows.length === 0}
+    <p class="empty">{empty}</p>
   {:else}
     <ul class="devices" aria-label={t.devices}>
-      {#each scan?.devices ?? [] as device (device.address)}
-        <li class="device">
-          <span class="what">
-            <span class="line">
-              <span class="address">{device.address}</span>
-              <span class="name" title={device.hostname ?? undefined}
-                >{device.hostname ?? t.missing}</span
+      {#each rows as row ('device' in row ? row.device.address : row.silent)}
+        {#if 'device' in row}
+          {@const device = row.device}
+          <li class="device" class:conflict={device.other_macs.length > 0}>
+            <span class="what">
+              <span class="line">
+                <span class="address">{device.address}</span>
+                <span class="name" title={device.hostname ?? undefined}
+                  >{device.hostname ?? t.missing}</span
+                >
+              </span>
+              <span class="sub" title={device.vendor ?? undefined}
+                >{device.mac ?? t.missing} · {device.vendor ?? t.missing} · {formatTime(
+                  device.response_ms,
+                )}</span
               >
+              <span class="sub" title={device.web_title ?? undefined}
+                >{t.openPorts(
+                  device.open_ports.length ? device.open_ports.join(', ') : t.missing,
+                )} · {t.page(device.web_title ?? t.missing)}</span
+              >
+              {#if device.other_macs.length > 0}
+                <span class="warning" role="note">{t.conflict(device.other_macs.join(', '))}</span>
+              {/if}
             </span>
-            <span class="sub" title={device.vendor ?? undefined}
-              >{device.mac ?? t.missing} · {device.vendor ?? t.missing} · {formatTime(
-                device.response_ms,
-              )}</span
+            <span class="by" title={t.foundByHint[device.found_by]}
+              >{t.foundBy[device.found_by]}</span
             >
-            <span class="sub" title={device.web_title ?? undefined}
-              >{t.openPorts(
-                device.open_ports.length ? device.open_ports.join(', ') : t.missing,
-              )} · {t.page(device.web_title ?? t.missing)}</span
-            >
-          </span>
-          <span class="by" title={t.foundByHint[device.found_by]}
-            >{t.foundBy[device.found_by]}</span
-          >
-        </li>
+          </li>
+        {:else}
+          <li class="device silent">
+            <span class="line">
+              <span class="address">{row.silent}</span>
+              <span class="name">{t.noAnswer}</span>
+            </span>
+          </li>
+        {/if}
       {/each}
     </ul>
   {/if}
@@ -305,7 +382,7 @@
     flex: none;
   }
   select,
-  input {
+  input:not([type='checkbox']) {
     width: 100%;
     height: 30px;
     box-sizing: border-box;
@@ -321,7 +398,7 @@
     appearance: none;
     padding: 0 28px 0 8px;
   }
-  input {
+  input:not([type='checkbox']) {
     padding: 0 8px;
   }
   input:disabled,
@@ -436,6 +513,72 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .results-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: -6px;
+  }
+  .link {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .link:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .link:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+  .filters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: none;
+  }
+  .checks {
+    gap: 12px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--accent);
+  }
+  .note {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--sub);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .warning {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--danger);
+  }
+  .conflict .address {
+    color: var(--danger);
+  }
+  .silent .address,
+  .silent .name {
+    color: var(--sub);
+    font-weight: 400;
   }
   .by {
     font-size: 10.5px;

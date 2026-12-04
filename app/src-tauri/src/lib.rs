@@ -51,6 +51,7 @@ pub fn run() {
             commands::service_request,
             commands::pick_folder,
             commands::open_folder,
+            commands::save_file,
             widgets::widget_state,
             widgets::widget_show,
             widgets::widget_set_pinned,

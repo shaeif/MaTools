@@ -14,7 +14,8 @@ use crate::sockets::BoxFuture;
 pub(super) struct Network {
     echo_replies: HashMap<IpAddr, Duration>,
     open_ports: HashMap<SocketAddr, Duration>,
-    neighbors: HashMap<IpAddr, [u8; 6]>,
+    /// The MACs learned for an address, in turn; the last one stays.
+    neighbors: HashMap<IpAddr, Vec<[u8; 6]>>,
     names: HashMap<IpAddr, String>,
     /// Pages by address and whether HTTPS.
     pages: HashMap<(SocketAddr, bool), Vec<u8>>,
@@ -71,13 +72,15 @@ impl Probes for FakeHost {
     }
 
     fn neighbor_mac(&self, address: IpAddr) -> io::Result<Option<[u8; 6]>> {
-        Ok(self
-            .network
-            .lock()
-            .expect("fake network")
-            .neighbors
-            .get(&address)
-            .copied())
+        let mut network = self.network();
+        let Some(macs) = network.neighbors.get_mut(&address) else {
+            return Ok(None);
+        };
+        Ok(if macs.len() > 1 {
+            Some(macs.remove(0))
+        } else {
+            macs.first().copied()
+        })
     }
 
     fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>> {
@@ -141,7 +144,13 @@ impl FakeHost {
 
     /// The PC has learned `mac` for `address`.
     pub fn set_neighbor(&self, address: IpAddr, mac: [u8; 6]) {
-        self.network().neighbors.insert(address, mac);
+        self.network().neighbors.insert(address, vec![mac]);
+    }
+
+    /// Two devices answer for `address`: each read of what the PC learned
+    /// gives the next of `macs`, then the last one.
+    pub fn set_neighbors_in_turn(&self, address: IpAddr, macs: &[[u8; 6]]) {
+        self.network().neighbors.insert(address, macs.to_vec());
     }
 
     /// Reverse DNS names `address` `name`.

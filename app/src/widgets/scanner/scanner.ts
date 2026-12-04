@@ -31,6 +31,8 @@ export interface Device {
   vendor: string | null;
   /** The title of its web page. */
   web_title: string | null;
+  /** Other MACs that answered for the address: an IP conflict. */
+  other_macs: string[];
 }
 
 export interface ScanProgress {
@@ -45,6 +47,10 @@ export interface ScanState {
   progress: ScanProgress;
   /** In address order. */
   devices: Device[];
+  /** Addresses that didn't answer, in address order (the first 4096). */
+  unanswered: string[];
+  /** More addresses didn't answer than are listed. */
+  unanswered_capped: boolean;
   started_at: number | null;
   finished_at: number | null;
   stopped: boolean;
@@ -163,4 +169,96 @@ export function formatPorts(ports: number[]): string {
 export function formatTime(ms: number): string {
   if (ms < 1) return '<1 ms';
   return ms < 10 ? `${Number(ms.toFixed(1))} ms` : `${Math.round(ms)} ms`;
+}
+
+/** Which results to show. */
+export interface Filters {
+  /** Leave out addresses that didn't answer. */
+  aliveOnly: boolean;
+  /** Only devices with an open port. */
+  openPorts: boolean;
+  /** Only devices whose maker isn't known. */
+  unknownVendor: boolean;
+  /** Text to find in any column. */
+  search: string;
+}
+
+/** A line of the results: a device, or an address that didn't answer. */
+export type Row = { device: Device } | { silent: string };
+
+export function rowAddress(row: Row): string {
+  return 'device' in row ? row.device.address : row.silent;
+}
+
+/** The results the filters let through, in address order. */
+export function visibleRows(state: ScanState, filters: Filters): Row[] {
+  const search = filters.search.trim().toLowerCase();
+  const matches = (...fields: (string | null)[]) =>
+    !search || fields.some((field) => field?.toLowerCase().includes(search));
+  const devices: Row[] = state.devices
+    .filter((d) => !filters.openPorts || d.open_ports.length > 0)
+    .filter((d) => !filters.unknownVendor || d.vendor === null)
+    .filter((d) =>
+      matches(
+        d.address,
+        d.hostname,
+        d.mac,
+        d.vendor,
+        d.web_title,
+        d.open_ports.join(', '),
+        ...d.other_macs,
+      ),
+    )
+    .map((device) => ({ device }));
+  if (filters.aliveOnly || filters.openPorts || filters.unknownVendor) return devices;
+  const silent: Row[] = state.unanswered.filter((a) => matches(a)).map((silent) => ({ silent }));
+  return [...devices, ...silent].sort((a, b) => compareAddresses(rowAddress(a), rowAddress(b)));
+}
+
+/** Tells Excel the file is UTF-8. */
+const BOM = String.fromCharCode(0xfeff);
+
+const CSV_COLUMNS = [
+  'Address',
+  'Hostname',
+  'MAC',
+  'Vendor',
+  'Response (ms)',
+  'Found by',
+  'Open ports',
+  'Web page title',
+  'IP conflict',
+];
+
+/** The rows as CSV for Excel: UTF-8 with a byte order mark, CRLF lines. */
+export function toCsv(rows: Row[]): string {
+  const lines = rows.map((row) => {
+    if ('silent' in row) return [row.silent, '', '', '', '', 'No answer', '', '', ''];
+    const d = row.device;
+    return [
+      d.address,
+      d.hostname ?? '',
+      d.mac ?? '',
+      d.vendor ?? '',
+      String(d.response_ms),
+      d.found_by === 'ping' ? 'Ping' : 'TCP',
+      d.open_ports.join(' '),
+      d.web_title ?? '',
+      d.other_macs.length ? `Also answered by ${d.other_macs.join(' ')}` : '',
+    ];
+  });
+  const text = [CSV_COLUMNS, ...lines].map((line) => line.map(csvField).join(','));
+  return `${BOM}${text.join('\r\n')}\r\n`;
+}
+
+/** Quoted when needed; text a spreadsheet would run as a formula is defused. */
+function csvField(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** `ip-scan-2026-12-04-0631.csv`, from the local time `at`. */
+export function csvName(at: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `ip-scan-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.csv`;
 }
