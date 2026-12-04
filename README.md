@@ -10,10 +10,17 @@ Get the setup program from the [latest release](https://github.com/shaeif/MaTool
 prompt. It installs MaTools for all users and the MaTools Service, which carries out network
 changes so the widgets never need to run as administrator. Uninstall from Settings → Apps.
 
+The setup program isn't code-signed yet (see [Code signing policy](#code-signing-policy)), so
+Windows says the publisher is unknown: in the SmartScreen window choose **More info** →
+**Run anyway**. Work PCs that only allow signed programs block it until signing is in place.
+
 Neighbor Discovery's CDP, LLDP, EDP, FDP and SONMP need [Npcap](https://npcap.com), installed
 separately; everything else works without it.
 
 ## Code signing policy
+
+**Status: applied for, not yet provided.** MaTools has applied to the SignPath Foundation for
+free code signing. Until it is approved, releases are not signed. Once it is:
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).

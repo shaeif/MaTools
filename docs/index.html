@@ -134,10 +134,10 @@
     <h2>Install</h2>
     <ol class="steps">
       <li>Download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a>.</li>
-      <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.</li>
+      <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.<br>The setup program isn't code-signed yet, so Windows says the publisher is unknown: choose <strong>More info</strong> → <strong>Run anyway</strong>.</li>
       <li>For CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
     </ol>
-    <p class="small">Uninstall from Settings → Apps → MaTools.</p>
+    <p class="small">Uninstall from Settings → Apps → MaTools. Work PCs that only allow signed programs block the installer until <a href="#code-signing-policy">code signing</a> is in place.</p>
   </section>
 
   <section id="privacy">
@@ -148,6 +148,7 @@
 
   <section id="code-signing-policy">
     <h2>Code signing policy</h2>
+    <div class="note" style="margin: 0 0 20px"><p><strong>Status: applied for, not yet provided.</strong> MaTools has applied to the SignPath Foundation for free code signing. Until it is approved, releases are not signed. Once it is:</p></div>
     <p class="sub">Free code signing provided by <a href="https://signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
     <ul>
       <li>Committers and reviewers: <a href="https://github.com/shaeif">shaeif</a></li>
