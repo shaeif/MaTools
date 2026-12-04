@@ -743,6 +743,39 @@ export const en = {
     noWifi: 'This PC has no Wi-Fi adapter.',
     unavailable: 'The Wi-Fi could not be read.',
   },
+  hosts: {
+    title: 'Hosts File',
+    widgetLabel: 'Hosts File widget',
+    search: 'Search entries',
+    searchPlaceholder: 'Search…',
+    openInNotepad: 'Open in Notepad',
+    notepadFailed: 'Notepad could not be opened.',
+    entries: 'Entries',
+    noEntries: 'The hosts file has no entries.',
+    noMatches: 'No entries match.',
+    enable: (name: string) => `Enable ${name}`,
+    remove: (name: string) => `Remove ${name}`,
+    address: 'IP address',
+    hostname: 'Hostname',
+    add: 'Add',
+    badAddress: 'Enter an IPv4 or IPv6 address.',
+    badName: 'Enter a host name: letters, digits, - and _ between dots.',
+    flushDns: 'Flush DNS after saving',
+    save: 'Save',
+    revert: 'Revert',
+    unsaved: 'Not saved yet',
+    saved: (backup: string) => `Backup saved: ${backup}`,
+    savedNoFlush: (backup: string) => `Saved (backup: ${backup}); DNS could not be flushed`,
+    saveProblem: (code: string) =>
+      code === 'changed_on_disk'
+        ? 'The file changed on disk. Revert to read it again.'
+        : code === 'not_allowed'
+          ? 'Windows refused the change (administrator rights needed).'
+          : code === 'invalid_name'
+            ? 'A host name is not valid.'
+            : 'The hosts file could not be saved.',
+    unavailable: 'The hosts file could not be read.',
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

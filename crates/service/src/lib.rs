@@ -205,6 +205,10 @@ impl Service {
             Request::TrafficPublicIp => tools::traffic::public_ip(self)
                 .await
                 .map(Reply::TrafficPublicIp),
+            Request::HostsState => tools::hosts::state(self).await.map(Reply::HostsState),
+            Request::HostsSave(request) => tools::hosts::save(self, request)
+                .await
+                .map(Reply::HostsSaved),
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),

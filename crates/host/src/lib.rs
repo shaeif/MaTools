@@ -14,6 +14,7 @@ pub mod clock;
 pub mod files;
 pub mod firewall;
 pub mod fixes;
+pub mod hosts_file;
 pub mod listeners;
 pub mod probes;
 pub mod sockets;
@@ -31,6 +32,7 @@ pub use clock::Clock;
 pub use files::Files;
 pub use firewall::Firewall;
 pub use fixes::Fixes;
+pub use hosts_file::HostsFile;
 pub use listeners::Listeners;
 pub use probes::Probes;
 pub use sockets::Sockets;
@@ -47,6 +49,7 @@ pub trait Host:
     + Files
     + Firewall
     + Fixes
+    + HostsFile
     + Listeners
     + Probes
     + Sockets
@@ -64,6 +67,7 @@ impl<T> Host for T where
         + Files
         + Firewall
         + Fixes
+        + HostsFile
         + Listeners
         + Probes
         + Sockets

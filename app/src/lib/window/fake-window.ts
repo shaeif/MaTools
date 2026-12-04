@@ -27,6 +27,7 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedCloses = 0;
   /** Every folder shown in File Explorer, in order. */
   recordedOpenedFolders: string[] = [];
+  hostsFileOpens = 0;
   recordedDeviceOpens: DeviceOpen[] = [];
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
@@ -72,6 +73,10 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openFolder(path: string): Promise<void> {
     this.recordedOpenedFolders.push(path);
+  }
+
+  async openHostsFile(): Promise<void> {
+    this.hostsFileOpens += 1;
   }
 
   /** Pretends the preferences changed elsewhere (another widget, or Windows). */

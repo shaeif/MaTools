@@ -65,7 +65,9 @@ describe('Widget window', () => {
       await user.click(await screen.findByRole('button', { name: 'Start MaTools Service' }));
 
       expect(
-        await screen.findByText('MaTools could not start the MaTools Service. Try reinstalling MaTools.'),
+        await screen.findByText(
+          'MaTools could not start the MaTools Service. Try reinstalling MaTools.',
+        ),
       ).toBeInTheDocument();
     });
   });
@@ -93,7 +95,9 @@ describe('Widget window', () => {
     it('notices when the service stops and starts again', async () => {
       const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
       renderWidgetWindow(sampleTool, 'large', { service });
-      await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Apply sample' })).toBeEnabled());
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Apply sample' })).toBeEnabled(),
+      );
 
       service.setStopped();
       await vi.advanceTimersByTimeAsync(5_000);

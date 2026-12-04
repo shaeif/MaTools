@@ -180,6 +180,20 @@ pub async fn save_file(
     Ok(Some(path.display().to_string()))
 }
 
+/// Opens the hosts file in Notepad, to read it as a whole. (Notepad runs
+/// as the user, so saving there needs it started as administrator; MaTools
+/// saves through the service.)
+#[tauri::command]
+pub fn open_hosts_file() -> Result<(), String> {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let hosts = std::path::Path::new(&root).join(r"System32\drivers\etc\hosts");
+    std::process::Command::new("notepad.exe")
+        .arg(hosts)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// Shows a folder in File Explorer. Only existing folders are opened.
 #[tauri::command]
 pub fn open_folder(path: String) -> Result<(), String> {

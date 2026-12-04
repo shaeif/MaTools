@@ -52,6 +52,7 @@ pub fn run() {
             commands::service_request,
             commands::pick_folder,
             commands::open_folder,
+            commands::open_hosts_file,
             commands::save_file,
             devices::open_device,
             widgets::widget_state,

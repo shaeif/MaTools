@@ -55,6 +55,10 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_folder', { path });
   }
 
+  openHostsFile(): Promise<void> {
+    return invoke('open_hosts_file');
+  }
+
   setTheme(theme: ThemeChoice): Promise<void> {
     return invoke('set_theme', { theme });
   }

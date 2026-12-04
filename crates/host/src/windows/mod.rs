@@ -6,6 +6,7 @@ mod clock;
 mod files;
 mod firewall;
 mod fixes;
+mod hosts_file;
 mod listeners;
 mod probes;
 mod sockets;

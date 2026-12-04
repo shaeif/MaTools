@@ -76,6 +76,8 @@ export interface WidgetWindow {
   openDevice(open: DeviceOpen): Promise<void>;
   /** Shows a folder in File Explorer. Rejects if it doesn't exist. */
   openFolder(path: string): Promise<void>;
+  /** Opens the hosts file in Notepad. */
+  openHostsFile(): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;
   /**
    * Calls `listener` whenever the preferences change: in any widget, or the
