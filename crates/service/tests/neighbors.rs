@@ -1,12 +1,14 @@
 //! Seam 1: Neighbor Discovery through the service request interface, with
-//! recorded frames arriving through the fake host's link.
+//! recorded frames arriving through the fake host's link (and MNDP datagrams
+//! through its sockets).
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
+use matools_host::firewall::RuleProtocol;
 use matools_protocol::neighbors::{NeighborsState, Protocol, ProtocolsRequest, StartRequest};
 use matools_protocol::service::Server;
 use matools_protocol::{ErrorReply, Event, Reply, Request};
@@ -19,6 +21,16 @@ const PHONE: &str = include_str!("../../netlogic/src/neighbors/fixtures/cdp-ip-p
 const EDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/edp-x460.hex");
 const FDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/fdp-icx7150.hex");
 const SONMP: &str = include_str!("../../netlogic/src/neighbors/fixtures/sonmp-vsp.hex");
+const MNDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/mndp-rb4011.hex");
+
+/// Where MNDP is heard: UDP 5678 on the adapter's address.
+fn mndp_socket() -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::new(192, 168, 50, 23), 5678))
+}
+
+fn mikrotik() -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::new(192, 168, 50, 1), 5678))
+}
 
 fn frame(hex: &str) -> Vec<u8> {
     let hex: String = hex.split_whitespace().collect();
@@ -253,21 +265,119 @@ async fn a_capture_that_ends_says_so() {
     assert!(state.error.is_some());
 }
 
-#[tokio::test]
-async fn without_npcap_it_explains_and_other_tools_still_work() {
+#[tokio::test(start_paused = true)]
+async fn without_npcap_it_explains_and_listens_for_mndp_only() {
     let host = host();
     host.set_npcap_installed(false);
-    let service = Service::new(host);
+    let service = Service::new(host.clone());
 
     let state = neighbors(&service, Request::NeighborsState).await.unwrap();
-    let refused = neighbors(&service, start()).await.unwrap_err();
+    let started = neighbors(&service, start()).await.unwrap();
 
     assert!(!state.npcap);
-    assert_eq!(refused.code, "npcap_missing");
+    assert!(started.listening);
+    assert!(host.capturing().is_empty());
+    assert!(host.udp_bound(mndp_socket()));
     assert!(matches!(
         service.handle(Request::IpConfigAdapters).await,
         Ok(Reply::IpConfigAdapters(_))
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mikrotik_announcing_by_mndp_is_shown_without_npcap() {
+    let host = host();
+    host.set_npcap_installed(false);
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+
+    assert!(host.deliver_udp(mikrotik(), mndp_socket(), &frame(MNDP)));
+
+    let state = changed(&mut events).await;
+    let router = &state.neighbors[0];
+    assert_eq!(router.name.as_deref(), Some("gw-mikrotik"));
+    assert_eq!(router.port.as_deref(), Some("ether2"));
+    assert_eq!(router.platform.as_deref(), Some("MikroTik RB4011iGS+"));
+    assert_eq!(router.protocols, [Protocol::Mndp]);
+    assert_eq!(router.mac, "48:a9:8a:12:34:57");
+}
+
+#[tokio::test(start_paused = true)]
+async fn mndp_is_let_in_through_the_firewall_on_the_adapter_only_while_listening() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+
+    let rule = host.recorded_firewall_rule_additions().pop().unwrap();
+    assert_eq!(rule.name, "MaTools – Neighbor Discovery");
+    assert_eq!(rule.protocol, RuleProtocol::Udp(5678));
+    assert_eq!(rule.local_address, Some(Ipv4Addr::new(192, 168, 50, 23)));
+
+    neighbors(&service, Request::NeighborsStop).await.unwrap();
+
+    assert!(!host.udp_bound(mndp_socket()));
+    assert!(
+        !host
+            .firewall_rules()
+            .contains(&"MaTools – Neighbor Discovery".to_string())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn mndp_turned_off_is_not_listened_to() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    neighbors(
+        &service,
+        Request::NeighborsSetProtocols(ProtocolsRequest {
+            protocols: vec![Protocol::Lldp],
+        }),
+    )
+    .await
+    .unwrap();
+    let mut events = service.subscribe();
+
+    host.deliver_udp(mikrotik(), mndp_socket(), &frame(MNDP));
+    host.receive_frame(LAB, &frame(LLDP));
+
+    let state = changed(&mut events).await;
+    assert_eq!(state.neighbors.len(), 1);
+    assert_eq!(state.neighbors[0].protocols, [Protocol::Lldp]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_another_program_has_the_mndp_port_npcap_protocols_still_work() {
+    let host = host();
+    host.set_udp_in_use(mndp_socket());
+    let service = Service::new(host.clone());
+
+    let started = neighbors(&service, start()).await.unwrap();
+
+    assert!(started.listening);
+    assert!(started.error.unwrap().contains("5678"));
+    let mut events = service.subscribe();
+    host.receive_frame(LAB, &frame(LLDP));
+    assert_eq!(changed(&mut events).await.neighbors.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_npcap_or_the_mndp_port_there_is_nothing_to_listen_with() {
+    let host = host();
+    host.set_npcap_installed(false);
+    host.set_udp_in_use(mndp_socket());
+    let service = Service::new(host.clone());
+
+    let refused = neighbors(&service, start()).await.unwrap_err();
+
+    assert_eq!(refused.code, "mndp_port_in_use");
+    assert!(
+        !neighbors(&service, Request::NeighborsState)
+            .await
+            .unwrap()
+            .listening
+    );
 }
 
 #[tokio::test]

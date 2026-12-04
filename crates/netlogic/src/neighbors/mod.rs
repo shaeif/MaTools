@@ -9,6 +9,7 @@ pub mod cdp;
 pub mod edp;
 pub mod fdp;
 pub mod lldp;
+pub mod mndp;
 pub mod sonmp;
 
 /// The discovery protocols, in the order their details are preferred when a
@@ -56,6 +57,7 @@ pub struct Announcement {
 }
 
 /// Decodes a captured frame, if it is an announcement this module knows.
+/// MNDP comes over UDP instead: see [`mndp::decode`].
 pub fn decode(frame: &[u8]) -> Option<Announcement> {
     lldp::decode(frame)
         .or_else(|| cdp::decode(frame))

@@ -1,5 +1,6 @@
 # Builds the frame fixtures from the standards (IEEE 802.1AB with the
-# 802.1/802.3 and LLDP-MED extensions, Cisco CDP v2):
+# 802.1/802.3 and LLDP-MED extensions, Cisco CDP v2, ...). The MNDP
+# fixture is a UDP payload, not a frame:
 #   python make_fixtures.py .
 # Replace them with frames recorded from real switches when available.
 import struct, sys, os
@@ -126,6 +127,25 @@ def sonmp_switch():
     payload = b'\xaa\xaa\x03\x00\x00\x81\x01\xa2'+hello
     return mac('01:00:81:00:01:00')+mac('b0:ad:aa:10:01:07')+struct.pack('!H',len(payload))+payload
 
+def mndp_tlv(t, v): return struct.pack('!HH', t, len(v))+v
+
+def mndp_router():
+    # MikroTik MNDP (UDP 5678): header (2 bytes, then a sequence number), then
+    # TLVs with 2-byte type and length. Uptime is little-endian.
+    p = bytes(2)+struct.pack('!H', 0x0102)
+    p += mndp_tlv(1, mac('48:a9:8a:12:34:57'))
+    p += mndp_tlv(5, b'gw-mikrotik')
+    p += mndp_tlv(7, b'7.14.3 (stable)')
+    p += mndp_tlv(8, b'MikroTik')
+    p += mndp_tlv(10, struct.pack('<I', 86400))
+    p += mndp_tlv(11, b'ABCD-1234')
+    p += mndp_tlv(12, b'RB4011iGS+')
+    p += mndp_tlv(14, bytes(1))
+    p += mndp_tlv(16, b'bridge/ether2')
+    p += mndp_tlv(17, bytes([192,168,88,1]))
+    return p
+
+write('mndp-rb4011.hex', mndp_router())
 write('fdp-icx7150.hex', fdp_switch())
 write('edp-x460.hex', edp_switch())
 write('sonmp-vsp.hex', sonmp_switch())

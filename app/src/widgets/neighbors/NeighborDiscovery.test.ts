@@ -214,13 +214,21 @@ describe('Neighbor Discovery', () => {
 
     const group = await screen.findByRole('group', { name: 'Protocols' });
     const chips = within(group).getAllByRole('button');
-    expect(chips.map((chip) => chip.textContent)).toEqual(['LLDP', 'CDP', 'EDP', 'FDP', 'SONMP']);
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      'LLDP',
+      'CDP',
+      'EDP',
+      'FDP',
+      'MNDP',
+      'SONMP',
+    ]);
     await waitFor(() =>
       expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual([
         'true',
         'true',
         'false',
         'false',
+        'true',
         'true',
       ]),
     );
@@ -244,11 +252,30 @@ describe('Neighbor Discovery', () => {
 
     const note = await screen.findByRole('note');
     expect(note).toHaveTextContent('Npcap is not installed');
-    expect(listeningSwitch()).toBeDisabled();
+    expect(note).toHaveTextContent('MikroTik neighbors (MNDP) are still heard without it');
 
     await user.click(within(note).getByRole('button', { name: 'Download Npcap' }));
 
     expect(window.npcapDownloadOpens).toBe(1);
+  });
+
+  it('listens for MNDP without Npcap', async () => {
+    const { service, user } = open({ ...idle, npcap: false });
+    await waitFor(() => expect(listeningSwitch()).toBeEnabled());
+
+    await user.click(listeningSwitch());
+
+    expect(service.recordedRequests.map((r) => r.method)).toContain(START);
+  });
+
+  it('says when MNDP cannot be heard while listening', async () => {
+    open({
+      ...idle,
+      listening: true,
+      error: "MikroTik neighbors (MNDP) can't be heard: another program is using UDP port 5678.",
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('UDP port 5678');
   });
 
   it('says why listening could not start', async () => {

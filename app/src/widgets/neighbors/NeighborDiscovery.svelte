@@ -160,7 +160,7 @@
         class="switch"
         aria-label={t.listening}
         aria-pressed={listening}
-        disabled={busy || !connected || !current || !npcap || !adapterId}
+        disabled={busy || !connected || !current || !adapterId}
         onclick={toggle}
       >
         <span aria-hidden="true">{listening ? t.listening : t.off}</span>
@@ -182,7 +182,7 @@
 
   {#if problem}
     <p class="problem" role="alert">{problem}</p>
-  {:else if current?.error && !listening}
+  {:else if current?.error}
     <p class="problem" role="alert">{current.error}</p>
   {/if}
 
