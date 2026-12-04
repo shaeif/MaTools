@@ -51,6 +51,25 @@ export const en = {
       ipv6: 'IPv6',
       failed: 'Windows Firewall did not accept the change.',
     },
+    update: {
+      available: (version: string) => `Update available: MaTools ${version}`,
+      confirmLabel: (version: string) => `Install MaTools ${version}`,
+      interrupts: (servers: string) =>
+        `The MaTools Service restarts, briefly interrupting: ${servers}.`,
+      nothingInterrupted: 'No servers are running, so nothing is interrupted.',
+      install: 'Install and restart',
+      notNow: 'Not now',
+      status: 'Update',
+      installing: (version: string) => `Installing MaTools ${version}…`,
+      failed: (detail: string) => `The update could not be installed: ${detail}`,
+      servers: {
+        dhcp: 'DHCP Server',
+        tftp: 'TFTP Server',
+        syslog: 'Syslog',
+        neighbors: 'Neighbor Discovery',
+        iperf: 'Speed Test server',
+      },
+    },
   },
   ipConfig: {
     title: 'IP Config',

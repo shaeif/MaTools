@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
+  AvailableUpdate,
   DeviceOpen,
   Preferences,
   SaveFile,
@@ -61,6 +62,21 @@ export class TauriWidgetWindow implements WidgetWindow {
 
   openNpcapDownload(): Promise<void> {
     return invoke('open_npcap_download');
+  }
+
+  availableUpdate(): Promise<AvailableUpdate | null> {
+    return invoke<AvailableUpdate | null>('available_update');
+  }
+
+  onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void {
+    const stop = listen<AvailableUpdate>('update-available', (event) => listener(event.payload));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }
+
+  installUpdate(): Promise<void> {
+    return invoke('install_update');
   }
 
   setTheme(theme: ThemeChoice): Promise<void> {

@@ -42,6 +42,13 @@ export type DeviceOpen =
   | { kind: 'ssh'; address: string }
   | { kind: 'rdp'; address: string };
 
+/** A newer MaTools found on GitHub. */
+export interface AvailableUpdate {
+  version: string;
+  /** The release notes, if any. */
+  notes: string | null;
+}
+
 export interface WidgetState {
   /** Kept on top of other windows. */
   pinned: boolean;
@@ -81,6 +88,16 @@ export interface WidgetWindow {
   /** Opens Npcap's official download page in the browser. */
   openNpcapDownload(): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;
+  /** The newer version found by the daily check, if any. */
+  availableUpdate(): Promise<AvailableUpdate | null>;
+  /** Calls `listener` when the daily check finds a newer version. Returns a
+   * function that stops listening. */
+  onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void;
+  /**
+   * Downloads and installs the newer version. The setup program restarts
+   * the MaTools Service and the app; rejects if it could not be installed.
+   */
+  installUpdate(): Promise<void>;
   /**
    * Calls `listener` whenever the preferences change: in any widget, or the
    * Windows accent colour. Returns a function that stops listening.

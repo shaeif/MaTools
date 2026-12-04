@@ -1,4 +1,5 @@
 import type {
+  AvailableUpdate,
   DeviceOpen,
   Preferences,
   SaveFile,
@@ -29,6 +30,11 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedOpenedFolders: string[] = [];
   hostsFileOpens = 0;
   npcapDownloadOpens = 0;
+  /** How many times installing the update was asked for. */
+  updateInstalls = 0;
+  private update: AvailableUpdate | null = null;
+  private updateListeners = new Set<(update: AvailableUpdate) => void>();
+  private installProblem: string | null = null;
   recordedDeviceOpens: DeviceOpen[] = [];
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
@@ -82,6 +88,36 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openNpcapDownload(): Promise<void> {
     this.npcapDownloadOpens += 1;
+  }
+
+  /** The daily check already found this version. */
+  setUpdate(update: AvailableUpdate | null): void {
+    this.update = update;
+  }
+
+  /** Pretends the daily check just found a newer version. */
+  announceUpdate(update: AvailableUpdate): void {
+    this.update = update;
+    for (const listener of this.updateListeners) listener(update);
+  }
+
+  /** Installing will fail with this message. */
+  failInstall(problem: string): void {
+    this.installProblem = problem;
+  }
+
+  async availableUpdate(): Promise<AvailableUpdate | null> {
+    return this.update;
+  }
+
+  onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void {
+    this.updateListeners.add(listener);
+    return () => this.updateListeners.delete(listener);
+  }
+
+  async installUpdate(): Promise<void> {
+    this.updateInstalls += 1;
+    if (this.installProblem) throw new Error(this.installProblem);
   }
 
   /** Pretends the preferences changed elsewhere (another widget, or Windows). */

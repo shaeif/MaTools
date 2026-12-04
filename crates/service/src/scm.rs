@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use matools_host::Host;
-use matools_protocol::DEFAULT_ENDPOINT;
+use matools_protocol::{DEFAULT_ENDPOINT, Reply, Request};
 use windows_service::service::{
     Service, ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl,
     ServiceExitCode, ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
@@ -135,13 +135,45 @@ pub fn install() -> Result<(), Box<dyn Error>> {
 
 /// Stops the MaTools Service and waits until it has stopped, so its files
 /// can be replaced. Not being registered counts as stopped.
+///
+/// The setup program stops it this way before replacing it, so the running
+/// service is first asked to remember its servers: the new version starts
+/// them again (see [`crate::resume`]).
 pub fn stop() -> Result<(), Box<dyn Error>> {
+    remember_servers();
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
     if let Some(service) = open(&manager, ServiceAccess::QUERY_STATUS | ServiceAccess::STOP)? {
         stop_and_wait(&service)?;
         tracing::info!("service stopped");
     }
     Ok(())
+}
+
+/// Asks the running service to remember its servers. Not running, or not
+/// answering within a few seconds, is fine: there is nothing to remember.
+fn remember_servers() {
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::warn!(%error, "could not ask the service to remember its servers");
+            return;
+        }
+    };
+    let asked = runtime.block_on(tokio::time::timeout(Duration::from_secs(5), async {
+        let mut client = matools_client::Client::connect(DEFAULT_ENDPOINT).await?;
+        client.request(Request::RememberServers).await
+    }));
+    match asked {
+        Ok(Ok(Reply::RunningServers(reply))) => {
+            tracing::info!(servers = ?reply.running, "the service remembered its servers");
+        }
+        Ok(Ok(other)) => tracing::warn!(?other, "unexpected reply to remember_servers"),
+        Ok(Err(error)) => tracing::info!(%error, "no running service to remember servers"),
+        Err(_) => tracing::warn!("the service did not answer remember_servers in time"),
+    }
 }
 
 /// Stops and removes the MaTools Service, then removes every firewall rule

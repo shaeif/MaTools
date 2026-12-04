@@ -24,6 +24,8 @@ tracing.workspace = true
 matools-host = { workspace = true, features = ["fake"] }
 
 [target.'cfg(windows)'.dependencies]
+# "stop" asks the running service to remember its servers first.
+matools-client.workspace = true
 windows-service = "0.8"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",

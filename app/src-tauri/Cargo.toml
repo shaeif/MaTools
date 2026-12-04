@@ -23,5 +23,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 # The folder picker (Syslog's log folder, TFTP's root), used from Rust only.
 tauri-plugin-dialog = "2"
+# Daily check of this repository's GitHub releases; installs on click.
+tauri-plugin-updater = "2"
 tokio.workspace = true
 tracing.workspace = true
