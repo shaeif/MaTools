@@ -59,6 +59,10 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_hosts_file');
   }
 
+  openNpcapDownload(): Promise<void> {
+    return invoke('open_npcap_download');
+  }
+
   setTheme(theme: ThemeChoice): Promise<void> {
     return invoke('set_theme', { theme });
   }

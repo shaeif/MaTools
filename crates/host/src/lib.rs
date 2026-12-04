@@ -14,6 +14,7 @@ pub mod clock;
 pub mod files;
 pub mod firewall;
 pub mod fixes;
+pub mod frames;
 pub mod hosts_file;
 pub mod iperf;
 pub mod listeners;
@@ -34,6 +35,7 @@ pub use clock::Clock;
 pub use files::Files;
 pub use firewall::Firewall;
 pub use fixes::Fixes;
+pub use frames::Frames;
 pub use hosts_file::HostsFile;
 pub use iperf::Iperf;
 pub use listeners::Listeners;
@@ -53,6 +55,7 @@ pub trait Host:
     + Files
     + Firewall
     + Fixes
+    + Frames
     + HostsFile
     + Iperf
     + Listeners
@@ -73,6 +76,7 @@ impl<T> Host for T where
         + Files
         + Firewall
         + Fixes
+        + Frames
         + HostsFile
         + Iperf
         + Listeners

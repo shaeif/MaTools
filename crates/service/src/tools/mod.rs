@@ -9,6 +9,7 @@ pub mod extra_ips;
 pub mod firewall;
 pub mod hosts;
 pub mod ip_config;
+pub mod neighbors;
 pub mod ping;
 pub mod pings;
 pub mod ports;

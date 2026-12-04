@@ -9,6 +9,7 @@ mod clock;
 mod files;
 mod firewall;
 mod fixes;
+mod frames;
 mod hosts_file;
 mod iperf;
 mod listeners;
@@ -65,6 +66,7 @@ struct State {
     hosts: hosts_file::Hosts,
     iperf: iperf::Iperf3,
     ics: sharing::Ics,
+    link: frames::Link,
 }
 
 impl FakeHost {
@@ -97,6 +99,7 @@ impl FakeHost {
                 hosts: Default::default(),
                 iperf: Default::default(),
                 ics: Default::default(),
+                link: Default::default(),
             }),
             udp: Default::default(),
             files: Default::default(),

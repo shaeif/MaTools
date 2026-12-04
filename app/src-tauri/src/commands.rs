@@ -194,6 +194,20 @@ pub fn open_hosts_file() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Where Npcap is downloaded from (Neighbor Discovery needs it; MaTools may
+/// not bundle it, see ADR 0003).
+const NPCAP_DOWNLOAD: &str = "https://npcap.com/#download";
+
+/// Opens Npcap's official download page in the default browser.
+#[tauri::command]
+pub fn open_npcap_download() -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg(NPCAP_DOWNLOAD)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// Shows a folder in File Explorer. Only existing folders are opened.
 #[tauri::command]
 pub fn open_folder(path: String) -> Result<(), String> {

@@ -64,20 +64,20 @@ describe('Toolbox', () => {
     expect(window.recordedOpens).toEqual([{ tool: 'ping', size: 'large' }]);
   });
 
-  it('shows tools that are not built yet as unavailable, and does not open them', async () => {
+  it('has every tool available, each opening its own widget', async () => {
     const user = userEvent.setup();
     const { window } = renderWidgetWindow(tools.toolbox, 'large');
-    const tile = screen.getByRole('button', { name: 'Neighbors CDP/LLDP' });
+    const tiles = screen
+      .getAllByRole('button')
+      .filter((button) => button.closest('[role="list"], ul') !== null);
 
-    expect(tile).toHaveAttribute('aria-disabled', 'true');
-    expect(tile).toHaveAccessibleDescription('Not available yet');
-    expect(screen.getByRole('button', { name: 'Ping & Trace' })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(tiles.length).toBeGreaterThanOrEqual(18);
+    for (const tile of tiles) {
+      expect(tile).not.toHaveAttribute('aria-disabled', 'true');
+    }
 
-    await user.click(tile);
-    expect(window.recordedOpens).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Neighbors CDP/LLDP' }));
+    expect(window.recordedOpens).toEqual([{ tool: 'neighbors', size: 'large' }]);
   });
 
   it('marks tools whose server is running, and follows servers starting and stopping', async () => {

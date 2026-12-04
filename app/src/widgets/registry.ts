@@ -39,6 +39,8 @@ import HostsIcon from './hosts/HostsIcon.svelte';
 import SpeedIcon from './speed/SpeedIcon.svelte';
 import SpeedTest from './speed/SpeedTest.svelte';
 import InternetSharing from './sharing/InternetSharing.svelte';
+import NeighborDiscovery from './neighbors/NeighborDiscovery.svelte';
+import NeighborsIcon from './neighbors/NeighborsIcon.svelte';
 import SharingIcon from './sharing/SharingIcon.svelte';
 import Wifi from './wifi/Wifi.svelte';
 import WifiIcon from './wifi/WifiIcon.svelte';
@@ -163,6 +165,13 @@ export const tools: Record<string, Tool> = {
     label: text.sharing.widgetLabel,
     icon: SharingIcon,
     sizes: { large: { component: InternetSharing, width: 424, height: 500 } },
+  },
+  neighbors: {
+    id: 'neighbors',
+    title: text.neighbors.title,
+    label: text.neighbors.widgetLabel,
+    icon: NeighborsIcon,
+    sizes: { large: { component: NeighborDiscovery, width: 424, height: 700 } },
   },
   subnet: {
     id: 'subnet',

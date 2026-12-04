@@ -28,6 +28,7 @@ export class FakeWidgetWindow implements WidgetWindow {
   /** Every folder shown in File Explorer, in order. */
   recordedOpenedFolders: string[] = [];
   hostsFileOpens = 0;
+  npcapDownloadOpens = 0;
   recordedDeviceOpens: DeviceOpen[] = [];
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
@@ -77,6 +78,10 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openHostsFile(): Promise<void> {
     this.hostsFileOpens += 1;
+  }
+
+  async openNpcapDownload(): Promise<void> {
+    this.npcapDownloadOpens += 1;
   }
 
   /** Pretends the preferences changed elsewhere (another widget, or Windows). */

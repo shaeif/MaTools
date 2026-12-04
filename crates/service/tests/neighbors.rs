@@ -1,0 +1,262 @@
+//! Seam 1: Neighbor Discovery through the service request interface, with
+//! recorded frames arriving through the fake host's link.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
+use matools_host::fake::FakeHost;
+use matools_protocol::neighbors::{NeighborsState, Protocol, ProtocolsRequest, StartRequest};
+use matools_protocol::service::Server;
+use matools_protocol::{ErrorReply, Event, Reply, Request};
+use matools_service::Service;
+
+const LAB: &str = "{22222222-2222-2222-2222-222222222222}";
+const LLDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/lldp-cisco-2960x.hex");
+const CDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/cdp-cisco-2960x.hex");
+const PHONE: &str = include_str!("../../netlogic/src/neighbors/fixtures/cdp-ip-phone.hex");
+
+fn frame(hex: &str) -> Vec<u8> {
+    let hex: String = hex.split_whitespace().collect();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn host() -> Arc<FakeHost> {
+    let host = Arc::new(FakeHost::new());
+    host.set_adapters(vec![HostAdapter {
+        id: LAB.into(),
+        name: "Ethernet".into(),
+        description: "Intel(R) Ethernet Connection I219-V".into(),
+        status: LinkStatus::Up,
+        speed_bps: Some(1_000_000_000),
+        mac: Some("3C-7C-3F-11-22-33".into()),
+        dhcp: true,
+        addresses: vec![Ipv4Interface {
+            address: Ipv4Addr::new(192, 168, 50, 23),
+            prefix: 24,
+        }],
+        gateway: None,
+        dns: vec![],
+        dns_automatic: true,
+    }]);
+    host
+}
+
+async fn neighbors(service: &Service, request: Request) -> Result<NeighborsState, ErrorReply> {
+    match service.handle(request).await? {
+        Reply::NeighborsState(state) => Ok(state),
+        other => panic!("expected the neighbors state, got {other:?}"),
+    }
+}
+
+fn start() -> Request {
+    Request::NeighborsStart(StartRequest {
+        adapter_id: LAB.into(),
+    })
+}
+
+/// The next neighbors change.
+async fn changed(events: &mut tokio::sync::broadcast::Receiver<Event>) -> NeighborsState {
+    loop {
+        if let Event::NeighborsChanged(state) = events.recv().await.unwrap() {
+            return state;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recorded_lldp_frame_gives_a_neighbor_with_its_port_and_vlan() {
+    let host = host();
+    let service = Service::new(host.clone());
+    let started = neighbors(&service, start()).await.unwrap();
+    assert!(started.listening);
+    assert_eq!(host.capturing(), [LAB]);
+    let mut events = service.subscribe();
+
+    host.receive_frame(LAB, &frame(LLDP));
+
+    let state = changed(&mut events).await;
+    let switch = &state.neighbors[0];
+    assert_eq!(switch.name.as_deref(), Some("core-sw-01"));
+    assert_eq!(switch.port.as_deref(), Some("Gi1/0/12"));
+    assert_eq!(switch.native_vlan, Some(50));
+    assert_eq!(switch.voice_vlan, Some(150));
+    assert_eq!(
+        switch.management,
+        [IpAddr::V4(Ipv4Addr::new(192, 168, 50, 2))]
+    );
+    assert_eq!(switch.protocols, [Protocol::Lldp]);
+    assert_eq!(switch.mac, "00:1b:54:aa:bb:8c");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_neighbor_heard_by_lldp_and_cdp_appears_once() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+
+    host.receive_frame(LAB, &frame(LLDP));
+    host.receive_frame(LAB, &frame(CDP));
+    changed(&mut events).await;
+    let state = changed(&mut events).await;
+
+    assert_eq!(state.neighbors.len(), 1);
+    assert_eq!(
+        state.neighbors[0].protocols,
+        [Protocol::Lldp, Protocol::Cdp]
+    );
+    assert_eq!(
+        state.neighbors[0].platform.as_deref(),
+        Some("WS-C2960X-48FPD-L")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn neighbors_expire_after_their_time_to_live() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+    host.receive_frame(LAB, &frame(LLDP));
+    host.receive_frame(LAB, &frame(PHONE));
+    changed(&mut events).await;
+    changed(&mut events).await;
+
+    host.advance(Duration::from_secs(121));
+    let after_lldp = changed(&mut events).await;
+    host.advance(Duration::from_secs(60));
+    let after_cdp = changed(&mut events).await;
+
+    let names: Vec<_> = after_lldp
+        .neighbors
+        .iter()
+        .map(|n| n.name.clone().unwrap())
+        .collect();
+    assert_eq!(names, ["SEP001122334455"], "the switch's 120 s are over");
+    assert!(after_cdp.neighbors.is_empty(), "the phone's 180 s too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn protocols_turned_off_are_not_listened_to() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+    host.receive_frame(LAB, &frame(LLDP));
+    host.receive_frame(LAB, &frame(CDP));
+    changed(&mut events).await;
+    changed(&mut events).await;
+
+    let state = neighbors(
+        &service,
+        Request::NeighborsSetProtocols(ProtocolsRequest {
+            protocols: vec![Protocol::Lldp],
+        }),
+    )
+    .await
+    .unwrap();
+    host.receive_frame(LAB, &frame(PHONE));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+
+    assert_eq!(state.protocols, [Protocol::Lldp]);
+    assert_eq!(state.neighbors[0].protocols, [Protocol::Lldp]);
+    let now = neighbors(&service, Request::NeighborsState).await.unwrap();
+    assert_eq!(now.neighbors.len(), 1, "the phone only speaks CDP");
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_ends_the_capture_and_the_server() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+    host.receive_frame(LAB, &frame(LLDP));
+    changed(&mut events).await;
+
+    let stopped = neighbors(&service, Request::NeighborsStop).await.unwrap();
+
+    assert!(!stopped.listening);
+    assert_eq!(stopped.neighbors.len(), 1, "kept until it expires");
+    assert!(host.capturing().is_empty());
+    let Reply::RunningServers(running) = service.handle(Request::RunningServers).await.unwrap()
+    else {
+        panic!()
+    };
+    assert!(!running.running.contains(&Server::Neighbors));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_ends_says_so() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    let mut events = service.subscribe();
+
+    host.end_captures();
+
+    let state = changed(&mut events).await;
+    assert!(!state.listening);
+    assert!(state.error.is_some());
+}
+
+#[tokio::test]
+async fn without_npcap_it_explains_and_other_tools_still_work() {
+    let host = host();
+    host.set_npcap_installed(false);
+    let service = Service::new(host);
+
+    let state = neighbors(&service, Request::NeighborsState).await.unwrap();
+    let refused = neighbors(&service, start()).await.unwrap_err();
+
+    assert!(!state.npcap);
+    assert_eq!(refused.code, "npcap_missing");
+    assert!(matches!(
+        service.handle(Request::IpConfigAdapters).await,
+        Ok(Reply::IpConfigAdapters(_))
+    ));
+}
+
+#[tokio::test]
+async fn the_adapter_and_protocols_are_remembered() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    neighbors(
+        &service,
+        Request::NeighborsSetProtocols(ProtocolsRequest {
+            protocols: vec![Protocol::Cdp, Protocol::Lldp],
+        }),
+    )
+    .await
+    .unwrap();
+
+    let restarted = Service::new(host);
+    let state = neighbors(&restarted, Request::NeighborsState)
+        .await
+        .unwrap();
+
+    assert_eq!(state.adapter_id.as_deref(), Some(LAB));
+    assert_eq!(state.protocols, [Protocol::Lldp, Protocol::Cdp]);
+    assert!(!state.listening);
+}
+
+#[tokio::test]
+async fn an_unknown_adapter_is_refused() {
+    let service = Service::new(host());
+
+    let refused = neighbors(
+        &service,
+        Request::NeighborsStart(StartRequest {
+            adapter_id: "{nope}".into(),
+        }),
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(refused.code, "adapter_not_found");
+}

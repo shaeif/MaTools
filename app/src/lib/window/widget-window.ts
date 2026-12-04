@@ -78,6 +78,8 @@ export interface WidgetWindow {
   openFolder(path: string): Promise<void>;
   /** Opens the hosts file in Notepad. */
   openHostsFile(): Promise<void>;
+  /** Opens Npcap's official download page in the browser. */
+  openNpcapDownload(): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;
   /**
    * Calls `listener` whenever the preferences change: in any widget, or the

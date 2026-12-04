@@ -15,6 +15,7 @@ pub mod dns;
 pub mod firewall;
 pub mod hosts;
 pub mod ip_config;
+pub mod neighbors;
 pub mod ping;
 pub mod ports;
 pub mod quick;
@@ -277,6 +278,22 @@ pub enum Request {
     #[serde(rename = "sharing.stop")]
     SharingStop,
 
+    /// Neighbor Discovery: whether it listens, and the neighbors heard.
+    /// Replies [`Reply::NeighborsState`].
+    #[serde(rename = "neighbors.state")]
+    NeighborsState,
+    /// Listens for neighbors on an adapter, forgetting those heard
+    /// elsewhere. Replies [`Reply::NeighborsState`].
+    #[serde(rename = "neighbors.start")]
+    NeighborsStart(neighbors::StartRequest),
+    /// Stops listening; the neighbors heard stay until they expire.
+    /// Replies [`Reply::NeighborsState`].
+    #[serde(rename = "neighbors.stop")]
+    NeighborsStop,
+    /// Chooses the protocols listened to. Replies [`Reply::NeighborsState`].
+    #[serde(rename = "neighbors.set_protocols")]
+    NeighborsSetProtocols(neighbors::ProtocolsRequest),
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -363,6 +380,9 @@ pub enum Reply {
     #[serde(rename = "sharing.state")]
     SharingState(sharing::SharingState),
 
+    #[serde(rename = "neighbors.state")]
+    NeighborsState(neighbors::NeighborsState),
+
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
 }
@@ -446,6 +466,9 @@ pub enum Event {
     /// Internet Sharing was turned on or off.
     #[serde(rename = "sharing.changed")]
     SharingChanged(sharing::SharingState),
+    /// A neighbor was heard or expired, or listening started or stopped.
+    #[serde(rename = "neighbors.changed")]
+    NeighborsChanged(neighbors::NeighborsState),
 }
 
 /// Why a request could not be carried out.

@@ -873,6 +873,43 @@ export const en = {
               ? 'Windows did not say whether Internet Sharing is on.'
               : 'Windows could not change Internet Sharing.',
   },
+  neighbors: {
+    title: 'Neighbor Discovery',
+    widgetLabel: 'Neighbor Discovery widget',
+    listenOn: 'Listen on',
+    adapterOption: (name: string, description: string) =>
+      description ? `${name} – ${description}` : name,
+    listening: 'Listening',
+    off: 'Off',
+    protocols: 'Protocols',
+    heard: 'Neighbors heard',
+    notListening: 'Turn listening on to hear the switch this PC is plugged into.',
+    waiting: 'Listening… switches announce themselves every 30 to 60 seconds.',
+    portShort: (port: string) => `port ${port}`,
+    detailsOf: (name: string) => `Details of ${name}`,
+    viaLine: (name: string, protocols: string) => `${name} · via ${protocols}`,
+    expiresIn: (seconds: number) => `expires in ${seconds} s`,
+    port: 'Switch port',
+    management: 'Management IP',
+    nativeVlan: 'Native VLAN',
+    voiceVlan: 'Voice VLAN',
+    platform: 'Platform',
+    software: 'Software',
+    capabilities: 'Capabilities',
+    duplexSpeed: 'Duplex / speed',
+    poe: 'PoE',
+    location: 'Location',
+    npcapMissing: 'Npcap is not installed',
+    npcapWhy:
+      'Windows lets programs read switch announcements (LLDP, CDP and others) only through the Npcap driver. MaTools may not include it, so install it from its official site. Every other tool works without it.',
+    npcapDownload: 'Download Npcap',
+    problem: (code: string) =>
+      code === 'npcap_missing'
+        ? 'Npcap is not installed.'
+        : code === 'adapter_not_found'
+          ? 'That adapter is no longer there.'
+          : 'Listening could not be started on that adapter.',
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',
