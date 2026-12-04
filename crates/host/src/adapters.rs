@@ -80,6 +80,13 @@ pub trait Adapters {
     /// Changes an adapter's IPv4 address and DNS settings.
     fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()>;
 
+    /// Adds another fixed address to an adapter with a fixed main address.
+    /// It stays after a restart.
+    fn add_ipv4_address(&self, adapter_id: &str, address: Ipv4Interface) -> io::Result<()>;
+
+    /// Removes one of an adapter's fixed addresses.
+    fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()>;
+
     /// Gives the adapter's DHCP lease back; it has no address until renewed.
     fn release_lease(&self, adapter_id: &str) -> io::Result<()>;
 

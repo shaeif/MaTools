@@ -3,6 +3,8 @@
 // "Adding a widget" in the conventions).
 
 import { text } from '../lib/text';
+import ExtraIpIcon from './extra-ip/ExtraIpIcon.svelte';
+import ExtraIps from './extra-ip/ExtraIps.svelte';
 import IpConfig from './ip-config/IpConfig.svelte';
 import IpConfigIcon from './ip-config/IpConfigIcon.svelte';
 import IpConfigMedium from './ip-config/IpConfigMedium.svelte';
@@ -90,6 +92,13 @@ export const tools: Record<string, Tool> = {
     label: text.tftp.widgetLabel,
     icon: TftpIcon,
     sizes: { large: { component: TftpServer, width: 376, height: 612 } },
+  },
+  'extra-ip': {
+    id: 'extra-ip',
+    title: text.extraIp.title,
+    label: text.extraIp.widgetLabel,
+    icon: ExtraIpIcon,
+    sizes: { large: { component: ExtraIps, width: 424, height: 500 } },
   },
   quick: {
     id: 'quick',

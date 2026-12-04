@@ -149,7 +149,7 @@ pub(crate) fn settings(
     Ok(Ipv4Settings { address, dns })
 }
 
-fn problem(problem: FixedAddressProblem) -> &'static str {
+pub(crate) fn problem(problem: FixedAddressProblem) -> &'static str {
     match problem {
         FixedAddressProblem::NotAHostAddress => "the address is not usable for a PC",
         FixedAddressProblem::NetworkAddress => "the address is its subnet's network address",
@@ -160,7 +160,7 @@ fn problem(problem: FixedAddressProblem) -> &'static str {
     }
 }
 
-async fn find(service: &Service, adapter_id: &str) -> Result<Adapter, ErrorReply> {
+pub(crate) async fn find(service: &Service, adapter_id: &str) -> Result<Adapter, ErrorReply> {
     adapters(service)
         .await?
         .adapters
@@ -174,7 +174,7 @@ async fn find(service: &Service, adapter_id: &str) -> Result<Adapter, ErrorReply
 
 /// An error from a change to one adapter: `adapter_not_found` if it's gone,
 /// else `code`.
-fn adapter_failed(code: &str, adapter_id: &str, error: io::Error) -> ErrorReply {
+pub(crate) fn adapter_failed(code: &str, adapter_id: &str, error: io::Error) -> ErrorReply {
     if error.kind() == io::ErrorKind::NotFound {
         return ErrorReply {
             code: "adapter_not_found".into(),
@@ -193,7 +193,7 @@ fn failed(code: &str, error: io::Error) -> ErrorReply {
 }
 
 /// Runs a host call off the async runtime: adapter calls can take seconds.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     call: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
     tokio::task::spawn_blocking(call)

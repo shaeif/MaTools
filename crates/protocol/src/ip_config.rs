@@ -64,6 +64,21 @@ pub struct ApplyRequest {
     pub dns: Option<Vec<Ipv4Addr>>,
 }
 
+/// [`crate::Request::IpConfigAddAddress`]: add an extra fixed address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddAddressRequest {
+    pub adapter_id: String,
+    pub address: Ipv4Addr,
+    pub prefix: u8,
+}
+
+/// [`crate::Request::IpConfigRemoveAddress`]: remove an extra address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoveAddressRequest {
+    pub adapter_id: String,
+    pub address: Ipv4Addr,
+}
+
 /// A request about one adapter, e.g. [`crate::Request::IpConfigRenew`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdapterRequest {

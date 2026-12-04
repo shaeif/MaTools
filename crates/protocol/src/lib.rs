@@ -66,6 +66,17 @@ pub enum Request {
     #[serde(rename = "ip_config.check_address")]
     IpConfigCheckAddress(ip_config::CheckAddressRequest),
     /// The saved Presets.
+    /// Extra IPs: adds a fixed address next to the main one. Replies
+    /// [`Reply::IpConfigAdapters`], as do the two requests below.
+    #[serde(rename = "ip_config.add_address")]
+    IpConfigAddAddress(ip_config::AddAddressRequest),
+    /// Removes an extra address; the main one can't be.
+    #[serde(rename = "ip_config.remove_address")]
+    IpConfigRemoveAddress(ip_config::RemoveAddressRequest),
+    /// Removes every extra address, keeping the main one.
+    #[serde(rename = "ip_config.remove_extra_addresses")]
+    IpConfigRemoveExtraAddresses(ip_config::AdapterRequest),
+
     #[serde(rename = "ip_config.presets")]
     IpConfigPresets,
     /// Save address settings as a new Preset.

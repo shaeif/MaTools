@@ -90,6 +90,28 @@ impl Adapters for WindowsHost {
         }
     }
 
+    fn add_ipv4_address(&self, adapter_id: &str, address: Ipv4Interface) -> io::Result<()> {
+        let found = find(adapter_id)?;
+        let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
+        netsh(&[
+            "add",
+            "address",
+            &format!("name={}", found.index),
+            &format!("address={}", address.address),
+            &format!("mask={mask}"),
+        ])
+    }
+
+    fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()> {
+        let found = find(adapter_id)?;
+        netsh(&[
+            "delete",
+            "address",
+            &format!("name={}", found.index),
+            &format!("address={address}"),
+        ])
+    }
+
     fn release_lease(&self, adapter_id: &str) -> io::Result<()> {
         let entry = interface_entry(adapter_id)?;
         // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
