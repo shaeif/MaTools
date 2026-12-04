@@ -40,7 +40,10 @@ const starting = (r: TestRequest): Test => ({
 
 function open(test: Test | null = null) {
   const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
-  service.respond(STATE, { test });
+  service.respond(STATE, {
+    test,
+    server: { running: false, port: 5201, tests: [], error: null },
+  });
   service.respond(RUN, (params: unknown) => ({ test: starting(params as TestRequest) }));
   renderWidgetWindow(tools['speed-test'], 'large', { service });
   return service;

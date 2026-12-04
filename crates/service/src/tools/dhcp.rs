@@ -352,8 +352,8 @@ pub(crate) async fn start(service: &Service, check: bool) -> Result<DhcpState, E
         service,
         ServerName::Dhcp,
         Opening {
-            protocol: RuleProtocol::Udp(SERVER_PORT),
-            address,
+            protocols: vec![RuleProtocol::Udp(SERVER_PORT)],
+            address: Some(address),
         },
         serving,
     )

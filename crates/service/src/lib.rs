@@ -216,6 +216,12 @@ impl Service {
                 .await
                 .map(Reply::SpeedState),
             Request::SpeedStop => Ok(Reply::SpeedState(tools::speed::stop(self).await)),
+            Request::SpeedServerStart(request) => tools::speed::server_start(self, request)
+                .await
+                .map(Reply::SpeedState),
+            Request::SpeedServerStop => {
+                Ok(Reply::SpeedState(tools::speed::server_stop(self).await))
+            }
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),

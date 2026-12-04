@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_PORT: u16 = 5201;
 pub const MAX_SECONDS: u32 = 3600;
 pub const MAX_STREAMS: u32 = 128;
+/// Tests from other PCs kept for the widget.
+pub const KEPT_SERVER_TESTS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -58,9 +60,42 @@ pub struct Test {
     pub error: Option<String>,
 }
 
+/// A test another PC ran against this PC's iperf3 server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerTest {
+    /// The other PC's address, as iperf3 gives it.
+    pub from: String,
+    /// When it began, in milliseconds since 1970.
+    pub at_ms: u64,
+    pub protocol: Protocol,
+    pub seconds: u32,
+    /// This PC sent (the other PC used `-R`).
+    pub reverse: bool,
+    pub bits_per_second: f64,
+}
+
+/// This PC as an iperf3 server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerState {
+    pub running: bool,
+    /// The port it serves (or last served) on.
+    pub port: u16,
+    /// Newest first, at most [`KEPT_SERVER_TESTS`].
+    pub tests: Vec<ServerTest>,
+    /// Why the server stopped by itself, in iperf3's words.
+    pub error: Option<String>,
+}
+
+/// `speed.server_start`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerStartRequest {
+    pub port: u16,
+}
+
 /// Reply to the `speed.*` requests, and the [`crate::Event::SpeedChanged`]
 /// event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpeedState {
     pub test: Option<Test>,
+    pub server: ServerState,
 }

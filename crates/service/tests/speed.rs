@@ -67,7 +67,9 @@ async fn finished(service: &Service) -> Test {
         {
             return test;
         }
-        if let Event::SpeedChanged(SpeedState { test: Some(test) }) = events.recv().await.unwrap()
+        if let Event::SpeedChanged(SpeedState {
+            test: Some(test), ..
+        }) = events.recv().await.unwrap()
             && !matches!(test.status, TestStatus::Connecting | TestStatus::Running)
         {
             return test;
@@ -119,7 +121,7 @@ async fn each_second_is_published_and_the_result_is_kept() {
     assert_eq!(test.retransmits, Some(12));
     let mut seconds_seen = Vec::new();
     while let Ok(event) = events.try_recv() {
-        if let Event::SpeedChanged(SpeedState { test: Some(t) }) = event {
+        if let Event::SpeedChanged(SpeedState { test: Some(t), .. }) = event {
             seconds_seen.push(t.per_second.len());
         }
     }
