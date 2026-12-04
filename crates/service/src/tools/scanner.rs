@@ -1,0 +1,360 @@
+//! IP Scanner: checks every address of a target for a device, a chosen
+//! number at a time. An address counts as a device when it answers ping or
+//! when one of the chosen TCP ports accepts a connection (devices that block
+//! ping still show up). The MAC comes from what the PC learned while asking.
+//!
+//! One scan runs at a time, in a task that publishes each device as it is
+//! found. Stopping ends the task and keeps what was found. The last settings
+//! are saved in the `scanner` document.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use matools_host::Host;
+use matools_host::probes::{Connect, Echo, EchoOptions};
+use matools_netlogic::scan::{Targets, parse_targets};
+use matools_protocol::scanner::{
+    Device, FoundBy, MAX_CONCURRENCY, ScanProgress, ScanSettings, ScanState,
+};
+use matools_protocol::{ErrorReply, Event};
+use serde::{Deserialize, Serialize};
+use tokio::task::{JoinHandle, JoinSet};
+
+use crate::Service;
+use crate::servers::Events;
+
+const SETTINGS_DOCUMENT: &str = "scanner";
+/// How long to wait for a ping or a connection.
+const TIMEOUT: Duration = Duration::from_secs(1);
+/// How often progress is published while scanning.
+const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Default)]
+pub(crate) struct State {
+    shared: Arc<Mutex<Shared>>,
+}
+
+#[derive(Default)]
+struct Shared {
+    /// The `scanner` document once read (`Some(None)`: never saved).
+    settings: Option<Option<ScanSettings>>,
+    /// Counts scans; a scan's task only records while it is the latest.
+    generation: u64,
+    running: bool,
+    task: Option<JoinHandle<()>>,
+    progress: ScanProgress,
+    devices: Vec<Device>,
+    started_at: Option<u64>,
+    finished_at: Option<u64>,
+    stopped: bool,
+}
+
+impl State {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().expect("scanner")
+    }
+}
+
+impl Shared {
+    fn settings(&mut self, host: &dyn Host) -> Option<ScanSettings> {
+        self.settings
+            .get_or_insert_with(|| {
+                let document = host.load(SETTINGS_DOCUMENT).ok().flatten()?;
+                serde_json::from_str::<SettingsDocument>(&document)
+                    .ok()
+                    .map(|d| d.settings)
+            })
+            .clone()
+    }
+
+    fn state(&mut self, host: &dyn Host) -> ScanState {
+        ScanState {
+            running: self.running,
+            settings: self.settings(host),
+            progress: self.progress,
+            devices: self.devices.clone(),
+            started_at: self.started_at,
+            finished_at: self.finished_at,
+            stopped: self.stopped,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SettingsDocument {
+    version: u32,
+    settings: ScanSettings,
+}
+
+pub(crate) fn state(service: &Service) -> ScanState {
+    service.scanner.lock().state(service.host())
+}
+
+pub(crate) async fn start(
+    service: &Service,
+    settings: ScanSettings,
+) -> Result<ScanState, ErrorReply> {
+    let targets = parse_targets(&settings.target).map_err(|bad| ErrorReply {
+        code: "invalid_target".into(),
+        detail: format!("not an address, range or block: {:?}", bad.0),
+    })?;
+    if !(1..=MAX_CONCURRENCY).contains(&settings.concurrency) {
+        return Err(ErrorReply {
+            code: "invalid_concurrency".into(),
+            detail: format!("{} is not 1 to {MAX_CONCURRENCY}", settings.concurrency),
+        });
+    }
+    if settings.ports.contains(&0) {
+        return Err(ErrorReply {
+            code: "invalid_ports".into(),
+            detail: "port 0 can't be checked".into(),
+        });
+    }
+    let mut ports = settings.ports.clone();
+    ports.sort_unstable();
+    ports.dedup();
+    let settings = ScanSettings {
+        target: settings.target.trim().to_string(),
+        ports,
+        ..settings
+    };
+    save(service, &settings);
+
+    end_running(service).await;
+    let now = millis(service.host());
+    let generation = {
+        let mut shared = service.scanner.lock();
+        shared.settings = Some(Some(settings.clone()));
+        shared.generation += 1;
+        shared.running = true;
+        shared.progress = ScanProgress {
+            checked: 0,
+            total: targets.len(),
+            found: 0,
+        };
+        shared.devices.clear();
+        shared.started_at = Some(now);
+        shared.finished_at = None;
+        shared.stopped = false;
+        shared.generation
+    };
+    tracing::info!(target = %settings.target, total = targets.len(), "scan started");
+    let task = tokio::spawn(scan(
+        Scan {
+            host: service.host_handle(),
+            state: service.scanner.clone(),
+            events: service.events_handle(),
+            generation,
+            ports: settings.ports.clone().into(),
+        },
+        targets,
+        settings.concurrency as usize,
+    ));
+    {
+        let mut shared = service.scanner.lock();
+        if shared.generation == generation && shared.running {
+            shared.task = Some(task);
+        }
+    }
+    let now = state(service);
+    service.publish(Event::ScannerChanged(now.clone()));
+    Ok(now)
+}
+
+pub(crate) async fn stop(service: &Service) -> ScanState {
+    if end_running(service).await {
+        let now = millis(service.host());
+        let mut shared = service.scanner.lock();
+        shared.stopped = true;
+        shared.finished_at = Some(now);
+        tracing::info!(checked = %shared.progress.checked, "scan stopped");
+    }
+    let now = state(service);
+    service.publish(Event::ScannerChanged(now.clone()));
+    now
+}
+
+/// Ends the running scan, if any; returns whether one was running.
+async fn end_running(service: &Service) -> bool {
+    let (was_running, task) = {
+        let mut shared = service.scanner.lock();
+        let was_running = shared.running;
+        shared.running = false;
+        // Its task records nothing more.
+        shared.generation += 1;
+        (was_running, shared.task.take())
+    };
+    if let Some(task) = task {
+        task.abort();
+        let _ = task.await;
+    }
+    was_running
+}
+
+fn save(service: &Service, settings: &ScanSettings) {
+    let document = serde_json::to_string_pretty(&SettingsDocument {
+        version: 1,
+        settings: settings.clone(),
+    })
+    .expect("scanner settings serialise");
+    if let Err(error) = service.host().save(SETTINGS_DOCUMENT, &document) {
+        tracing::warn!(%error, "could not save the scanner settings");
+    }
+}
+
+fn millis(host: &dyn Host) -> u64 {
+    host.now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// What a scan's task works with.
+struct Scan {
+    host: Arc<dyn Host>,
+    state: State,
+    events: Events,
+    generation: u64,
+    ports: Arc<[u16]>,
+}
+
+impl Scan {
+    /// Runs `record` on the shared state if this is still the latest scan.
+    fn record<T>(&self, record: impl FnOnce(&mut Shared) -> T) -> Option<T> {
+        let mut shared = self.state.lock();
+        (shared.generation == self.generation).then(|| record(&mut shared))
+    }
+
+    fn publish(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+}
+
+async fn scan(scan: Scan, targets: Targets, concurrency: usize) {
+    let own_macs = own_macs(scan.host.as_ref());
+    let mut addresses = targets.iter();
+    let mut checks = JoinSet::new();
+    let mut last_progress = Instant::now();
+    loop {
+        while checks.len() < concurrency {
+            let Some(address) = addresses.next() else {
+                break;
+            };
+            checks.spawn(check(
+                scan.host.clone(),
+                address,
+                scan.ports.clone(),
+                own_macs.get(&address).cloned(),
+            ));
+        }
+        let Some(done) = checks.join_next().await else {
+            break;
+        };
+        let found = done.ok().flatten();
+        let Some((progress, found)) = scan.record(|shared| {
+            shared.progress.checked += 1;
+            if let Some(device) = &found {
+                shared.progress.found += 1;
+                let at = shared
+                    .devices
+                    .partition_point(|d| d.address < device.address);
+                shared.devices.insert(at, device.clone());
+            }
+            (shared.progress, found)
+        }) else {
+            return;
+        };
+        if let Some(device) = found {
+            scan.publish(Event::ScannerFound(device));
+        }
+        if last_progress.elapsed() >= PROGRESS_EVERY {
+            last_progress = Instant::now();
+            scan.publish(Event::ScannerProgress(progress));
+        }
+    }
+    let now = millis(scan.host.as_ref());
+    let Some(finished) = scan.record(|shared| {
+        shared.running = false;
+        shared.task = None;
+        shared.finished_at = Some(now);
+        shared.state(scan.host.as_ref())
+    }) else {
+        return;
+    };
+    tracing::info!(found = finished.progress.found, "scan finished");
+    scan.publish(Event::ScannerProgress(finished.progress));
+    scan.publish(Event::ScannerChanged(finished));
+}
+
+/// This PC's own addresses with their adapter's MAC (the PC never learns
+/// its own MAC from the network).
+fn own_macs(host: &dyn Host) -> HashMap<IpAddr, String> {
+    host.adapters()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|adapter| Some((adapter.mac?, adapter.addresses)))
+        .flat_map(|(mac, addresses)| {
+            addresses
+                .into_iter()
+                .map(move |a| (IpAddr::V4(a.address), mac.clone()))
+        })
+        .collect()
+}
+
+/// Pings `address` and tries each port at once; `None` if nothing answered.
+async fn check(
+    host: Arc<dyn Host>,
+    address: IpAddr,
+    ports: Arc<[u16]>,
+    own_mac: Option<String>,
+) -> Option<Device> {
+    let mut connects = JoinSet::new();
+    for &port in ports.iter() {
+        let host = host.clone();
+        connects.spawn(async move {
+            match host
+                .connect_tcp(SocketAddr::new(address, port), TIMEOUT)
+                .await
+            {
+                Ok(Connect::Open { time }) => Some((port, time)),
+                _ => None,
+            }
+        });
+    }
+    let echo = host
+        .echo(
+            address,
+            EchoOptions {
+                timeout: TIMEOUT,
+                ..Default::default()
+            },
+        )
+        .await;
+    let ping_time = match echo {
+        Ok(Echo::Reply { from, time }) if from == address => Some(time),
+        _ => None,
+    };
+    let mut open: Vec<(u16, Duration)> = connects.join_all().await.into_iter().flatten().collect();
+    open.sort_unstable();
+    let (found_by, time) = match ping_time {
+        Some(time) => (FoundBy::Ping, time),
+        None => (FoundBy::Tcp, open.iter().map(|(_, time)| *time).min()?),
+    };
+    let mac = own_mac.or_else(|| {
+        let mac = host.neighbor_mac(address).ok()??;
+        Some(
+            mac.iter()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .join("-"),
+        )
+    });
+    Some(Device {
+        address,
+        mac,
+        response_ms: (time.as_secs_f64() * 10_000.0).round() / 10.0,
+        found_by,
+        open_ports: open.into_iter().map(|(port, _)| port).collect(),
+    })
+}

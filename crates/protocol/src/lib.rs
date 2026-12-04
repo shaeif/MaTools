@@ -13,6 +13,7 @@
 pub mod dhcp;
 pub mod firewall;
 pub mod ip_config;
+pub mod scanner;
 pub mod service;
 pub mod syslog;
 pub mod tftp;
@@ -120,6 +121,16 @@ pub enum Request {
     TftpStart,
     #[serde(rename = "tftp.stop")]
     TftpStop,
+    /// The IP Scanner's state and the devices found by the last scan.
+    #[serde(rename = "scanner.state")]
+    ScannerState,
+    /// Start a scan (stopping one that is running); its settings are saved
+    /// for next time.
+    #[serde(rename = "scanner.start")]
+    ScannerStart(scanner::ScanSettings),
+    /// Stop the running scan, keeping what it found.
+    #[serde(rename = "scanner.stop")]
+    ScannerStop,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -159,6 +170,9 @@ pub enum Reply {
     /// Reply to every TFTP request: the state now.
     #[serde(rename = "tftp.state")]
     TftpState(tftp::TftpState),
+    /// Reply to every scanner request: the state now.
+    #[serde(rename = "scanner.state")]
+    ScannerState(scanner::ScanState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -198,6 +212,15 @@ pub enum Event {
     /// A transfer started, progressed or ended.
     #[serde(rename = "tftp.transfer")]
     TftpTransfer(tftp::Transfer),
+    /// A scan started, stopped or finished.
+    #[serde(rename = "scanner.changed")]
+    ScannerChanged(scanner::ScanState),
+    /// A scan found a device.
+    #[serde(rename = "scanner.found")]
+    ScannerFound(scanner::Device),
+    /// A scan checked more addresses (a few times a second at most).
+    #[serde(rename = "scanner.progress")]
+    ScannerProgress(scanner::ScanProgress),
 }
 
 /// Why a request could not be carried out.

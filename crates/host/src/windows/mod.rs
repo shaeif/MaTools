@@ -5,6 +5,7 @@ mod adapters;
 mod clock;
 mod files;
 mod firewall;
+mod probes;
 mod sockets;
 mod storage;
 

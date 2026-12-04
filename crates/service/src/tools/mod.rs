@@ -7,5 +7,6 @@ pub mod dhcp;
 pub mod ip_config;
 pub mod ping;
 pub mod presets;
+pub mod scanner;
 pub mod syslog;
 pub mod tftp;

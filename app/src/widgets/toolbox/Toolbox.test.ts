@@ -77,7 +77,7 @@ describe('Toolbox', () => {
   it('shows tools that are not built yet as unavailable, and does not open them', async () => {
     const user = userEvent.setup();
     const { window } = renderWidgetWindow(tools.toolbox, 'large');
-    const tile = screen.getByRole('button', { name: 'IP Scanner' });
+    const tile = screen.getByRole('button', { name: 'Port Check' });
 
     expect(tile).toHaveAttribute('aria-disabled', 'true');
     expect(tile).toHaveAccessibleDescription('Not available yet');
