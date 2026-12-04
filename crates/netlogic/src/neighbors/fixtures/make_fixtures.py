@@ -92,6 +92,44 @@ def write(name, frame):
     lines = [h[i:i+64] for i in range(0,len(h),64)]
     open(os.path.join(out,name),'w',newline='\n').write('\n'.join(lines)+'\n')
 
+def fdp_switch():
+    body = ctlv(1, b'icx7150-lab')
+    body += ctlv(2, cdp_addrs([[10,20,0,3]]))
+    body += ctlv(3, b'ethernet1/1/5')
+    body += ctlv(4, b'Switch')
+    body += ctlv(5, b'Version 08.0.95dT213 Compiled on Mar 1 2023')
+    body += ctlv(6, b'ICX7150-48P')
+    head = bytes([1,180])
+    c = checksum(head+b'\x00\x00'+body)
+    payload = b'\xaa\xaa\x03\x00\xe0\x52\x20\x00'+head+struct.pack('!H',c)+body
+    return mac('01:e0:52:cc:cc:cc')+mac('60:9c:9f:12:34:05')+struct.pack('!H',len(payload))+payload
+
+def edp_tlv(t, v): return bytes([0x99, t])+struct.pack('!H', len(v)+4)+v
+
+def edp_switch():
+    machine = mac('00:04:96:aa:bb:00')
+    tlvs = edp_tlv(1, b'x460-core\x00')
+    # Info: slot 0, port 7 (shown 1:8), virtual chassis 0, reserved, version 22.6.1.4, connections.
+    tlvs += edp_tlv(2, struct.pack('!HHH', 0, 7, 0)+bytes(6)+bytes([22,6,1,4])+bytes(16))
+    # VLAN Default, ID 1, IP 10.30.0.2.
+    tlvs += edp_tlv(5, bytes([0x80, 0])+struct.pack('!H',1)+bytes(4)+bytes([10,30,0,2])+b'Default\x00')
+    tlvs += edp_tlv(0, b'')
+    header = bytes([1, 0])+struct.pack('!H', 16+len(tlvs))
+    rest = struct.pack('!H', 17)+struct.pack('!H', 0)+machine+tlvs
+    c = checksum(header+b'\x00\x00'+rest)
+    edp = header+struct.pack('!H', c)+rest
+    payload = b'\xaa\xaa\x03\x00\xe0\x2b\x00\xbb'+edp
+    return mac('00:e0:2b:00:00:00')+mac('00:04:96:aa:bb:08')+struct.pack('!H',len(payload))+payload
+
+def sonmp_switch():
+    hello = bytes([10,40,0,2])+bytes([0,1,7])+bytes([0x3a, 0x0c, 0x03, 1])
+    payload = b'\xaa\xaa\x03\x00\x00\x81\x01\xa2'+hello
+    return mac('01:00:81:00:01:00')+mac('b0:ad:aa:10:01:07')+struct.pack('!H',len(payload))+payload
+
+write('fdp-icx7150.hex', fdp_switch())
+write('edp-x460.hex', edp_switch())
+write('sonmp-vsp.hex', sonmp_switch())
+
 write('lldp-cisco-2960x.hex', lldp_switch())
 write('lldp-minimal-tagged.hex', lldp_minimal(120))
 write('lldp-shutdown.hex', lldp_minimal(0))
