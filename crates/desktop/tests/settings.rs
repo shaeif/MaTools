@@ -52,6 +52,20 @@ fn open_widgets_with_their_place_size_and_pin_are_remembered() {
 }
 
 #[test]
+fn opening_a_tool_that_is_already_open_gives_back_its_widget() {
+    let mut file = SettingsFile::load(fresh_path("already-open"));
+    let (ping, new) = file.open_tool("ping", "large");
+    assert!(new);
+
+    let (again, new_again) = file.open_tool("ping", "small");
+
+    assert_eq!(again, ping);
+    assert!(!new_again);
+    assert_eq!(file.settings().widgets.len(), 1);
+    assert_eq!(file.settings().widgets[0].size, "large");
+}
+
+#[test]
 fn a_closed_widget_is_not_remembered() {
     let path = fresh_path("closed");
     let mut file = SettingsFile::load(path.clone());

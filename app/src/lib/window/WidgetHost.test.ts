@@ -88,9 +88,45 @@ describe('Widget window', () => {
     expect(screen.getByRole('button', { name: 'Apply sample' })).toBeDisabled();
   });
 
+  it('flashes its border when opened again while already open', async () => {
+    const { window } = renderWidgetWindow(sampleTool, 'large');
+    const card = screen.getByRole('region', { name: 'Sample widget' });
+    expect(card).not.toHaveAttribute('data-flash');
+
+    window.flash();
+
+    await vi.waitFor(() => expect(card).toHaveAttribute('data-flash'));
+  });
+
   describe('while open', () => {
     beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      setHidden(false);
+    });
+
+    function setHidden(hidden: boolean) {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => (hidden ? 'hidden' : 'visible'),
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    it('stops checking the service while hidden, and checks again when shown', async () => {
+      const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+      renderWidgetWindow(sampleTool, 'large', { service });
+      await vi.advanceTimersByTimeAsync(100);
+
+      setHidden(true);
+      const whenHidden = service.statusRequests;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(service.statusRequests).toBe(whenHidden);
+
+      setHidden(false);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(service.statusRequests).toBe(whenHidden + 1);
+    });
 
     it('notices when the service stops and starts again', async () => {
       const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });

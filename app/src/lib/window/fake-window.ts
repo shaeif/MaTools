@@ -2,6 +2,7 @@ import type {
   AvailableUpdate,
   DeviceOpen,
   Preferences,
+  ProjectPage,
   SaveFile,
   ThemeChoice,
   WidgetSize,
@@ -19,6 +20,7 @@ export class FakeWidgetWindow implements WidgetWindow {
   private pinned: boolean;
   private preferences: Preferences;
   private listeners = new Set<(preferences: Preferences) => void>();
+  private flashListeners = new Set<() => void>();
 
   /** Every `show(width, height)` call, in order. */
   recordedShows: { width: number; height: number }[] = [];
@@ -30,6 +32,8 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedOpenedFolders: string[] = [];
   hostsFileOpens = 0;
   npcapDownloadOpens = 0;
+  /** Every project page opened in the browser, in order. */
+  recordedProjectPages: ProjectPage[] = [];
   /** How many times installing the update was asked for. */
   updateInstalls = 0;
   private update: AvailableUpdate | null = null;
@@ -88,6 +92,10 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openNpcapDownload(): Promise<void> {
     this.npcapDownloadOpens += 1;
+  }
+
+  async openProjectPage(page: ProjectPage): Promise<void> {
+    this.recordedProjectPages.push(page);
   }
 
   /** The daily check already found this version. */
@@ -162,5 +170,15 @@ export class FakeWidgetWindow implements WidgetWindow {
   onPreferencesChanged(listener: (preferences: Preferences) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** The widget is opened again while already open. */
+  flash(): void {
+    for (const listener of this.flashListeners) listener();
+  }
+
+  onFlash(listener: () => void): () => void {
+    this.flashListeners.add(listener);
+    return () => this.flashListeners.delete(listener);
   }
 }

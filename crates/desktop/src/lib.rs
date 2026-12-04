@@ -5,15 +5,18 @@
 //!   restore at sign-in, last update check) and which widgets open at
 //!   start, and when to look for updates.
 //! - [`appearance`]: the Windows accent colour and keeping widgets on screen.
+//! - [`layout`]: snapping dragged widgets and placing new ones.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
 //! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
 
 pub mod appearance;
+pub mod layout;
 pub mod settings;
 #[cfg(windows)]
 mod windows;
 
 pub use appearance::{Accent, Area, on_screen};
+pub use layout::Rect;
 pub use settings::{
     DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
     ThemeChoice, UPDATE_CHECK_EVERY, update_check_due,
@@ -43,6 +46,19 @@ pub fn run_at_sign_in(exe: &std::path::Path) -> std::io::Result<()> {
     {
         let _ = exe;
         Ok(())
+    }
+}
+
+/// Whether the left mouse button is down: a widget let go is snapped only
+/// once the button is up.
+pub fn left_button_down() -> bool {
+    #[cfg(windows)]
+    {
+        windows::left_button_down()
+    }
+    #[cfg(not(windows))]
+    {
+        false
     }
 }
 

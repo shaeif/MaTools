@@ -8,7 +8,9 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
+use matools_desktop::layout::{self, Rect};
 use matools_desktop::{Accent, Area, OpenWidget, Position, SettingsFile, TOOLBOX, ThemeChoice};
 use serde::Serialize;
 use tauri::{
@@ -18,6 +20,14 @@ use tauri::{
 
 /// Event every widget hears when the preferences change.
 const PREFERENCES_CHANGED: &str = "preferences-changed";
+/// Event a widget hears when it was opened again while already open: it
+/// flashes its border so the eye finds it.
+const WIDGET_FLASH: &str = "widget-flash";
+/// How long a dragged widget must stay still, with the mouse button up,
+/// before it snaps into line.
+const SETTLE: Duration = Duration::from_millis(120);
+/// The About MaTools widget's tool name (see `app/src/widgets/registry.ts`).
+pub const ABOUT: &str = "about";
 
 /// The desktop app's state, shared by every window and the tray.
 pub struct Desktop {
@@ -27,6 +37,8 @@ pub struct Desktop {
     moved: AtomicBool,
     /// Quit was chosen: windows closing now are not closed by the user.
     quitting: AtomicBool,
+    /// The widget moved last, and when: snapped once it settles.
+    last_move: Mutex<Option<(String, Instant)>>,
 }
 
 /// Mirrors `Preferences` in `app/src/lib/window/widget-window.ts`.
@@ -52,6 +64,7 @@ impl Desktop {
             accent: Mutex::new(Accent::current()),
             moved: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
+            last_move: Mutex::new(None),
         }
     }
 
@@ -79,6 +92,14 @@ impl Desktop {
         let mut settings = self.settings();
         change(&mut settings);
         save(&settings);
+    }
+
+    pub fn restore_at_sign_in(&self) -> bool {
+        self.settings().settings().restore_at_sign_in
+    }
+
+    pub fn set_restore_at_sign_in(&self, on: bool) {
+        self.change(|settings| settings.set_restore_at_sign_in(on));
     }
 
     /// When GitHub was last asked for a new version (seconds since 1970).
@@ -139,7 +160,7 @@ pub fn widget_url(tool: &str, size: &str) -> String {
 /// it (`widget_show`).
 pub fn open(app: &AppHandle, widget: &OpenWidget) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(&widget.id) {
-        return window.show();
+        return bring_to_front(&window);
     }
     let url = WebviewUrl::App(widget_url(&widget.tool, &widget.size).into());
     let window = WebviewWindowBuilder::new(app, &widget.id, url)
@@ -162,11 +183,17 @@ pub fn open(app: &AppHandle, widget: &OpenWidget) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether a saved position is still on one of the screens (one may have
-/// been unplugged since).
-fn on_a_screen(app: &AppHandle, position: Position) -> bool {
-    let screens: Vec<Area> = app
-        .available_monitors()
+/// Shows an open widget above other windows and flashes its border.
+fn bring_to_front(window: &WebviewWindow) -> tauri::Result<()> {
+    window.show()?;
+    window.unminimize()?;
+    window.set_focus()?;
+    window.emit_to(window.label(), WIDGET_FLASH, ())
+}
+
+/// The usable area of every screen, without the taskbar.
+fn screens(app: &AppHandle) -> Vec<Area> {
+    app.available_monitors()
         .unwrap_or_default()
         .iter()
         .map(|monitor| {
@@ -178,8 +205,171 @@ fn on_a_screen(app: &AppHandle, position: Position) -> bool {
                 height: area.size.height,
             }
         })
+        .collect()
+}
+
+/// Whether a saved position is still on one of the screens (one may have
+/// been unplugged since).
+fn on_a_screen(app: &AppHandle, position: Position) -> bool {
+    matools_desktop::on_screen(position, &screens(app))
+}
+
+/// The part of a widget window you can see. The outer window is larger: a
+/// frameless window keeps an invisible border around it for its shadow.
+fn rect_of(window: &WebviewWindow) -> Option<Rect> {
+    let position = window.inner_position().ok()?;
+    let size = window.inner_size().ok()?;
+    Some(Rect {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
+/// Moves a widget so the part you can see starts at `spot`.
+fn move_to(window: &WebviewWindow, spot: Position) -> tauri::Result<()> {
+    let outer = window.outer_position()?;
+    let inner = window.inner_position()?;
+    window.set_position(PhysicalPosition::new(
+        spot.x - (inner.x - outer.x),
+        spot.y - (inner.y - outer.y),
+    ))
+}
+
+/// The other widgets on screen, the Toolbox first.
+fn other_widgets(app: &AppHandle, except: &str) -> Vec<Rect> {
+    let desktop = app.state::<Desktop>();
+    let mut windows: Vec<(bool, Rect)> = app
+        .webview_windows()
+        .values()
+        // Shown, or about to be shown where it was saved (widgets being
+        // restored at start-up appear one by one).
+        .filter(|w| {
+            w.label() != except
+                && (w.is_visible().unwrap_or(false)
+                    || desktop
+                        .settings()
+                        .widget(w.label())
+                        .and_then(|widget| widget.position)
+                        .is_some_and(|position| on_a_screen(app, position)))
+        })
+        .filter_map(|w| {
+            let toolbox = desktop
+                .settings()
+                .widget(w.label())
+                .is_some_and(|widget| widget.tool == TOOLBOX);
+            Some((toolbox, rect_of(w)?))
+        })
         .collect();
-    matools_desktop::on_screen(position, &screens)
+    windows.sort_by_key(|(toolbox, _)| !*toolbox);
+    windows.into_iter().map(|(_, rect)| rect).collect()
+}
+
+/// Puts a widget shown for the first time (or whose screen is gone) in a
+/// free place: the Toolbox in the bottom-right corner, others beside the
+/// widgets already open.
+fn place(window: &WebviewWindow) -> tauri::Result<()> {
+    let app = window.app_handle();
+    let (tool, saved) = {
+        let desktop = app.state::<Desktop>();
+        let settings = desktop.settings();
+        match settings.widget(window.label()) {
+            Some(widget) => (widget.tool.clone(), widget.position),
+            None => return Ok(()),
+        }
+    };
+    if saved.is_some_and(|position| on_a_screen(app, position)) {
+        return Ok(());
+    }
+    let size = window.inner_size()?;
+    let spot = if tool == TOOLBOX {
+        app.primary_monitor()?.map(|monitor| {
+            let area = monitor.work_area();
+            layout::corner(
+                size.width,
+                size.height,
+                &Area {
+                    x: area.position.x,
+                    y: area.position.y,
+                    width: area.size.width,
+                    height: area.size.height,
+                },
+            )
+        })
+    } else {
+        layout::place_new(
+            size.width,
+            size.height,
+            &other_widgets(app, window.label()),
+            &screens(app),
+        )
+    };
+    match spot {
+        Some(spot) => move_to(window, spot),
+        None => Ok(()),
+    }
+}
+
+/// Snaps the widget dragged last into line once it has settled and the
+/// mouse button is up. Called often by the housekeeping thread.
+pub fn snap_settled(app: &AppHandle) {
+    let label = {
+        let desktop = app.state::<Desktop>();
+        let mut last = desktop.last_move.lock().unwrap_or_else(|e| e.into_inner());
+        match &*last {
+            Some((_, at)) if at.elapsed() >= SETTLE && !matools_desktop::left_button_down() => {
+                last.take().map(|(label, _)| label)
+            }
+            _ => None,
+        }
+    };
+    let Some(window) = label.and_then(|label| app.get_webview_window(&label)) else {
+        return;
+    };
+    let Some(moving) = rect_of(&window) else {
+        return;
+    };
+    let target = layout::snap(moving, &other_widgets(app, window.label()), &screens(app));
+    if (target.x, target.y) != (moving.x, moving.y)
+        && let Err(error) = move_to(&window, target)
+    {
+        tracing::warn!(%error, "could not snap a widget into line");
+    }
+}
+
+/// Whether any widget is showing.
+pub fn any_visible(app: &AppHandle) -> bool {
+    app.webview_windows()
+        .values()
+        .any(|w| w.is_visible().unwrap_or(false))
+}
+
+/// Hides every widget if any is showing, else shows them all.
+pub fn toggle_all(app: &AppHandle) {
+    if any_visible(app) {
+        hide_all(app);
+    } else {
+        show_all(app);
+    }
+}
+
+/// Brings the Toolbox to the front, opening it if it is closed.
+pub fn open_toolbox(app: &AppHandle) {
+    open_tool(app, TOOLBOX);
+}
+
+/// Opens a tool's large widget, or brings it to the front if it is open.
+pub fn open_tool(app: &AppHandle, tool: &str) {
+    let desktop = app.state::<Desktop>();
+    let mut id = String::new();
+    desktop.change(|settings| id = settings.open_tool(tool, "large").0);
+    let widget = desktop.settings().widget(&id).cloned();
+    if let Some(widget) = widget
+        && let Err(error) = open(app, &widget)
+    {
+        tracing::warn!(%error, tool, "could not open the widget");
+    }
 }
 
 /// Opens a Toolbox widget when none is open, else shows every widget.
@@ -215,6 +405,7 @@ pub fn broadcast_preferences(app: &AppHandle) {
     if let Err(error) = app.emit(PREFERENCES_CHANGED, preferences) {
         tracing::warn!(%error, "could not tell the widgets about new preferences");
     }
+    crate::tray::refresh(app);
 }
 
 /// Keeps the settings in step with what happens to a widget window outside
@@ -233,6 +424,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             // Saved shortly after by the housekeeping thread, not on every
             // step of a drag.
             desktop.moved.store(true, Ordering::SeqCst);
+            *desktop.last_move.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((window.label().to_owned(), Instant::now()));
         }
         WindowEvent::CloseRequested { .. } if !desktop.quitting.load(Ordering::SeqCst) => {
             desktop.change(|settings| settings.widget_closed(window.label()));
@@ -257,6 +450,7 @@ pub fn widget_state(window: WebviewWindow, desktop: tauri::State<'_, Desktop>) -
 pub fn widget_show(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     window
         .set_size(LogicalSize::new(width, height))
+        .and_then(|()| place(&window))
         .and_then(|()| window.show())
         .map_err(|e| e.to_string())
 }
@@ -297,9 +491,10 @@ pub async fn open_widget(
     tool: String,
     size: String,
 ) -> Result<(), String> {
+    // A tool already open is brought to the front, not opened twice.
     let mut widget = None;
     desktop.change(|settings| {
-        let id = settings.widget_opened(&tool, &size);
+        let (id, _) = settings.open_tool(&tool, &size);
         widget = settings.widget(&id).cloned();
     });
     match widget {

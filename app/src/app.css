@@ -24,3 +24,16 @@ button:not(:disabled):active {
     transform: none;
   }
 }
+
+/* Keyboard focus: a 2 px accent ring with a small gap, on every control.
+   Mouse clicks show no ring. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:where(input, select, textarea):focus-visible {
+  outline-offset: 0;
+}
+button:disabled {
+  cursor: default;
+}

@@ -63,6 +63,16 @@ pub(crate) fn set_run_at_sign_in(command: &str) -> io::Result<()> {
     }
 }
 
+/// Whether the left mouse button is down right now, as when a widget is
+/// still being dragged.
+pub(crate) fn left_button_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    // SAFETY: GetAsyncKeyState only reads the key state; any key code is valid.
+    let state = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) };
+    // The high bit is set while the button is down.
+    state < 0
+}
+
 pub(crate) fn start_service() -> io::Result<()> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .map_err(io::Error::other)?;

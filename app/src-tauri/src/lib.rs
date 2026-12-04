@@ -3,7 +3,7 @@
 //! Widget screens (Svelte, in `app/src`) call the Tauri commands in
 //! [`commands`] (the MaTools Service, through `matools-client`) and
 //! [`widgets`] (their own window, through `matools-desktop`). The [`tray`]
-//! icon shows, hides and quits all widgets. [`updates`] looks for a newer
+//! icon (or Ctrl+Alt+M) shows and hides all widgets. [`updates`] looks for a newer
 //! MaTools once a day.
 
 mod commands;
@@ -19,11 +19,16 @@ use std::time::Duration;
 use matools_desktop::{Launch, SettingsFile};
 use matools_logging::Program;
 use tauri::{AppHandle, Manager, RunEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::widgets::Desktop;
 
 /// How often moved widgets are saved and the Windows accent colour checked.
 const HOUSEKEEPING: Duration = Duration::from_secs(1);
+/// Hides or shows every widget, like a left click on the tray icon.
+const TOGGLE_SHORTCUT: &str = "ctrl+alt+m";
+/// How often a dragged widget is checked for having been let go, to snap it.
+const SNAP_CHECK: Duration = Duration::from_millis(60);
 
 pub fn run() {
     let _log = match matools_logging::init(Program::App) {
@@ -43,6 +48,15 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        tray::toggle_widgets(app);
+                    }
+                })
+                .build(),
+        )
         .setup(move |app| {
             start(app.handle(), launch)?;
             Ok(())
@@ -57,6 +71,7 @@ pub fn run() {
             commands::open_folder,
             commands::open_hosts_file,
             commands::open_npcap_download,
+            commands::open_project_page,
             commands::save_file,
             devices::open_device,
             widgets::widget_state,
@@ -90,6 +105,10 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     let settings = SettingsFile::load(app.path().app_config_dir()?.join("settings.json"));
     app.manage(Desktop::new(settings));
     tray::create(app)?;
+    // Another app may own the shortcut already: the tray still works.
+    if let Err(error) = app.global_shortcut().register(TOGGLE_SHORTCUT) {
+        tracing::warn!(%error, "could not set up Ctrl+Alt+M");
+    }
     relay::start(app.clone());
     updates::start(app);
 
@@ -116,9 +135,19 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     let handle = app.clone();
     std::thread::spawn(move || {
         loop {
+            std::thread::sleep(SNAP_CHECK);
+            widgets::snap_settled(&handle);
+        }
+    });
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        loop {
             std::thread::sleep(HOUSEKEEPING);
             let desktop = handle.state::<Desktop>();
             desktop.save_moves();
+            // A widget closed or opened since: Show or Hide in the menu.
+            tray::refresh(&handle);
             if desktop.refresh_accent() {
                 widgets::broadcast_preferences(&handle);
             }

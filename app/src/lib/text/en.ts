@@ -39,6 +39,9 @@ export const en = {
     tools: 'Tools',
     running: 'Running',
     unavailable: 'Not available yet',
+    tip: 'Click the MaTools icon by the clock to hide or show widgets, or press Ctrl+Alt+M.',
+    gotIt: 'Got it',
+    about: 'About MaTools',
     ping: {
       title: 'Allow ping',
       on: 'On',
@@ -957,6 +960,27 @@ export const en = {
     smallVlan: (vlan: number) => `VLAN ${vlan}`,
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
+  about: {
+    title: 'About MaTools',
+    widgetLabel: 'About MaTools widget',
+    name: 'MaTools',
+    version: (version: string) => `Version ${version} · Network toolbox for Windows 11`,
+    madeBy: 'Made by',
+    author: 'Shaeif Thajudheen',
+    summary: 'Free and open source under the GNU GPL v3. No accounts, no analytics, no telemetry.',
+    pages: 'Project pages',
+    opensInBrowser: 'opens in your browser',
+    links: {
+      website: { name: 'Website', where: 'shaeif.github.io' },
+      source: { name: 'Source code', where: 'GitHub' },
+      issues: { name: 'Report a problem', where: 'GitHub Issues' },
+      privacy: { name: 'Privacy', where: 'PRIVACY.md' },
+      licence: { name: 'Licence', where: 'GPL-3.0' },
+    },
+    partsTitle: 'Open-source parts',
+    parts:
+      'Speed Test uses iperf3 (BSD licence) with Cygwin (LGPLv3). Their licences are installed with MaTools.',
+  },
   tools: {
     'ip-config': 'IP Config',
     dhcp: 'DHCP Server',
