@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
+  DeviceOpen,
   Preferences,
   SaveFile,
   ThemeChoice,
@@ -44,6 +45,10 @@ export class TauriWidgetWindow implements WidgetWindow {
 
   saveFile(file: SaveFile): Promise<string | null> {
     return invoke<string | null>('save_file', { ...file });
+  }
+
+  openDevice(open: DeviceOpen): Promise<void> {
+    return invoke('open_device', { open });
   }
 
   openFolder(path: string): Promise<void> {

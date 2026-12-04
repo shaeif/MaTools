@@ -95,6 +95,30 @@ export function parseMask(typed: string): number | null {
   return maskNumber(prefix) === bits ? prefix : null;
 }
 
+/**
+ * An address for the form's subnet that the latest IP Scanner scan tried
+ * and got no answer from (so is likely free): the lowest such address that
+ * isn't the subnet's own, the gateway or the one typed. `null` if the scan
+ * didn't cover the subnet or the form has no valid address and mask.
+ */
+export function freeAddress(
+  form: AddressForm,
+  scan: { unanswered: string[]; devices: { address: string }[] } | undefined,
+): string | null {
+  const ip = parseIpv4(form.ip);
+  const prefix = parseMask(form.mask);
+  if (!scan || ip === null || prefix === null || prefix > 30) return null;
+  const net = network(ip, prefix);
+  const last = broadcast(ip, prefix);
+  const taken = new Set([ip, parseIpv4(form.gateway), ...scan.devices.map((d) => d.address)]);
+  const free = scan.unanswered
+    .filter((a) => parseIpv4(a) === a && !taken.has(a))
+    .map(toNumber)
+    .filter((n) => n > net && n < last && (n & maskNumber(prefix)) >>> 0 === net)
+    .sort((a, b) => a - b);
+  return free.length ? fromNumber(free[0]) : null;
+}
+
 function isHostAddress(address: string): boolean {
   const first = Number(address.split('.')[0]);
   return address !== '0.0.0.0' && first !== 127 && first < 224;

@@ -6,6 +6,7 @@
 //! icon shows, hides and quits all widgets.
 
 mod commands;
+mod devices;
 mod relay;
 mod status;
 mod tray;
@@ -52,6 +53,7 @@ pub fn run() {
             commands::pick_folder,
             commands::open_folder,
             commands::save_file,
+            devices::open_device,
             widgets::widget_state,
             widgets::widget_show,
             widgets::widget_set_pinned,
