@@ -3,13 +3,15 @@
 //! Widget screens (Svelte, in `app/src`) call the Tauri commands in
 //! [`commands`] (the MaTools Service, through `matools-client`) and
 //! [`widgets`] (their own window, through `matools-desktop`). The [`tray`]
-//! icon shows, hides and quits all widgets.
+//! icon shows, hides and quits all widgets. [`updates`] looks for a newer
+//! MaTools once a day.
 
 mod commands;
 mod devices;
 mod relay;
 mod status;
 mod tray;
+mod updates;
 mod widgets;
 
 use std::time::Duration;
@@ -40,6 +42,7 @@ pub fn run() {
             widgets::show_all(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             start(app.handle(), launch)?;
             Ok(())
@@ -64,6 +67,8 @@ pub fn run() {
             widgets::open_widget,
             widgets::set_theme,
             widgets::set_restore_at_sign_in,
+            updates::available_update,
+            updates::install_update,
         ])
         .build(tauri::generate_context!())
         .expect("the desktop app failed to start");
@@ -86,6 +91,7 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     app.manage(Desktop::new(settings));
     tray::create(app)?;
     relay::start(app.clone());
+    updates::start(app);
 
     let widgets = app.state::<Desktop>().widgets_at_start(launch);
     tracing::info!(?launch, count = widgets.len(), "opening widgets");

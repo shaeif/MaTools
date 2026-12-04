@@ -1,16 +1,35 @@
 //! The per-user settings file: which widgets are open and where, the theme
-//! override and the restore-at-sign-in switch.
+//! override, the restore-at-sign-in switch and when updates were last
+//! looked for.
 //!
 //! The desktop app keeps it in the user's app config folder. The file is
 //! versioned ([`SETTINGS_VERSION`]) so later releases can migrate it.
 
 use std::io;
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 /// Bumped when the file's layout changes in a way older code cannot read.
 pub const SETTINGS_VERSION: u32 = 1;
+
+/// How often GitHub is asked for a new version.
+pub const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Whether it is time to ask GitHub for a new version: never asked, a day
+/// since the last time, or the clock was turned back past it.
+pub fn update_check_due(last_check: Option<u64>, now: SystemTime) -> bool {
+    let now = seconds(now);
+    match last_check {
+        None => true,
+        Some(last) => now < last || now - last >= UPDATE_CHECK_EVERY.as_secs(),
+    }
+}
+
+fn seconds(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
 
 /// Tool name of the Toolbox widget.
 pub const TOOLBOX: &str = "toolbox";
@@ -68,6 +87,9 @@ pub struct DesktopSettings {
     pub restore_at_sign_in: bool,
     #[serde(default)]
     pub widgets: Vec<OpenWidget>,
+    /// When GitHub was last asked for a new version, in seconds since 1970.
+    #[serde(default)]
+    pub last_update_check: Option<u64>,
 }
 
 fn on() -> bool {
@@ -81,6 +103,7 @@ impl Default for DesktopSettings {
             theme: ThemeChoice::System,
             restore_at_sign_in: true,
             widgets: Vec::new(),
+            last_update_check: None,
         }
     }
 }
@@ -179,6 +202,11 @@ impl SettingsFile {
 
     pub fn set_restore_at_sign_in(&mut self, on: bool) {
         self.settings.restore_at_sign_in = on;
+    }
+
+    /// Records that GitHub was asked for a new version at `at`.
+    pub fn update_checked(&mut self, at: SystemTime) {
+        self.settings.last_update_check = Some(seconds(at));
     }
 
     /// The widgets to open when the app starts.

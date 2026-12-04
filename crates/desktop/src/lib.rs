@@ -2,7 +2,8 @@
 //! it can be tested and checked for Windows on its own.
 //!
 //! - [`settings`]: the per-user settings file (open widgets, theme override,
-//!   restore at sign-in) and which widgets open at start.
+//!   restore at sign-in, last update check) and which widgets open at
+//!   start, and when to look for updates.
 //! - [`appearance`]: the Windows accent colour and keeping widgets on screen.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
 //! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
@@ -15,7 +16,7 @@ mod windows;
 pub use appearance::{Accent, Area, on_screen};
 pub use settings::{
     DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
-    ThemeChoice,
+    ThemeChoice, UPDATE_CHECK_EVERY, update_check_due,
 };
 
 /// The argument Windows passes when it starts the app at sign-in.

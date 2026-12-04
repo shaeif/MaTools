@@ -60,6 +60,11 @@ pub enum Request {
     /// Which servers are running now.
     #[serde(rename = "service.servers")]
     RunningServers,
+    /// Remembers the running servers so they start again when the service
+    /// next starts, soon (the setup program asks this before an update).
+    /// Replies [`Reply::RunningServers`] with the servers remembered.
+    #[serde(rename = "service.remember_servers")]
+    RememberServers,
     /// The PC's adapters and their address settings.
     #[serde(rename = "ip_config.adapters")]
     IpConfigAdapters,

@@ -8,6 +8,7 @@
 //! Request handling is split by area: [`status`] for the service itself, and
 //! one module per tool under [`tools`].
 
+pub(crate) mod resume;
 pub(crate) mod servers;
 pub mod status;
 pub mod tools;
@@ -35,6 +36,11 @@ pub async fn run(
     let service = Service::new(host);
     service.start_up();
     let listener = transport::Listener::bind(endpoint)?;
+    // Servers running before an update come back once the service is up.
+    tokio::spawn({
+        let service = service.clone();
+        async move { service.resume_servers().await }
+    });
     transport::serve(service, listener, stop).await
 }
 
@@ -98,6 +104,11 @@ impl Service {
             Request::RunningServers => Ok(Reply::RunningServers(
                 matools_protocol::service::RunningServersReply {
                     running: self.servers.running(),
+                },
+            )),
+            Request::RememberServers => Ok(Reply::RunningServers(
+                matools_protocol::service::RunningServersReply {
+                    running: resume::remember(self),
                 },
             )),
             Request::IpConfigAdapters => tools::ip_config::adapters(self)
@@ -259,6 +270,12 @@ impl Service {
     /// Gets the service going: removes firewall rules left by servers that
     /// aren't running, then starts watching (see [`Self::start_watching`]).
     /// Needs a Tokio runtime.
+    /// Starts again the servers that were running when the setup program
+    /// stopped the service for an update (see [`Request::RememberServers`]).
+    pub async fn resume_servers(&self) {
+        resume::resume(self).await;
+    }
+
     pub fn start_up(self: &Arc<Self>) {
         servers::remove_leftover_rules(self);
         self.start_watching();

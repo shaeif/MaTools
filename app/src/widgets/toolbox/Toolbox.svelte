@@ -9,6 +9,7 @@
   import type { WidgetSize } from '../../lib/window/widget-window';
   import { tools } from '../registry';
   import AllowPing from './AllowPing.svelte';
+  import UpdateNotice from './UpdateNotice.svelte';
   import { tiles, type Tile } from './tiles';
 
   // WidgetHost checks the service and shows the not-running and
@@ -66,6 +67,8 @@
     <span>{text.service.connected(service.status.version)}</span>
   {/if}
 </div>
+
+<UpdateNotice />
 
 <ul class="tiles" aria-label={text.toolbox.tools}>
   {#each tiles as tile (tile.id)}

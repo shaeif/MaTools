@@ -81,6 +81,16 @@ impl Desktop {
         save(&settings);
     }
 
+    /// When GitHub was last asked for a new version (seconds since 1970).
+    pub fn last_update_check(&self) -> Option<u64> {
+        self.settings().settings().last_update_check
+    }
+
+    /// Records a check for a new version, and saves it.
+    pub fn update_checked(&self, at: std::time::SystemTime) {
+        self.change(|settings| settings.update_checked(at));
+    }
+
     /// Writes the settings if a widget moved since the last save.
     pub fn save_moves(&self) {
         if self.moved.swap(false, Ordering::SeqCst) {
