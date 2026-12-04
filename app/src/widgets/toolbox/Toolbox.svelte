@@ -59,14 +59,17 @@
   }
 </script>
 
-<div class="service-status" role="status">
-  {#if service.status === undefined}
-    <span class="dot" aria-hidden="true"></span>
-    <span>{text.service.connecting}</span>
-  {:else if service.status.state === 'connected'}
-    <span class="dot ok" aria-hidden="true"></span>
-    <span>{text.service.connected(service.status.version)}</span>
-  {/if}
+<div class="top">
+  <div class="service-status" role="status">
+    {#if service.status === undefined}
+      <span class="dot" aria-hidden="true"></span>
+      <span>{text.service.connecting}</span>
+    {:else if service.status.state === 'connected'}
+      <span class="dot ok" aria-hidden="true"></span>
+      <span>{text.service.connected(service.status.version)}</span>
+    {/if}
+  </div>
+  <button class="about" onclick={() => window.openWidget('about', 'large')}>{text.toolbox.about}</button>
 </div>
 
 <UpdateNotice />
@@ -103,12 +106,17 @@
   {/each}
 </ul>
 <AllowPing />
-<button class="about" onclick={() => window.openWidget('about', 'large')}>{text.toolbox.about}</button>
 <span id={unavailableId} hidden>{text.toolbox.unavailable}</span>
 <span id={runningId} hidden>{text.toolbox.running}</span>
 
 <style>
+  .top {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .service-status {
+    flex: 1;
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -178,7 +186,7 @@
     color: var(--sub);
   }
   .about {
-    align-self: flex-start;
+    flex: none;
     padding: 0;
     border: 0;
     background: none;
