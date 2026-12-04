@@ -114,6 +114,16 @@ impl Service {
             Request::IpConfigDeletePreset(request) => {
                 tools::presets::delete(self, request).map(Reply::IpConfigPresets)
             }
+            Request::FirewallState => tools::firewall::state(self).await.map(Reply::FirewallState),
+            Request::FirewallSetGroup(switch) => tools::firewall::set_group(self, switch)
+                .await
+                .map(Reply::FirewallState),
+            Request::FirewallOpenPort(request) => tools::firewall::open_port(self, request)
+                .await
+                .map(Reply::FirewallState),
+            Request::FirewallClosePort(request) => tools::firewall::close_port(self, request)
+                .await
+                .map(Reply::FirewallState),
             Request::FirewallPing => tools::ping::get(self).await.map(Reply::FirewallPing),
             Request::FirewallSetPing(settings) => tools::ping::set(self, settings)
                 .await
