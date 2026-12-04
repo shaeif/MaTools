@@ -7,6 +7,7 @@ mod files;
 mod firewall;
 mod fixes;
 mod hosts_file;
+mod iperf;
 mod listeners;
 mod probes;
 mod sockets;

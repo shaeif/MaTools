@@ -59,6 +59,7 @@ pub struct Service {
     ports: tools::ports::State,
     traffic: tools::traffic::State,
     wifi: tools::wifi::State,
+    speed: tools::speed::State,
 }
 
 impl Service {
@@ -82,6 +83,7 @@ impl Service {
             ports: Default::default(),
             traffic: Default::default(),
             wifi: Default::default(),
+            speed: Default::default(),
         })
     }
 
@@ -209,6 +211,11 @@ impl Service {
             Request::HostsSave(request) => tools::hosts::save(self, request)
                 .await
                 .map(Reply::HostsSaved),
+            Request::SpeedState => Ok(Reply::SpeedState(tools::speed::state(self))),
+            Request::SpeedRun(request) => tools::speed::run(self, request)
+                .await
+                .map(Reply::SpeedState),
+            Request::SpeedStop => Ok(Reply::SpeedState(tools::speed::stop(self).await)),
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),

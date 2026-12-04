@@ -20,6 +20,7 @@ pub mod ports;
 pub mod quick;
 pub mod scanner;
 pub mod service;
+pub mod speed;
 pub mod syslog;
 pub mod tftp;
 pub mod traffic;
@@ -242,6 +243,17 @@ pub enum Request {
     #[serde(rename = "hosts.save")]
     HostsSave(hosts::SaveRequest),
 
+    /// The latest Speed Test. Replies [`Reply::SpeedState`].
+    #[serde(rename = "speed.state")]
+    SpeedState,
+    /// Starts an iperf3 test, ending any running one; progress follows as
+    /// [`Event::SpeedChanged`]. Replies [`Reply::SpeedState`].
+    #[serde(rename = "speed.run")]
+    SpeedRun(speed::TestRequest),
+    /// Stops the running test. Replies [`Reply::SpeedState`].
+    #[serde(rename = "speed.stop")]
+    SpeedStop,
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -322,6 +334,9 @@ pub enum Reply {
     #[serde(rename = "hosts.saved")]
     HostsSaved(hosts::SaveReply),
 
+    #[serde(rename = "speed.state")]
+    SpeedState(speed::SpeedState),
+
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
 }
@@ -399,6 +414,9 @@ pub enum Event {
     /// The Wi-Fi connection or the networks around changed.
     #[serde(rename = "wifi.changed")]
     WifiChanged(wifi::WifiState),
+    /// A Speed Test started, measured a second, or ended.
+    #[serde(rename = "speed.changed")]
+    SpeedChanged(speed::SpeedState),
 }
 
 /// Why a request could not be carried out.

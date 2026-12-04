@@ -776,6 +776,58 @@ export const en = {
             : 'The hosts file could not be saved.',
     unavailable: 'The hosts file could not be read.',
   },
+  speed: {
+    title: 'Speed Test (iperf3)',
+    widgetLabel: 'Speed Test widget',
+    server: 'Server',
+    port: 'Port',
+    protocol: 'Protocol',
+    time: 'Time',
+    streams: 'Streams',
+    reverse: 'Reverse: server sends to me',
+    needServer: 'Enter the iperf3 server’s address.',
+    badPort: 'The port must be 1 to 65535.',
+    runProblem: (code: string) =>
+      code === 'iperf_missing'
+        ? 'iperf3 is missing from this MaTools installation. Reinstall MaTools.'
+        : code === 'invalid_server'
+          ? 'That is not an address or host name.'
+          : 'The test could not be started.',
+    connecting: 'Connecting…',
+    average: 'average',
+    now: 'now',
+    failed: 'The test failed.',
+    status: {
+      connecting: 'Connecting',
+      running: 'Running',
+      done: 'Done',
+      failed: 'Failed',
+      stopped: 'Stopped',
+    } as Record<string, string>,
+    chart: (count: number, top: string) =>
+      `Throughput per second: ${count} seconds, fastest ${top}`,
+    chartEmpty: 'Throughput per second: no seconds yet',
+    sent: (amount: string) => `Sent ${amount}`,
+    retransmits: (count: number) => `Retransmits ${count}`,
+    lost: (percent: number) =>
+      `Lost ${percent < 0.01 && percent > 0 ? '<0.01' : percent.toFixed(2)}%`,
+    jitter: (ms: number) => `Jitter ${ms.toFixed(2)} ms`,
+    streamCount: (count: number) => (count === 1 ? '1 stream' : `${count} streams`),
+    run: 'Run',
+    runAgain: 'Run again',
+    stop: 'Stop',
+    copy: 'Copy result',
+    copied: 'Result copied',
+    copyHead: (
+      server: string,
+      port: number,
+      protocol: string,
+      seconds: number,
+      streams: number,
+      reverse: boolean,
+    ) =>
+      `iperf3 ${reverse ? 'from' : 'to'} ${server}:${port} (${protocol}, ${seconds} s, ${streams === 1 ? '1 stream' : `${streams} streams`})`,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

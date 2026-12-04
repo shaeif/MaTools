@@ -15,6 +15,7 @@ pub mod files;
 pub mod firewall;
 pub mod fixes;
 pub mod hosts_file;
+pub mod iperf;
 pub mod listeners;
 pub mod probes;
 pub mod sockets;
@@ -33,6 +34,7 @@ pub use files::Files;
 pub use firewall::Firewall;
 pub use fixes::Fixes;
 pub use hosts_file::HostsFile;
+pub use iperf::Iperf;
 pub use listeners::Listeners;
 pub use probes::Probes;
 pub use sockets::Sockets;
@@ -50,6 +52,7 @@ pub trait Host:
     + Firewall
     + Fixes
     + HostsFile
+    + Iperf
     + Listeners
     + Probes
     + Sockets
@@ -68,6 +71,7 @@ impl<T> Host for T where
         + Firewall
         + Fixes
         + HostsFile
+        + Iperf
         + Listeners
         + Probes
         + Sockets

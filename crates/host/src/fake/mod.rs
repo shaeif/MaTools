@@ -10,12 +10,14 @@ mod files;
 mod firewall;
 mod fixes;
 mod hosts_file;
+mod iperf;
 mod listeners;
 mod probes;
 mod sockets;
 mod storage;
 mod wifi;
 
+pub use iperf::IperfScript;
 pub use sockets::SentDatagram;
 
 use std::sync::Mutex;
@@ -60,6 +62,7 @@ struct State {
     rule_group_changes: Vec<(String, crate::firewall::NetworkProfiles, bool)>,
     radio: wifi::Radio,
     hosts: hosts_file::Hosts,
+    iperf: iperf::Iperf3,
 }
 
 impl FakeHost {
@@ -90,6 +93,7 @@ impl FakeHost {
                 rule_group_changes: Vec::new(),
                 radio: Default::default(),
                 hosts: Default::default(),
+                iperf: Default::default(),
             }),
             udp: Default::default(),
             files: Default::default(),
