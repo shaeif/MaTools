@@ -409,6 +409,8 @@ export const en = {
     add: 'Add',
     targets: 'Targets',
     noTargets: 'Add an address or host name to ping it continuously.',
+    noTargetSmall: 'No target yet. Add one in the large Ping widget.',
+    paused: 'Paused',
     trend: (target: string) => `Latency trend for ${target}`,
     averageHint: 'Average reply time',
     loss: (percent: string) => `loss ${percent}`,
