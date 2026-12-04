@@ -1,6 +1,6 @@
 <script lang="ts">
   // The card every widget sits in: title bar (drag to move), Keep on top,
-  // More options, and the screen below. Colours come from the theme
+  // More options, Close, and the screen below. Colours come from the theme
   // variables in app.css.
   import type { Snippet } from 'svelte';
   import { text } from '../text';
@@ -11,6 +11,7 @@
     pinned,
     colours,
     onpin,
+    onclose,
     width,
     height,
     options,
@@ -21,6 +22,8 @@
     /** The theme's CSS variables (`--card: …;`), from lib/window/theme.ts. */
     colours: string;
     onpin: () => void;
+    /** The × at the top right: close this widget. */
+    onclose: () => void;
     width: number;
     height: number;
     /** The More options panel; given a function that closes it and the id it must use. */
@@ -69,6 +72,9 @@
       onclick={() => (optionsOpen = !optionsOpen)}
     >
       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
+    </button>
+    <button class="icon-button close" aria-label={text.widget.close} onclick={onclose}>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
     </button>
   </header>
 
@@ -140,6 +146,15 @@
   .icon-button.on {
     background: var(--soft);
     color: var(--accent-text);
+  }
+  /* Like a Windows title bar's close button. */
+  .icon-button.close:hover {
+    background: #c42b1c;
+    color: #ffffff;
+  }
+  .icon-button.close:active {
+    background: #b22a1b;
+    color: #ffffff;
   }
   .body {
     flex: 1;
