@@ -468,6 +468,34 @@ fn close(handle: HANDLE) {
     let _ = unsafe { IcmpCloseHandle(handle) };
 }
 
+/// Asks Windows to send a connect's SYN once. Otherwise it answers a
+/// refusal (RST) by trying again for about two seconds before saying the
+/// port is closed, and a closed port looks like a silent one. Best effort:
+/// without it, connects still work, just slower to refuse.
+fn no_syn_retries(socket: &tokio::net::TcpSocket) {
+    use std::os::windows::io::AsRawSocket;
+    let parameters = TCP_INITIAL_RTO_PARAMETERS {
+        Rtt: 0,
+        MaxSynRetransmissions: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS as u8,
+    };
+    let mut returned = 0u32;
+    // SAFETY: the socket is open; the parameters outlive the call, which
+    // doesn't use overlapped I/O.
+    unsafe {
+        WSAIoctl(
+            SOCKET(socket.as_raw_socket() as usize),
+            SIO_TCP_INITIAL_RTO,
+            Some(&parameters as *const _ as *const core::ffi::c_void),
+            size_of::<TCP_INITIAL_RTO_PARAMETERS>() as u32,
+            None,
+            0,
+            &mut returned,
+            None,
+            None,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -554,33 +582,5 @@ mod tests {
             .unwrap();
 
         assert_eq!(mac, None);
-    }
-}
-
-/// Asks Windows to send a connect's SYN once. Otherwise it answers a
-/// refusal (RST) by trying again for about two seconds before saying the
-/// port is closed, and a closed port looks like a silent one. Best effort:
-/// without it, connects still work, just slower to refuse.
-fn no_syn_retries(socket: &tokio::net::TcpSocket) {
-    use std::os::windows::io::AsRawSocket;
-    let parameters = TCP_INITIAL_RTO_PARAMETERS {
-        Rtt: 0,
-        MaxSynRetransmissions: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS as u8,
-    };
-    let mut returned = 0u32;
-    // SAFETY: the socket is open; the parameters outlive the call, which
-    // doesn't use overlapped I/O.
-    unsafe {
-        WSAIoctl(
-            SOCKET(socket.as_raw_socket() as usize),
-            SIO_TCP_INITIAL_RTO,
-            Some(&parameters as *const _ as *const core::ffi::c_void),
-            size_of::<TCP_INITIAL_RTO_PARAMETERS>() as u32,
-            None,
-            0,
-            &mut returned,
-            None,
-            None,
-        );
     }
 }
