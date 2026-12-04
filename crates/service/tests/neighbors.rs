@@ -9,7 +9,10 @@ use std::time::Duration;
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
-use matools_protocol::neighbors::{NeighborsState, Protocol, ProtocolsRequest, StartRequest};
+use matools_netlogic::neighbors as neighbors_logic;
+use matools_protocol::neighbors::{
+    AnnounceRequest, NeighborsState, Protocol, ProtocolsRequest, StartRequest,
+};
 use matools_protocol::service::Server;
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use matools_service::Service;
@@ -418,4 +421,122 @@ async fn an_unknown_adapter_is_refused() {
     .unwrap_err();
 
     assert_eq!(refused.code, "adapter_not_found");
+}
+
+fn announce(on: bool) -> Request {
+    Request::NeighborsSetAnnounce(AnnounceRequest { on })
+}
+
+/// The LLDP frames this PC sent, decoded.
+fn announced(host: &FakeHost) -> Vec<neighbors_logic::Announcement> {
+    host.sent_frames()
+        .into_iter()
+        .map(|(adapter, frame)| {
+            assert_eq!(adapter, LAB);
+            neighbors_logic::decode(&frame).expect("an LLDP frame")
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn announcing_sends_this_pc_by_lldp_every_30_seconds_while_listening() {
+    let host = host();
+    let service = Service::new(host.clone());
+    let on = neighbors(&service, announce(true)).await.unwrap();
+    assert!(on.announce);
+    assert!(host.sent_frames().is_empty(), "not listening yet");
+
+    neighbors(&service, start()).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(61)).await;
+
+    let frames = announced(&host);
+    assert_eq!(frames.len(), 3, "at once, then at 30 and 60 s");
+    let pc = &frames[0];
+    assert_eq!(pc.name.as_deref(), Some("LAB-PC"));
+    assert_eq!(pc.port_description.as_deref(), Some("Ethernet"));
+    assert_eq!(pc.source, [0x3c, 0x7c, 0x3f, 0x11, 0x22, 0x33]);
+    assert_eq!(pc.management, [IpAddr::V4(Ipv4Addr::new(192, 168, 50, 23))]);
+    assert_eq!(pc.ttl, 120);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_announcing_on_while_listening_announces_at_once() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(host.sent_frames().is_empty(), "off by default");
+
+    neighbors(&service, announce(true)).await.unwrap();
+
+    assert_eq!(announced(&host).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_announcing_off_or_stopping_tells_the_switch_to_forget_this_pc() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, announce(true)).await.unwrap();
+    neighbors(&service, start()).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    neighbors(&service, announce(false)).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+
+    let ttls: Vec<u16> = announced(&host).iter().map(|a| a.ttl).collect();
+    assert_eq!(ttls, [120, 0], "nothing more once off");
+
+    neighbors(&service, announce(true)).await.unwrap();
+    neighbors(&service, Request::NeighborsStop).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+
+    let ttls: Vec<u16> = announced(&host).iter().map(|a| a.ttl).collect();
+    assert_eq!(ttls, [120, 0, 120, 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn this_pcs_own_announcements_are_not_neighbors() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, announce(true)).await.unwrap();
+    neighbors(&service, start()).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut events = service.subscribe();
+
+    let (_, own) = host.sent_frames().remove(0);
+    host.receive_frame(LAB, &own);
+    host.receive_frame(LAB, &frame(LLDP));
+
+    let state = changed(&mut events).await;
+    assert_eq!(state.neighbors.len(), 1);
+    assert_eq!(state.neighbors[0].name.as_deref(), Some("core-sw-01"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn announcing_is_remembered() {
+    let host = host();
+    let service = Service::new(host.clone());
+    neighbors(&service, announce(true)).await.unwrap();
+
+    let restarted = Service::new(host);
+
+    assert!(
+        neighbors(&restarted, Request::NeighborsState)
+            .await
+            .unwrap()
+            .announce
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_announcement_is_shown() {
+    let host = host();
+    host.set_failing("send_frame");
+    let service = Service::new(host.clone());
+    neighbors(&service, start()).await.unwrap();
+
+    let state = neighbors(&service, announce(true)).await.unwrap();
+
+    assert!(state.listening);
+    assert!(state.error.unwrap().contains("announce"));
 }

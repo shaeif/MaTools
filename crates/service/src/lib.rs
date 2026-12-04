@@ -239,6 +239,9 @@ impl Service {
             Request::NeighborsSetProtocols(request) => Ok(Reply::NeighborsState(
                 tools::neighbors::set_protocols(self, request),
             )),
+            Request::NeighborsSetAnnounce(request) => Ok(Reply::NeighborsState(
+                tools::neighbors::set_announce(self, request).await,
+            )),
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),

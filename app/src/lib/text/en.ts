@@ -911,6 +911,21 @@ export const en = {
           : code === 'mndp_port_in_use'
             ? 'Another program (WinBox?) is using UDP port 5678, and without Npcap that is the only way to listen.'
             : 'Listening could not be started on that adapter.',
+    announce: 'Announce this PC (send LLDP)',
+    announceWhy: 'So the switch shows this PC on its port',
+    announceNeedsNpcap: 'Needs Npcap',
+    actionsFor: (name: string) => `Actions for ${name}`,
+    copySummary: 'Copy summary',
+    openWebUi: 'Open web UI',
+    ping: 'Ping',
+    export: 'Export',
+    csvFilter: 'CSV file',
+    copied: 'Summary copied.',
+    opened: 'Opened in the browser.',
+    pinging: (address: string) => `Pinging ${address} in Ping.`,
+    saved: (path: string) => `Saved ${path}`,
+    actionFailed: 'That didn’t work.',
+    saveFailed: 'The file could not be saved.',
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {

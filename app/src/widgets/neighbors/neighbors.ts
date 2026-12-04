@@ -1,5 +1,6 @@
 // Neighbor Discovery. Mirrors crates/protocol/src/neighbors.rs.
 
+import { csv, csvName as csvFileName } from '../../lib/csv';
 import type { ServiceClient } from '../../lib/service/client';
 
 export type Protocol = 'lldp' | 'cdp' | 'edp' | 'fdp' | 'mndp' | 'sonmp';
@@ -36,6 +37,8 @@ export interface NeighborsState {
   adapter_id: string | null;
   protocols: Protocol[];
   neighbors: Neighbor[];
+  /** This PC announces itself by LLDP while listening (needs Npcap). */
+  announce: boolean;
   error: string | null;
 }
 
@@ -43,6 +46,7 @@ export const STATE = 'neighbors.state';
 export const START = 'neighbors.start';
 export const STOP = 'neighbors.stop';
 export const SET_PROTOCOLS = 'neighbors.set_protocols';
+export const SET_ANNOUNCE = 'neighbors.set_announce';
 export const CHANGED = 'neighbors.changed';
 
 /** The protocols the widget offers, in button order. */
@@ -65,6 +69,10 @@ export function setProtocols(
   protocols: Protocol[],
 ): Promise<NeighborsState> {
   return client.request<NeighborsState>(SET_PROTOCOLS, { protocols });
+}
+
+export function setAnnounce(client: ServiceClient, on: boolean): Promise<NeighborsState> {
+  return client.request<NeighborsState>(SET_ANNOUNCE, { on });
 }
 
 export function onChanged(
@@ -108,4 +116,81 @@ export function heardAgo(at: number, now: number): string {
 /** Seconds left before it expires, never below 0. */
 export function secondsLeft(expires: number, now: number): number {
   return Math.max(0, Math.ceil((expires - now) / 1000));
+}
+
+/** How it is named: its name, else its chassis ID, else its MAC. */
+export function nameOf(neighbor: Neighbor): string {
+  return neighbor.name ?? neighbor.chassis ?? neighbor.mac;
+}
+
+/** The address its web interface is on: its first IPv4 management address,
+ * else its first one. */
+export function webAddress(neighbor: Neighbor): string | null {
+  return neighbor.management.find((a) => !a.includes(':')) ?? neighbor.management[0] ?? null;
+}
+
+/** What is known about it, as labelled lines to paste into a ticket. */
+export function summary(neighbor: Neighbor): string {
+  const lines: [string, string | null][] = [
+    ['Port', neighbor.port_description ?? neighbor.port],
+    ['Management IP', neighbor.management.join(', ') || null],
+    ['Native VLAN', neighbor.native_vlan === null ? null : String(neighbor.native_vlan)],
+    ['Voice VLAN', neighbor.voice_vlan === null ? null : String(neighbor.voice_vlan)],
+    ['Platform', neighbor.platform],
+    ['Software', neighbor.software],
+    ['Capabilities', neighbor.capabilities.join(', ') || null],
+    ['Duplex / speed', duplexSpeed(neighbor)],
+    ['PoE', neighbor.poe],
+    ['Location', neighbor.location],
+    ['MAC', neighbor.mac],
+  ];
+  return [
+    `${nameOf(neighbor)} (via ${via(neighbor.protocols)})`,
+    ...lines.filter(([, value]) => value !== null).map(([label, value]) => `${label}: ${value}`),
+  ].join('\n');
+}
+
+const CSV_COLUMNS = [
+  'Name',
+  'Port',
+  'Port description',
+  'Management IP',
+  'Native VLAN',
+  'Voice VLAN',
+  'Platform',
+  'Software',
+  'Capabilities',
+  'Duplex / speed',
+  'PoE',
+  'Location',
+  'MAC',
+  'Heard by',
+];
+
+/** The neighbors as CSV for Excel. */
+export function toCsv(neighbors: Neighbor[]): string {
+  return csv([
+    CSV_COLUMNS,
+    ...neighbors.map((n) => [
+      nameOf(n),
+      n.port ?? '',
+      n.port_description ?? '',
+      n.management.join(' '),
+      n.native_vlan === null ? '' : String(n.native_vlan),
+      n.voice_vlan === null ? '' : String(n.voice_vlan),
+      n.platform ?? '',
+      n.software ?? '',
+      n.capabilities.join(', '),
+      duplexSpeed(n) ?? '',
+      n.poe ?? '',
+      n.location ?? '',
+      n.mac,
+      via(n.protocols),
+    ]),
+  ]);
+}
+
+/** `neighbors-2026-12-04-0631.csv`, from the local time `at`. */
+export function csvName(at: Date): string {
+  return csvFileName('neighbors', at);
 }

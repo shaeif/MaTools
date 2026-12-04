@@ -204,10 +204,132 @@ fn tenths(value: u16) -> String {
     format!("{}.{}", value / 10, value % 10)
 }
 
+/// How often this PC announces itself, and how long a switch keeps it
+/// (802.1AB's defaults: every 30 s, kept for four times that).
+pub const ANNOUNCE_EVERY_SECONDS: u64 = 30;
+pub const ANNOUNCE_TTL: u16 = 120;
+
+/// What this PC says about itself when it announces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThisPc {
+    /// The adapter's MAC: the frame's source, chassis ID and port ID.
+    pub mac: [u8; 6],
+    pub name: String,
+    /// The adapter's name, e.g. `Ethernet`.
+    pub port_description: String,
+    pub address: Option<Ipv4Addr>,
+}
+
+/// An LLDP frame announcing this PC as a station, kept [`ANNOUNCE_TTL`]
+/// seconds.
+pub fn announcement(pc: &ThisPc) -> Vec<u8> {
+    let mut tlvs = identity_tlvs(pc, ANNOUNCE_TTL);
+    tlv(&mut tlvs, 4, pc.port_description.as_bytes());
+    tlv(&mut tlvs, 5, pc.name.as_bytes());
+    tlv(&mut tlvs, 6, b"MaTools on Windows");
+    // Capabilities and enabled capabilities: station only.
+    tlv(&mut tlvs, 7, &[0x00, 0x80, 0x00, 0x80]);
+    if let Some(address) = pc.address {
+        // Address length (subtype + 4), IPv4, the address, interface
+        // numbering unknown (1) with number 0, and no OID.
+        let mut value = vec![5, 1];
+        value.extend_from_slice(&address.octets());
+        value.extend_from_slice(&[1, 0, 0, 0, 0, 0]);
+        tlv(&mut tlvs, 8, &value);
+    }
+    frame(pc.mac, tlvs)
+}
+
+/// The frame that tells the switch to forget this PC now (time to live 0).
+pub fn shutdown(pc: &ThisPc) -> Vec<u8> {
+    frame(pc.mac, identity_tlvs(pc, 0))
+}
+
+fn identity_tlvs(pc: &ThisPc, ttl: u16) -> Vec<u8> {
+    let mut tlvs = Vec::new();
+    // Chassis ID and port ID, both as a MAC address (subtypes 4 and 3).
+    tlv(&mut tlvs, 1, &[&[4], &pc.mac[..]].concat());
+    tlv(&mut tlvs, 2, &[&[3], &pc.mac[..]].concat());
+    tlv(&mut tlvs, 3, &ttl.to_be_bytes());
+    tlvs
+}
+
+fn tlv(tlvs: &mut Vec<u8>, kind: u16, value: &[u8]) {
+    // 7-bit type, 9-bit length; longer values are cut.
+    let value = &value[..value.len().min(255)];
+    tlvs.extend_from_slice(&((kind << 9) | value.len() as u16).to_be_bytes());
+    tlvs.extend_from_slice(value);
+}
+
+fn frame(source: [u8; 6], mut tlvs: Vec<u8>) -> Vec<u8> {
+    tlv(&mut tlvs, 0, &[]);
+    let mut frame = Vec::with_capacity(14 + tlvs.len());
+    frame.extend_from_slice(&NEAREST_BRIDGE);
+    frame.extend_from_slice(&source);
+    frame.extend_from_slice(&ETHER_TYPE.to_be_bytes());
+    frame.extend_from_slice(&tlvs);
+    // Ethernet's minimum frame, without the checksum the adapter adds.
+    frame.resize(frame.len().max(60), 0);
+    frame
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::neighbors::fixture;
+
+    fn this_pc() -> ThisPc {
+        ThisPc {
+            mac: [0x3c, 0x7c, 0x3f, 0x11, 0x22, 0x33],
+            name: "LAB-PC".into(),
+            port_description: "Ethernet".into(),
+            address: Some(Ipv4Addr::new(192, 168, 50, 23)),
+        }
+    }
+
+    #[test]
+    fn this_pc_is_announced_as_a_station_to_the_nearest_bridge() {
+        let frame = announcement(&this_pc());
+
+        assert_eq!(
+            frame[..23],
+            [
+                // To the nearest bridge, from the adapter, LLDP.
+                0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e, 0x3c, 0x7c, 0x3f, 0x11, 0x22, 0x33, 0x88,
+                0xcc, // Chassis ID: type 1, length 7, MAC subtype 4.
+                0x02, 0x07, 0x04, 0x3c, 0x7c, 0x3f, 0x11, 0x22, 0x33,
+            ]
+        );
+        let a = decode(&frame).unwrap();
+        assert_eq!(a.name.as_deref(), Some("LAB-PC"));
+        assert_eq!(a.port_description.as_deref(), Some("Ethernet"));
+        assert_eq!(a.chassis.as_deref(), Some("3c:7c:3f:11:22:33"));
+        assert_eq!(a.capabilities, ["Station"]);
+        assert_eq!(a.management, [IpAddr::from([192, 168, 50, 23])]);
+        assert_eq!(a.ttl, 120);
+        assert!(frame.ends_with(&[0, 0]), "ends with the end TLV");
+    }
+
+    #[test]
+    fn a_short_announcement_is_padded_to_the_ethernet_minimum() {
+        let pc = ThisPc {
+            address: None,
+            name: "A".into(),
+            port_description: String::new(),
+            ..this_pc()
+        };
+
+        assert_eq!(shutdown(&pc).len(), 60);
+        assert!(announcement(&pc).len() >= 60);
+    }
+
+    #[test]
+    fn the_shutdown_frame_says_forget_this_pc() {
+        let a = decode(&shutdown(&this_pc())).unwrap();
+
+        assert_eq!(a.ttl, 0);
+        assert_eq!(a.chassis.as_deref(), Some("3c:7c:3f:11:22:33"));
+    }
 
     #[test]
     fn a_cisco_switch_announcement_decodes_to_its_details() {

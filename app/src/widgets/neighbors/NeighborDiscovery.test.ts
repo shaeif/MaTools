@@ -8,6 +8,7 @@ import { tools } from '../registry';
 import type { Adapter } from '../ip-config/adapters';
 import {
   CHANGED,
+  SET_ANNOUNCE,
   SET_PROTOCOLS,
   START,
   STATE,
@@ -82,6 +83,7 @@ const idle: NeighborsState = {
   adapter_id: null,
   protocols: ['lldp', 'cdp', 'mndp', 'sonmp'],
   neighbors: [],
+  announce: false,
   error: null,
 };
 
@@ -104,6 +106,12 @@ function open(state: NeighborsState = idle) {
     ...state,
     protocols: (params as { protocols: string[] }).protocols,
   }));
+  service.respond(SET_ANNOUNCE, (params: unknown) => ({
+    ...state,
+    announce: (params as { on: boolean }).on,
+  }));
+  service.respond('ping.state', { targets: [], interval_ms: 1000, running: true });
+  service.respond('ping.add', { targets: [], interval_ms: 1000, running: true });
   const rendered = renderWidgetWindow(tools.neighbors, 'large', { service });
   return { service, window: rendered.window, user: userEvent.setup() };
 }
@@ -290,5 +298,119 @@ describe('Neighbor Discovery', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Listening could not be started on that adapter.',
     );
+  });
+
+  describe('announcing this PC', () => {
+    const announceSwitch = () =>
+      screen.getByRole('button', { name: /Announce this PC \(send LLDP\)/ });
+
+    it('turns announcing on and shows it on', async () => {
+      const { service, user } = open(heard);
+      await waitFor(() => expect(announceSwitch()).toBeEnabled());
+      expect(announceSwitch()).toHaveAttribute('aria-pressed', 'false');
+
+      await user.click(announceSwitch());
+
+      expect(service.recordedRequests.find((r) => r.method === SET_ANNOUNCE)?.params).toEqual({
+        on: true,
+      });
+      await waitFor(() => expect(announceSwitch()).toHaveAttribute('aria-pressed', 'true'));
+    });
+
+    it('needs Npcap', async () => {
+      open({ ...heard, npcap: false });
+
+      await waitFor(() => expect(announceSwitch()).toHaveTextContent('Needs Npcap'));
+      expect(announceSwitch()).toBeDisabled();
+    });
+  });
+
+  describe('neighbor actions', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    it('copies a summary of the chosen neighbor', async () => {
+      const { user } = open(heard);
+      await waitFor(() => expect(button('Copy summary')).toBeEnabled());
+
+      await user.click(button('Copy summary'));
+
+      expect(await navigator.clipboard.readText()).toBe(
+        [
+          'core-sw-01 (via LLDP and CDP)',
+          'Port: GigabitEthernet1/0/12',
+          'Management IP: 192.168.50.2',
+          'Native VLAN: 50',
+          'Voice VLAN: 150',
+          'Platform: cisco WS-C2960X-48FPD-L',
+          'Software: IOS 15.2(7)E8',
+          'Capabilities: Switch, IGMP',
+          'Duplex / speed: Full · 1 Gbps',
+          'PoE: 15.4 W available (LLDP-MED)',
+          'Location: Rack B3, 2nd floor',
+          'MAC: 00:1b:54:aa:bb:8c',
+        ].join('\n'),
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('Summary copied.');
+    });
+
+    it('opens its web interface at its management address', async () => {
+      const { window, user } = open(heard);
+      await waitFor(() => expect(button('Open web UI')).toBeEnabled());
+
+      await user.click(button('Open web UI'));
+
+      expect(window.recordedDeviceOpens).toEqual([
+        { kind: 'browser', address: '192.168.50.2', port: 80, secure: false },
+      ]);
+    });
+
+    it('cannot open or ping a neighbor without a management address', async () => {
+      const { user } = open(heard);
+      await user.click(await screen.findByRole('button', { name: /SEP001122334455/ }));
+
+      expect(button('Open web UI')).toBeDisabled();
+      expect(button('Ping')).toBeDisabled();
+      expect(button('Copy summary')).toBeEnabled();
+    });
+
+    it('pings it in the Ping tool', async () => {
+      const { service, window, user } = open(heard);
+      await waitFor(() => expect(button('Ping')).toBeEnabled());
+
+      await user.click(button('Ping'));
+
+      await waitFor(() =>
+        expect(service.recordedRequests.find((r) => r.method === 'ping.add')?.params).toEqual({
+          target: '192.168.50.2',
+        }),
+      );
+      expect(window.recordedOpens).toEqual([{ tool: 'ping', size: 'large' }]);
+    });
+
+    it('exports every neighbor to CSV', async () => {
+      const { window, user } = open(heard);
+      await waitFor(() => expect(button('Export')).toBeEnabled());
+
+      await user.click(button('Export'));
+
+      const [saved] = window.recordedSaves;
+      expect(saved.name).toMatch(/^neighbors-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
+      expect(saved.contents.split('\r\n')).toEqual([
+        '﻿Name,Port,Port description,Management IP,Native VLAN,Voice VLAN,Platform,Software,Capabilities,Duplex / speed,PoE,Location,MAC,Heard by',
+        'core-sw-01,Gi1/0/12,GigabitEthernet1/0/12,192.168.50.2,50,150,cisco WS-C2960X-48FPD-L,IOS 15.2(7)E8,"Switch, IGMP",Full · 1 Gbps,15.4 W available (LLDP-MED),"Rack B3, 2nd floor",00:1b:54:aa:bb:8c,LLDP and CDP',
+        'SEP001122334455,Port 1,Port 1,,,,Cisco IP Phone 8841,IOS 15.2(7)E8,"Phone, Host",,,,00:11:22:33:44:55,CDP',
+        '',
+      ]);
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Saved C:\\Users\\tech\\Documents\\saved.csv',
+      );
+    });
+
+    it('has nothing to export before any neighbor is heard', async () => {
+      open(idle);
+
+      await waitFor(() => expect(button('Export')).toBeDisabled());
+      expect(button('Copy summary')).toBeDisabled();
+    });
   });
 });
