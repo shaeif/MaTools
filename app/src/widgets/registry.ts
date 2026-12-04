@@ -13,6 +13,8 @@ import DhcpIcon from './dhcp/DhcpIcon.svelte';
 import DhcpMedium from './dhcp/DhcpMedium.svelte';
 import DhcpServer from './dhcp/DhcpServer.svelte';
 import DhcpSmall from './dhcp/DhcpSmall.svelte';
+import Ping from './ping/Ping.svelte';
+import PingIcon from './ping/PingIcon.svelte';
 import IpScanner from './scanner/IpScanner.svelte';
 import ScannerIcon from './scanner/ScannerIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
@@ -57,6 +59,13 @@ export const tools: Record<string, Tool> = {
     label: text.scanner.widgetLabel,
     icon: ScannerIcon,
     sizes: { large: { component: IpScanner, width: 376, height: 612 } },
+  },
+  ping: {
+    id: 'ping',
+    title: text.ping.title,
+    label: text.ping.widgetLabel,
+    icon: PingIcon,
+    sizes: { large: { component: Ping, width: 424, height: 560 } },
   },
   tftp: {
     id: 'tftp',

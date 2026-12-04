@@ -101,6 +101,23 @@ impl Probes for WindowsHost {
         Ok(found)
     }
 
+    fn resolve<'a>(&'a self, name: &'a str) -> BoxFuture<'a, io::Result<Vec<IpAddr>>> {
+        Box::pin(async move {
+            let found: Vec<IpAddr> = tokio::net::lookup_host((name, 0))
+                .await
+                .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?
+                .map(|address| address.ip())
+                .collect();
+            if found.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("no such host {name}"),
+                ));
+            }
+            Ok(found)
+        })
+    }
+
     fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || reverse_dns(address))
@@ -469,6 +486,17 @@ mod tests {
             .reverse_dns(IpAddr::from([192, 0, 2, 1]))
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn localhost_resolves_and_a_made_up_name_does_not() {
+        let host = WindowsHost::new();
+
+        let found = host.resolve("localhost").await.unwrap();
+        let missing = host.resolve("no-such-host.invalid").await.unwrap_err();
+
+        assert!(found.iter().any(|a| a.is_loopback()), "{found:?}");
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

@@ -53,6 +53,7 @@ pub struct Service {
     dhcp: tools::dhcp::State,
     tftp: tools::tftp::State,
     scanner: tools::scanner::State,
+    pings: tools::pings::State,
 }
 
 impl Service {
@@ -70,6 +71,7 @@ impl Service {
             dhcp: Default::default(),
             tftp: Default::default(),
             scanner: Default::default(),
+            pings: Default::default(),
         })
     }
 
@@ -138,6 +140,20 @@ impl Service {
                 .await
                 .map(Reply::ScannerState),
             Request::ScannerStop => Ok(Reply::ScannerState(tools::scanner::stop(self).await)),
+            Request::PingState => Ok(Reply::PingState(tools::pings::state(self))),
+            Request::PingAdd(request) => {
+                tools::pings::add(self, request).await.map(Reply::PingState)
+            }
+            Request::PingRemove(request) => {
+                Ok(Reply::PingState(tools::pings::remove(self, request.id)))
+            }
+            Request::PingSetInterval(request) => {
+                tools::pings::set_interval(self, request.interval_ms).map(Reply::PingState)
+            }
+            Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
+                self,
+                request.running,
+            ))),
         }
     }
 

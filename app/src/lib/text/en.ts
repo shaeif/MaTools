@@ -386,6 +386,32 @@ export const en = {
       other: 'The IP Scanner could not do that. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
+  ping: {
+    title: 'Ping & Traceroute',
+    widgetLabel: 'Ping and traceroute widget',
+    addTarget: 'Add target',
+    targetHint: 'IP or hostname',
+    every: 'Every',
+    add: 'Add',
+    targets: 'Targets',
+    noTargets: 'Add an address or host name to ping it continuously.',
+    trend: (target: string) => `Latency trend for ${target}`,
+    averageHint: 'Average reply time',
+    loss: (percent: string) => `loss ${percent}`,
+    remove: (target: string) => `Remove ${target}`,
+    stopAll: 'Stop all',
+    startAll: 'Start all',
+    copy: 'Copy results',
+    copied: 'Copied',
+    summary: (sent: number, since: string) =>
+      `${sent.toLocaleString('en-US')} sent · started ${since}`,
+    errors: {
+      invalid_target: 'Type an IP address or host name.',
+      unknown_host: 'That host name can’t be found.',
+      invalid_interval: 'Ping every 100 ms to 60 s.',
+      other: 'Ping could not do that. Details are in the MaTools Service log.',
+    } as Record<string, string>,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',
