@@ -3,9 +3,11 @@
 //! server's answers are read from what the fake recorded as sent.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use matools_host::Files;
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
@@ -320,6 +322,52 @@ async fn an_upload_never_replaces_a_file_unless_allowed() {
     assert_eq!(client.receive().await, Packet::Ack { block: 1 });
 
     assert_eq!(host.file(ROOT, "switch1.cfg"), Some(b"new".to_vec()));
+}
+
+#[tokio::test]
+async fn an_upload_that_fails_part_way_keeps_the_file_it_would_replace() {
+    let (host, service) = running_with(TftpSettings {
+        allow_uploads: true,
+        allow_overwrite: true,
+        ..settings()
+    })
+    .await;
+    host.set_file(ROOT, "switch1.cfg", b"old", FakeHost::start_time());
+    let mut client = Client::new(&host);
+    client.send_to_port_69(request(Direction::Write, "switch1.cfg", &[]));
+    assert_eq!(client.receive().await, Packet::Ack { block: 0 });
+    client.send(Packet::Data {
+        block: 1,
+        data: firmware()[..512].to_vec(),
+    });
+    assert_eq!(client.receive().await, Packet::Ack { block: 1 });
+
+    let state = tftp(&service, Request::TftpStop).await.unwrap();
+
+    assert_eq!(state.transfers[0].status, TransferStatus::Failed);
+    assert_eq!(host.file(ROOT, "switch1.cfg"), Some(b"old".to_vec()));
+    assert_eq!(host.list_files(Path::new(ROOT)).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_new_upload_that_fails_part_way_leaves_nothing() {
+    let (host, service) = running_with(TftpSettings {
+        allow_uploads: true,
+        ..settings()
+    })
+    .await;
+    let mut client = Client::new(&host);
+    client.send_to_port_69(request(Direction::Write, "switch1.cfg", &[]));
+    assert_eq!(client.receive().await, Packet::Ack { block: 0 });
+    client.send(Packet::Data {
+        block: 1,
+        data: firmware()[..512].to_vec(),
+    });
+    assert_eq!(client.receive().await, Packet::Ack { block: 1 });
+
+    tftp(&service, Request::TftpStop).await.unwrap();
+
+    assert_eq!(host.list_files(Path::new(ROOT)).unwrap(), vec![]);
 }
 
 #[tokio::test]

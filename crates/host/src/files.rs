@@ -40,14 +40,25 @@ pub trait Files {
         parts: &[String],
     ) -> io::Result<(Box<dyn io::Read + Send>, u64)>;
 
-    /// Creates the file at `parts` under `root`, and its folders. Fails
-    /// with [`io::ErrorKind::AlreadyExists`] if it exists and `overwrite`
-    /// is false, and [`io::ErrorKind::PermissionDenied`] if it leads
-    /// outside `root`.
+    /// Starts writing the file at `parts` under `root`, creating its
+    /// folders. Nothing is replaced until the new file is kept (see
+    /// [`NewFile`]). Fails with [`io::ErrorKind::AlreadyExists`] if the
+    /// file exists and `overwrite` is false, and
+    /// [`io::ErrorKind::PermissionDenied`] if it leads outside `root`.
     fn create_file(
         &self,
         root: &Path,
         parts: &[String],
         overwrite: bool,
-    ) -> io::Result<Box<dyn io::Write + Send>>;
+    ) -> io::Result<Box<dyn NewFile>>;
+}
+
+/// A file being written by [`Files::create_file`]. It takes its place only
+/// when kept; dropped without being kept (a failed or stopped transfer) it
+/// is thrown away, and a file it would have replaced stays as it was.
+pub trait NewFile: io::Write + Send {
+    /// Puts the written file in its place. Fails with
+    /// [`io::ErrorKind::AlreadyExists`] if a file appeared there meanwhile
+    /// and overwriting wasn't allowed.
+    fn keep(self: Box<Self>) -> io::Result<()>;
 }

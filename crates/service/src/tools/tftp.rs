@@ -570,21 +570,15 @@ async fn receive_file(
     context.report(record);
     link.timeout = Duration::from_secs(u64::from(agreed.timeout_seconds));
 
-    let result = receive_blocks(context, link, record, writer.as_mut(), &agreed).await;
-    let flushed = writer.flush();
-    drop(writer);
-    match (result, flushed) {
-        (Ok(()), Ok(())) => Ok(()),
-        (result, flushed) => {
-            // Don't leave half a file behind.
-            let (name, folders) = parts.split_last().expect("checked parts");
-            let folder = folders.iter().fold(root.to_path_buf(), |p, f| p.join(f));
-            let _ = context.host.remove_file(&folder, name);
-            result.and(
-                flushed.map_err(|_| Failure::send(error::DISK_FULL, "The file can't be written")),
-            )
+    // A failed or stopped upload drops `writer`, which throws the new file
+    // away: half a file never replaces a whole one.
+    receive_blocks(context, link, record, writer.as_mut(), &agreed).await?;
+    writer.keep().map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => {
+            Failure::send(error::FILE_EXISTS, "The file already exists")
         }
-    }
+        _ => Failure::send(error::DISK_FULL, "The file can't be written"),
+    })
 }
 
 async fn receive_blocks(

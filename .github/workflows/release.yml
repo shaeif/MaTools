@@ -65,7 +65,7 @@ jobs:
         run: npm ci
       - name: Build the MaTools Service
         run: cargo build -p matools-service --release --target ${{ matrix.target }}
-      # The same placing and fetching as in ci.yml.
+      # The same placing and fetching as in ci.yml (iperf3 is x64 only: see README).
       - name: Place the service for the setup program
         shell: pwsh
         run: |

@@ -55,6 +55,7 @@
           {interrupted.length
             ? t.interrupts(interrupted.map((server) => t.servers[server]).join(', '))
             : t.nothingInterrupted}
+          {t.permission}
         </p>
         <div class="buttons">
           <button class="button primary" onclick={install}>{t.install}</button>

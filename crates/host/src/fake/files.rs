@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use super::FakeHost;
 use crate::Files;
-use crate::files::FileInfo;
+use crate::files::{FileInfo, NewFile};
 
 /// The fake's folders and files.
 #[derive(Debug, Default)]
@@ -20,6 +20,12 @@ pub(super) struct Store {
 }
 
 impl Store {
+    fn exists(&self, folder: &Path, name: &str) -> bool {
+        self.files
+            .get(folder)
+            .is_some_and(|files| files.contains_key(name))
+    }
+
     fn writable(&self, folder: &Path) -> io::Result<()> {
         if self.read_only_folders.iter().any(|f| folder.starts_with(f)) {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
@@ -108,44 +114,56 @@ impl Files for FakeHost {
         root: &Path,
         parts: &[String],
         overwrite: bool,
-    ) -> io::Result<Box<dyn io::Write + Send>> {
+    ) -> io::Result<Box<dyn NewFile>> {
         let (folder, name) = split(root, parts)?;
-        let now = self.state().now;
-        let mut store = self.store();
+        let store = self.store();
         store.writable(&folder)?;
-        let files = store.files.entry(folder.clone()).or_default();
-        if files.contains_key(&name) && !overwrite {
+        if store.exists(&folder, &name) && !overwrite {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         }
-        files.insert(name.clone(), (Vec::new(), now));
-        Ok(Box::new(FakeWriter {
+        Ok(Box::new(FakeNewFile {
             store: self.files.clone(),
             folder,
             name,
+            overwrite,
+            contents: Vec::new(),
+            now: self.state().now,
         }))
     }
 }
 
-/// A file being written: each write lands in the store at once.
-struct FakeWriter {
+/// A file being written: kept aside until kept, then put in the store.
+struct FakeNewFile {
     store: Arc<Mutex<Store>>,
     folder: PathBuf,
     name: String,
+    overwrite: bool,
+    contents: Vec<u8>,
+    now: SystemTime,
 }
 
-impl io::Write for FakeWriter {
+impl io::Write for FakeNewFile {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        let mut store = self.store.lock().expect("fake files");
-        let file = store
-            .files
-            .get_mut(&self.folder)
-            .and_then(|files| files.get_mut(&self.name))
-            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        file.0.extend_from_slice(data);
+        self.contents.extend_from_slice(data);
         Ok(data.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl NewFile for FakeNewFile {
+    fn keep(self: Box<Self>) -> io::Result<()> {
+        let mut store = self.store.lock().expect("fake files");
+        if store.exists(&self.folder, &self.name) && !self.overwrite {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        store
+            .files
+            .entry(self.folder)
+            .or_default()
+            .insert(self.name, (self.contents, self.now));
         Ok(())
     }
 }

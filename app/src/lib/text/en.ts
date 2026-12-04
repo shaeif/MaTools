@@ -57,6 +57,7 @@ export const en = {
       interrupts: (servers: string) =>
         `The MaTools Service restarts, briefly interrupting: ${servers}.`,
       nothingInterrupted: 'No servers are running, so nothing is interrupted.',
+      permission: 'Windows asks for permission, as when MaTools was installed.',
       install: 'Install and restart',
       notNow: 'Not now',
       status: 'Update',

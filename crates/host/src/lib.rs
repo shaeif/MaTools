@@ -32,7 +32,7 @@ pub mod windows;
 
 pub use adapters::Adapters;
 pub use clock::Clock;
-pub use files::Files;
+pub use files::{Files, NewFile};
 pub use firewall::Firewall;
 pub use fixes::Fixes;
 pub use frames::Frames;
