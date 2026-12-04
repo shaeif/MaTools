@@ -13,6 +13,7 @@ pub mod adapters;
 pub mod clock;
 pub mod files;
 pub mod firewall;
+pub mod fixes;
 pub mod listeners;
 pub mod probes;
 pub mod sockets;
@@ -28,6 +29,7 @@ pub use adapters::Adapters;
 pub use clock::Clock;
 pub use files::Files;
 pub use firewall::Firewall;
+pub use fixes::Fixes;
 pub use listeners::Listeners;
 pub use probes::Probes;
 pub use sockets::Sockets;
@@ -38,7 +40,18 @@ pub use storage::Storage;
 /// To add an area: write its trait in a new module, add it to the bounds
 /// here, and implement it for [`fake::FakeHost`] and [`windows::WindowsHost`].
 pub trait Host:
-    Adapters + Clock + Files + Firewall + Listeners + Probes + Sockets + Storage + Send + Sync + 'static
+    Adapters
+    + Clock
+    + Files
+    + Firewall
+    + Fixes
+    + Listeners
+    + Probes
+    + Sockets
+    + Storage
+    + Send
+    + Sync
+    + 'static
 {
 }
 
@@ -47,6 +60,7 @@ impl<T> Host for T where
         + Clock
         + Files
         + Firewall
+        + Fixes
         + Listeners
         + Probes
         + Sockets

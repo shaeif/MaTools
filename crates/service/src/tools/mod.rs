@@ -9,6 +9,7 @@ pub mod ping;
 pub mod pings;
 pub mod ports;
 pub mod presets;
+pub mod quick;
 pub mod scanner;
 pub mod syslog;
 pub mod tftp;

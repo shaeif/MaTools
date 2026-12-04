@@ -8,6 +8,7 @@ mod adapters;
 mod clock;
 mod files;
 mod firewall;
+mod fixes;
 mod listeners;
 mod probes;
 mod sockets;
@@ -37,6 +38,10 @@ struct State {
     adapters: Vec<crate::adapters::Adapter>,
     ipv4_changes: Vec<(String, crate::adapters::Ipv4Settings)>,
     renewals: Vec<String>,
+    releases: Vec<String>,
+    /// Operations that fail, by name (see `set_failing`).
+    failing: Vec<String>,
+    fixes: Vec<String>,
     /// Addresses another device answers on.
     answering: Vec<std::net::Ipv4Addr>,
     /// Stored documents by name.
@@ -62,6 +67,9 @@ impl FakeHost {
                 adapters: Vec::new(),
                 ipv4_changes: Vec::new(),
                 renewals: Vec::new(),
+                releases: Vec::new(),
+                failing: Vec::new(),
+                fixes: Vec::new(),
                 answering: Vec::new(),
                 documents: Default::default(),
                 firewall_rules: Vec::new(),

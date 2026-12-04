@@ -16,7 +16,7 @@ use windows::Win32::NetworkManagement::IpHelper::{
     GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST,
     GetAdaptersAddresses, GetInterfaceInfo, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL,
     IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_DHCP_ENABLED, IP_ADAPTER_INDEX_MAP, IP_INTERFACE_INFO,
-    IpRenewAddress, MIB_IPNET_ROW2, ResolveIpNetEntry2,
+    IpReleaseAddress, IpRenewAddress, MIB_IPNET_ROW2, ResolveIpNetEntry2,
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinSock::{
@@ -88,6 +88,13 @@ impl Adapters for WindowsHost {
                 Ok(())
             }
         }
+    }
+
+    fn release_lease(&self, adapter_id: &str) -> io::Result<()> {
+        let entry = interface_entry(adapter_id)?;
+        // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
+        let result = unsafe { IpReleaseAddress(&entry) };
+        win32(result)
     }
 
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()> {

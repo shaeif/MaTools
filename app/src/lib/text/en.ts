@@ -530,6 +530,35 @@ export const en = {
       other: 'Wake-on-LAN could not do that. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
+  quick: {
+    title: 'Quick Actions',
+    widgetLabel: 'Quick Actions widget',
+    fixNetwork: 'Fix network',
+    fixes: {
+      flush_dns: { title: 'Flush DNS', hint: 'Clear cached names' },
+      renew_dhcp: { title: 'Release / renew', hint: 'New IP from DHCP' },
+      clear_arp: { title: 'Clear ARP cache', hint: 'Forget MAC addresses' },
+      reset_network: { title: 'Reset network', hint: 'Needs a restart' },
+    },
+    working: 'Working…',
+    done: {
+      flush_dns: 'DNS cache flushed',
+      renew_dhcp: (adapters: string[]) => `New address from DHCP for ${adapters.join(', ')}`,
+      clear_arp: 'ARP cache cleared',
+      reset_network: 'Network reset. Restart the PC to finish.',
+    },
+    resetAsk: 'Reset the network settings?',
+    resetWhy:
+      'Winsock and TCP/IP go back to their defaults, including fixed addresses. The PC must restart to finish.',
+    resetConfirm: 'Reset network',
+    cancel: 'Cancel',
+    renewFailed: (detail: string) => `Not every adapter got a new address: ${detail}`,
+    errors: {
+      fix_failed: 'That did not work. Details are in the MaTools Service log.',
+      no_dhcp_adapter: 'No connected adapter gets its address from DHCP.',
+      other: 'Quick Actions could not do that. Details are in the MaTools Service log.',
+    } as Record<string, string>,
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

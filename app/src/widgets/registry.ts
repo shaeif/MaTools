@@ -18,6 +18,8 @@ import PingIcon from './ping/PingIcon.svelte';
 import PingSmall from './ping/PingSmall.svelte';
 import PortCheck from './ports/PortCheck.svelte';
 import PortsIcon from './ports/PortsIcon.svelte';
+import QuickActions from './quick/QuickActions.svelte';
+import QuickIcon from './quick/QuickIcon.svelte';
 import IpScanner from './scanner/IpScanner.svelte';
 import ScannerIcon from './scanner/ScannerIcon.svelte';
 import TftpIcon from './tftp/TftpIcon.svelte';
@@ -88,6 +90,13 @@ export const tools: Record<string, Tool> = {
     label: text.tftp.widgetLabel,
     icon: TftpIcon,
     sizes: { large: { component: TftpServer, width: 376, height: 612 } },
+  },
+  quick: {
+    id: 'quick',
+    title: text.quick.title,
+    label: text.quick.widgetLabel,
+    icon: QuickIcon,
+    sizes: { large: { component: QuickActions, width: 424, height: 620 } },
   },
   wol: {
     id: 'wol',
