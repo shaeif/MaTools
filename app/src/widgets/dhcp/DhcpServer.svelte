@@ -19,6 +19,7 @@
     readForm,
     saveSettings,
     startDhcp,
+    startDhcpAnyway,
     stopDhcp,
     type DhcpForm,
     type DhcpState,
@@ -46,6 +47,7 @@
   let pickedId: string | undefined = $state();
   let form: DhcpForm | undefined = $state();
   let busy = $state(false);
+  let starting = $state(false);
   let error: string | undefined = $state();
   let toast: string | undefined = $state();
 
@@ -126,7 +128,24 @@
     toast = undefined;
     try {
       if (server.running) server = await stopDhcp(client);
-      else if (!dirty || (await save())) server = await startDhcp(client);
+      else if (!dirty || (await save())) {
+        starting = true;
+        server = await startDhcp(client);
+      }
+    } catch (reason) {
+      failed(reason);
+    } finally {
+      busy = false;
+      starting = false;
+    }
+  }
+
+  async function startAnyway() {
+    busy = true;
+    error = undefined;
+    toast = undefined;
+    try {
+      server = await startDhcpAnyway(client);
     } catch (reason) {
       failed(reason);
     } finally {
@@ -212,6 +231,17 @@
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg>
         <span>{t.usesDhcp}</span>
         <button class="link" onclick={() => window.openWidget('ip-config', 'large')}>{t.setIp}</button>
+      </div>
+    {:else if starting}
+      <p class="status" role="status">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="grow">{t.checking}</span>
+      </p>
+    {:else if server?.foreign_server && !server.running}
+      <div class="warning" role="alert">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg>
+        <span>{t.foreign(server.foreign_server)}</span>
+        <button class="link" disabled={!canChange} onclick={startAnyway}>{t.startAnyway}</button>
       </div>
     {:else if server}
       <p class="status">

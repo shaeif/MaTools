@@ -11,6 +11,7 @@ import {
   CHANGED,
   SAVE_SETTINGS,
   START,
+  START_ANYWAY,
   STATE,
   STOP,
   type DhcpSettings,
@@ -55,7 +56,13 @@ const savedLab: DhcpSettings = {
   wins: null,
 };
 
-const fresh: DhcpState = { running: false, settings: null, address: null, active_leases: 0 };
+const fresh: DhcpState = {
+  running: false,
+  settings: null,
+  address: null,
+  active_leases: 0,
+  foreign_server: null,
+};
 
 function serviceWith(state: DhcpState) {
   const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
@@ -104,7 +111,13 @@ describe('DHCP Server', () => {
 
   it('shows the saved settings and what the running server is doing', async () => {
     open(
-      serviceWith({ running: true, settings: savedLab, address: '10.0.50.1', active_leases: 3 }),
+      serviceWith({
+        running: true,
+        settings: savedLab,
+        address: '10.0.50.1',
+        active_leases: 3,
+        foreign_server: null,
+      }),
     );
 
     expect(await screen.findByText('Serving 10.0.50.10 – 50')).toBeInTheDocument();
@@ -168,6 +181,7 @@ describe('DHCP Server', () => {
       settings: savedLab,
       address: '10.0.50.1',
       active_leases: 0,
+      foreign_server: null,
     });
     open(service);
     await waitFor(() => expect(field('Pool start').value).toBe('10.0.50.10'));
@@ -229,6 +243,7 @@ describe('DHCP Server', () => {
       settings: { ...savedLab, pool_start: '10.0.50.100', pool_end: '10.0.50.200' },
       address: '10.0.50.1',
       active_leases: 0,
+      foreign_server: null,
     }));
     open(service);
     await waitFor(() => expect(serverSwitch()).toBeEnabled());
@@ -249,6 +264,7 @@ describe('DHCP Server', () => {
       settings: savedLab,
       address: '10.0.50.1',
       active_leases: 0,
+      foreign_server: null,
     });
     open(service);
     await waitFor(() => expect(serverSwitch()).toBeEnabled());
@@ -266,6 +282,7 @@ describe('DHCP Server', () => {
       settings: savedLab,
       address: '10.0.50.1',
       active_leases: 2,
+      foreign_server: null,
     });
     service.respond(STOP, { ...fresh, settings: savedLab });
     open(service);
@@ -283,12 +300,13 @@ describe('DHCP Server', () => {
       settings: savedLab,
       address: '10.0.50.1',
       active_leases: 0,
+      foreign_server: null,
     };
     const service = serviceWith(running);
     open(service);
     expect(await screen.findByText('0 leases')).toBeInTheDocument();
 
-    service.emit(CHANGED, { ...running, active_leases: 1 });
+    service.emit(CHANGED, { ...running, active_leases: 1, foreign_server: null });
 
     expect(await screen.findByText('1 lease')).toBeInTheDocument();
   });
@@ -309,5 +327,44 @@ describe('DHCP Server', () => {
       ),
     ).toBeInTheDocument();
     expect(serverSwitch()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('checks for another DHCP server first and names it instead of starting', async () => {
+    const service = serviceWith({ ...fresh, settings: savedLab });
+    let answer: (state: DhcpState) => void = () => {};
+    service.respond(START, () => new Promise<DhcpState>((resolve) => (answer = resolve)));
+    open(service);
+    await waitFor(() => expect(serverSwitch()).toBeEnabled());
+
+    await userEvent.click(serverSwitch());
+    expect(await screen.findByText('Checking for other DHCP servers…')).toBeInTheDocument();
+    answer({ ...fresh, settings: savedLab, foreign_server: '10.0.50.254' });
+
+    expect(
+      await screen.findByText(
+        'Another DHCP server (10.0.50.254) answers on this network. Starting this one could hand out clashing addresses.',
+      ),
+    ).toBeInTheDocument();
+    expect(serverSwitch()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('starts anyway when asked', async () => {
+    const service = serviceWith({ ...fresh, settings: savedLab, foreign_server: '10.0.50.254' });
+    service.respond(START_ANYWAY, {
+      running: true,
+      settings: savedLab,
+      address: '10.0.50.1',
+      active_leases: 0,
+      foreign_server: null,
+    });
+    open(service);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
+
+    expect(service.recordedRequests).toContainEqual({ method: START_ANYWAY });
+    expect(service.recordedRequests.map((r) => r.method)).not.toContain(START);
+    await waitFor(() => expect(serverSwitch()).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('button', { name: 'Start anyway' })).not.toBeInTheDocument();
+    expect(screen.getByText('Serving 10.0.50.10 – 50')).toBeInTheDocument();
   });
 });

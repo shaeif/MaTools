@@ -2,16 +2,22 @@
 //! that interface's address). Settings are saved in the `dhcp` document and
 //! leases in `dhcp-leases`, so clients keep their addresses across a restart
 //! of the service or the PC.
+//!
+//! Before starting, the server checks for a Foreign DHCP server: it
+//! broadcasts a DISCOVER from the interface's client port and listens for
+//! anyone else's OFFER. If one answers, it doesn't start until asked to
+//! "start anyway".
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use matools_host::Host;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
-use matools_netlogic::dhcp::packet::{Packet, SERVER_PORT};
+use matools_netlogic::dhcp::packet::{CLIENT_PORT, Packet, SERVER_PORT};
+use matools_netlogic::dhcp::probe;
 use matools_netlogic::dhcp::server::{Config, Lease, Server};
 use matools_netlogic::subnet::{self, Subnet};
 use matools_protocol::dhcp::{DhcpSettings, DhcpState};
@@ -24,6 +30,9 @@ use crate::servers::{self, Events, Opening};
 
 const SETTINGS_DOCUMENT: &str = "dhcp";
 const LEASES_DOCUMENT: &str = "dhcp-leases";
+/// How long the check listens for a Foreign DHCP server. Servers answer a
+/// DISCOVER within a few hundred milliseconds.
+const PROBE_WAIT: Duration = Duration::from_secs(2);
 
 /// What the DHCP Server remembers while the service runs.
 #[derive(Clone, Default)]
@@ -41,11 +50,19 @@ struct Shared {
     engine: Option<Server>,
     /// The address it answers from, while it runs.
     address: Option<Ipv4Addr>,
+    /// The Foreign DHCP server the last check found.
+    foreign: Option<Ipv4Addr>,
+    /// How long the check listens; [`PROBE_WAIT`] unless a test shortens it.
+    probe_wait: Option<Duration>,
 }
 
 impl State {
     fn lock(&self) -> MutexGuard<'_, Shared> {
         self.shared.lock().expect("dhcp")
+    }
+
+    pub(crate) fn set_probe_wait(&self, wait: Duration) {
+        self.lock().probe_wait = Some(wait);
     }
 }
 
@@ -89,6 +106,7 @@ impl Shared {
             settings: self.settings(host),
             address: if running { self.address } else { None },
             active_leases,
+            foreign_server: if running { None } else { self.foreign },
         }
     }
 }
@@ -155,6 +173,10 @@ pub(crate) async fn save_settings(
         let mut shared = service.dhcp.lock();
         let previous = shared.settings(service.host());
         shared.settings = Some(Some(settings.clone()));
+        if previous.as_ref().map(|p| &p.adapter_id) != Some(&settings.adapter_id) {
+            // What the check found was on another interface.
+            shared.foreign = None;
+        }
         previous
     };
     tracing::info!(?settings, "DHCP settings saved");
@@ -183,7 +205,7 @@ pub(crate) async fn save_settings(
         };
         if !reloaded {
             stop(service).await;
-            return start(service).await;
+            return start(service, true).await;
         }
         tracing::info!("DHCP Server reloaded its settings");
     }
@@ -192,7 +214,8 @@ pub(crate) async fn save_settings(
     Ok(now)
 }
 
-pub(crate) async fn start(service: &Service) -> Result<DhcpState, ErrorReply> {
+/// Starts the server; with `check`, only if no Foreign DHCP server answers.
+pub(crate) async fn start(service: &Service, check: bool) -> Result<DhcpState, ErrorReply> {
     let settings = service
         .dhcp
         .lock()
@@ -233,6 +256,25 @@ pub(crate) async fn start(service: &Service) -> Result<DhcpState, ErrorReply> {
         })?;
 
     servers::stop(service, ServerName::Dhcp).await;
+    if check {
+        let ours: Vec<Ipv4Addr> = adapter.addresses.iter().map(|a| a.address).collect();
+        let mac = adapter
+            .mac
+            .as_deref()
+            .and_then(probe::parse_mac)
+            .unwrap_or(probe::FALLBACK_MAC);
+        let wait = service.dhcp.lock().probe_wait.unwrap_or(PROBE_WAIT);
+        let foreign = find_foreign_server(service.host(), address, mac, &ours, wait).await;
+        service.dhcp.lock().foreign = foreign;
+        if let Some(foreign) = foreign {
+            tracing::warn!(%foreign, %address, "a Foreign DHCP server answers; not starting");
+            park(&mut service.dhcp.lock());
+            let now = state(service);
+            service.publish(Event::DhcpChanged(now.clone()));
+            return Ok(now);
+        }
+    }
+    service.dhcp.lock().foreign = None;
     let socket = service
         .host()
         .bind_udp(SocketAddr::from((address, SERVER_PORT)))
@@ -282,7 +324,11 @@ pub(crate) async fn start(service: &Service) -> Result<DhcpState, ErrorReply> {
 
 pub(crate) async fn stop(service: &Service) -> DhcpState {
     servers::stop(service, ServerName::Dhcp).await;
-    park(&mut service.dhcp.lock());
+    {
+        let mut shared = service.dhcp.lock();
+        park(&mut shared);
+        shared.foreign = None;
+    }
     let now = state(service);
     service.publish(Event::DhcpChanged(now.clone()));
     now
@@ -294,6 +340,52 @@ fn park(shared: &mut Shared) {
         shared.leases = Some(engine.leases().to_vec());
     }
     shared.address = None;
+}
+
+/// Broadcasts a DISCOVER from `address` and returns the first other server
+/// that answers within `wait`. If the client port can't be opened, the check
+/// is skipped (logged): the PC's own DHCP client may hold it.
+async fn find_foreign_server(
+    host: &dyn Host,
+    address: Ipv4Addr,
+    mac: [u8; 6],
+    ours: &[Ipv4Addr],
+    wait: Duration,
+) -> Option<Ipv4Addr> {
+    let socket = match host.bind_udp(SocketAddr::from((address, CLIENT_PORT))) {
+        Ok(socket) => socket,
+        Err(error) => {
+            tracing::warn!(%error, %address, "could not check for a Foreign DHCP server");
+            return None;
+        }
+    };
+    let xid = u32::from_be_bytes([mac[2], mac[3], mac[4], mac[5]]) ^ (seconds(host) as u32);
+    let discover = probe::discover(mac, xid).encode();
+    let broadcast = SocketAddr::from((Ipv4Addr::BROADCAST, SERVER_PORT));
+    if let Err(error) = socket.send_to(&discover, broadcast).await {
+        tracing::warn!(%error, %address, "could not send the Foreign DHCP server check");
+        return None;
+    }
+    let listen = async {
+        let mut buffer = vec![0u8; 65_536];
+        loop {
+            let (length, from) = match socket.recv_from(&mut buffer).await {
+                Ok(received) => received,
+                Err(error) => {
+                    tracing::warn!(%error, "the Foreign DHCP server check stopped listening");
+                    return None;
+                }
+            };
+            let SocketAddr::V4(from) = from else { continue };
+            let Ok(reply) = Packet::parse(&buffer[..length]) else {
+                continue;
+            };
+            if let Some(server) = probe::foreign_server(&reply, xid, *from.ip(), ours) {
+                return Some(server);
+            }
+        }
+    };
+    tokio::time::timeout(wait, listen).await.ok().flatten()
 }
 
 /// Answers clients until the socket fails or the server is stopped.

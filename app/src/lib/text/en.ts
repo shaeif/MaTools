@@ -214,6 +214,10 @@ export const en = {
     leases: (count: number) => `${count} ${count === 1 ? 'lease' : 'leases'}`,
     usesDhcp: 'This interface gets its IP from DHCP. Give it a static IP first.',
     setIp: 'Set IP',
+    checking: 'Checking for other DHCP servers…',
+    foreign: (address: string) =>
+      `Another DHCP server (${address}) answers on this network. Starting this one could hand out clashing addresses.`,
+    startAnyway: 'Start anyway',
     sections: 'DHCP sections',
     tabs: { settings: 'Settings' },
     fields: {

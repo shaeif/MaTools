@@ -25,11 +25,14 @@ export interface DhcpState {
   /** This PC's address the server answers from, while running. */
   address: string | null;
   active_leases: number;
+  /** A Foreign DHCP server that answered the check, so the server didn't start. */
+  foreign_server: string | null;
 }
 
 export const STATE = 'dhcp.state';
 export const SAVE_SETTINGS = 'dhcp.save_settings';
 export const START = 'dhcp.start';
+export const START_ANYWAY = 'dhcp.start_anyway';
 export const STOP = 'dhcp.stop';
 export const CHANGED = 'dhcp.changed';
 
@@ -43,6 +46,11 @@ export function saveSettings(client: ServiceClient, settings: DhcpSettings): Pro
 
 export function startDhcp(client: ServiceClient): Promise<DhcpState> {
   return client.request<DhcpState>(START);
+}
+
+/** Starts without checking for a Foreign DHCP server. */
+export function startDhcpAnyway(client: ServiceClient): Promise<DhcpState> {
+  return client.request<DhcpState>(START_ANYWAY);
 }
 
 export function stopDhcp(client: ServiceClient): Promise<DhcpState> {
