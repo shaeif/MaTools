@@ -175,6 +175,9 @@ pub enum Request {
     PortsCheck(ports::PortCheckRequest),
     #[serde(rename = "ports.stop")]
     PortsStop,
+    /// The ports this PC listens on and their programs.
+    #[serde(rename = "ports.listening")]
+    PortsListening,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -229,6 +232,8 @@ pub enum Reply {
     /// Reply to every Port Check request: the check now.
     #[serde(rename = "ports.state")]
     PortsState(ports::PortCheckState),
+    #[serde(rename = "ports.listening")]
+    PortsListening(ports::ListeningReply),
 }
 
 /// Something the service tells every connected app without being asked.

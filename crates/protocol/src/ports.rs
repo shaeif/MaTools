@@ -64,3 +64,25 @@ pub struct PortCheckState {
     /// One per port checked so far, in the order of `ports`.
     pub results: Vec<PortResult>,
 }
+
+/// A port this PC listens on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListeningPort {
+    pub protocol: Transport,
+    /// The local address; `0.0.0.0` or `::` for every address.
+    pub address: IpAddr,
+    pub port: u16,
+    pub pid: u32,
+    /// The program, e.g. `svchost.exe`; `None` if it has ended.
+    pub program: Option<String>,
+    /// Windows services running in that program.
+    pub services: Vec<String>,
+}
+
+/// Reply to `ports.listening`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListeningReply {
+    /// By port, then TCP before UDP, then address, then process; each
+    /// socket once (a program may bind the same one several times).
+    pub ports: Vec<ListeningPort>,
+}
