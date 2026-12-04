@@ -3,6 +3,8 @@
 // "Adding a widget" in the conventions).
 
 import { text } from '../lib/text';
+import DnsIcon from './dns/DnsIcon.svelte';
+import DnsLookup from './dns/DnsLookup.svelte';
 import ExtraIpIcon from './extra-ip/ExtraIpIcon.svelte';
 import ExtraIps from './extra-ip/ExtraIps.svelte';
 import IpConfig from './ip-config/IpConfig.svelte';
@@ -101,6 +103,13 @@ export const tools: Record<string, Tool> = {
     label: text.extraIp.widgetLabel,
     icon: ExtraIpIcon,
     sizes: { large: { component: ExtraIps, width: 424, height: 500 } },
+  },
+  dns: {
+    id: 'dns',
+    title: text.dns.title,
+    label: text.dns.widgetLabel,
+    icon: DnsIcon,
+    sizes: { large: { component: DnsLookup, width: 424, height: 540 } },
   },
   subnet: {
     id: 'subnet',

@@ -7,6 +7,7 @@
 //! the code they test.
 
 pub mod dhcp;
+pub mod dns;
 pub mod html;
 pub mod netbios;
 pub mod oui;

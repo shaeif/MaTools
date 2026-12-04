@@ -9,6 +9,19 @@ use crate::Probes;
 use crate::probes::{Connect, Echo, EchoOptions, UdpAnswer};
 use crate::sockets::BoxFuture;
 
+/// Answers a datagram by what it says.
+type Answer = dyn Fn(&[u8]) -> UdpAnswer + Send + Sync;
+
+/// A scripted UDP server.
+#[derive(Clone)]
+struct Responder(std::sync::Arc<Answer>);
+
+impl std::fmt::Debug for Responder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Responder")
+    }
+}
+
 /// The fake's other devices: who answers what, and how busy the probes got.
 #[derive(Debug, Default)]
 pub(super) struct Network {
@@ -24,6 +37,8 @@ pub(super) struct Network {
     closed_ports: std::collections::HashSet<SocketAddr>,
     /// How UDP ports answer; silent if not here.
     udp_ports: HashMap<SocketAddr, UdpAnswer>,
+    /// UDP servers that answer each datagram by what it says.
+    udp_servers: HashMap<SocketAddr, Responder>,
     /// Every UDP probe sent: where, and what.
     udp_probes: Vec<(SocketAddr, Vec<u8>)>,
     /// The MACs learned for an address, in turn; the last one stays.
@@ -136,6 +151,10 @@ impl Probes for FakeHost {
             tokio::time::sleep(delay).await;
             let mut network = self.network();
             network.udp_probes.push((to, payload.to_vec()));
+            if let Some(Responder(server)) = network.udp_servers.get(&to).cloned() {
+                drop(network);
+                return Ok(server(payload));
+            }
             Ok(network
                 .udp_ports
                 .get(&to)
@@ -232,6 +251,18 @@ impl FakeHost {
     /// UDP datagrams to `address` get this answer (unset: silence).
     pub fn set_udp_port(&self, address: SocketAddr, answer: UdpAnswer) {
         self.network().udp_ports.insert(address, answer);
+    }
+
+    /// UDP datagrams to `address` are answered by `server`, from what they
+    /// say (e.g. a DNS server echoing the query's id).
+    pub fn set_udp_server(
+        &self,
+        address: SocketAddr,
+        server: impl Fn(&[u8]) -> UdpAnswer + Send + Sync + 'static,
+    ) {
+        self.network()
+            .udp_servers
+            .insert(address, Responder(std::sync::Arc::new(server)));
     }
 
     /// Every UDP probe sent, in order: where, and its payload.
