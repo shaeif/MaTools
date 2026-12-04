@@ -22,6 +22,7 @@ pub mod service;
 pub mod syslog;
 pub mod tftp;
 pub mod traffic;
+pub mod wifi;
 pub mod wol;
 
 use serde::{Deserialize, Serialize};
@@ -217,6 +218,21 @@ pub enum Request {
     #[serde(rename = "traffic.public_ip")]
     TrafficPublicIp,
 
+    /// The Wi-Fi connection and the networks around. Replies
+    /// [`Reply::WifiState`].
+    #[serde(rename = "wifi.state")]
+    WifiState,
+    /// Scans for networks, then replies [`Reply::WifiState`].
+    #[serde(rename = "wifi.scan")]
+    WifiScan,
+    /// The saved password of the connected network. Replies
+    /// [`Reply::WifiPassword`].
+    #[serde(rename = "wifi.password")]
+    WifiPassword,
+    /// Leaves the connected network. Replies [`Reply::WifiState`].
+    #[serde(rename = "wifi.disconnect")]
+    WifiDisconnect,
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -286,6 +302,11 @@ pub enum Reply {
     TrafficState(traffic::TrafficState),
     #[serde(rename = "traffic.public_ip")]
     TrafficPublicIp(traffic::PublicIpReply),
+
+    #[serde(rename = "wifi.state")]
+    WifiState(wifi::WifiState),
+    #[serde(rename = "wifi.password")]
+    WifiPassword(wifi::PasswordReply),
 
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
@@ -361,6 +382,9 @@ pub enum Event {
     /// Every adapter's speeds and totals, every second.
     #[serde(rename = "traffic.sample")]
     TrafficSample(traffic::TrafficSample),
+    /// The Wi-Fi connection or the networks around changed.
+    #[serde(rename = "wifi.changed")]
+    WifiChanged(wifi::WifiState),
 }
 
 /// Why a request could not be carried out.

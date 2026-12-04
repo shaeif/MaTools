@@ -34,6 +34,8 @@ import type { Tool } from './tool';
 import Traffic from './traffic/Traffic.svelte';
 import TrafficIcon from './traffic/TrafficIcon.svelte';
 import TrafficSmall from './traffic/TrafficSmall.svelte';
+import Wifi from './wifi/Wifi.svelte';
+import WifiIcon from './wifi/WifiIcon.svelte';
 import Wol from './wol/Wol.svelte';
 import WolIcon from './wol/WolIcon.svelte';
 import Toolbox from './toolbox/Toolbox.svelte';
@@ -123,6 +125,13 @@ export const tools: Record<string, Tool> = {
       small: { component: TrafficSmall, width: 180, height: 180 },
       large: { component: Traffic, width: 424, height: 500 },
     },
+  },
+  wifi: {
+    id: 'wifi',
+    title: text.wifi.title,
+    label: text.wifi.widgetLabel,
+    icon: WifiIcon,
+    sizes: { large: { component: Wifi, width: 424, height: 560 } },
   },
   subnet: {
     id: 'subnet',

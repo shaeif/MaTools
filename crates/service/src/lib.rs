@@ -58,6 +58,7 @@ pub struct Service {
     wol: tools::wol::State,
     ports: tools::ports::State,
     traffic: tools::traffic::State,
+    wifi: tools::wifi::State,
 }
 
 impl Service {
@@ -80,6 +81,7 @@ impl Service {
             wol: Default::default(),
             ports: Default::default(),
             traffic: Default::default(),
+            wifi: Default::default(),
         })
     }
 
@@ -203,6 +205,10 @@ impl Service {
             Request::TrafficPublicIp => tools::traffic::public_ip(self)
                 .await
                 .map(Reply::TrafficPublicIp),
+            Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
+            Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
+            Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),
+            Request::WifiDisconnect => tools::wifi::disconnect(self).await.map(Reply::WifiState),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),
@@ -227,6 +233,7 @@ impl Service {
     pub fn start_watching(self: &Arc<Self>) {
         tools::ip_config::watch(self);
         tools::traffic::watch(self);
+        tools::wifi::watch(self);
     }
 
     /// Receives every event published from now on.

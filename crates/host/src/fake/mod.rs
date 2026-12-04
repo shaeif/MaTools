@@ -13,6 +13,7 @@ mod listeners;
 mod probes;
 mod sockets;
 mod storage;
+mod wifi;
 
 pub use sockets::SentDatagram;
 
@@ -56,6 +57,7 @@ struct State {
     /// Windows' rule groups and the profiles each is enabled on.
     rule_groups: std::collections::HashMap<String, crate::firewall::NetworkProfiles>,
     rule_group_changes: Vec<(String, crate::firewall::NetworkProfiles, bool)>,
+    radio: wifi::Radio,
 }
 
 impl FakeHost {
@@ -84,6 +86,7 @@ impl FakeHost {
                 listeners: Vec::new(),
                 rule_groups: Default::default(),
                 rule_group_changes: Vec::new(),
+                radio: Default::default(),
             }),
             udp: Default::default(),
             files: Default::default(),
