@@ -2,7 +2,7 @@
 
 use std::io;
 
-use windows::Win32::Foundation::VARIANT_TRUE;
+use windows::Win32::Foundation::{VARIANT_BOOL, VARIANT_TRUE};
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule, INetFwRules, NET_FW_ACTION_ALLOW, NET_FW_PROFILE2_DOMAIN,
     NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_IN, NetFwPolicy2, NetFwRule,
@@ -87,6 +87,30 @@ impl Firewall for WindowsHost {
         }
         Ok(())
     }
+
+    fn rule_group_enabled(&self, group: &str, profiles: NetworkProfiles) -> io::Result<bool> {
+        let _com = Com::init();
+        let enabled =
+            unsafe { policy()?.IsRuleGroupEnabled(profile_mask(profiles), &BSTR::from(group)) }?;
+        Ok(enabled.as_bool())
+    }
+
+    fn enable_rule_group(
+        &self,
+        group: &str,
+        profiles: NetworkProfiles,
+        enabled: bool,
+    ) -> io::Result<()> {
+        let _com = Com::init();
+        unsafe {
+            policy()?.EnableRuleGroup(
+                profile_mask(profiles),
+                &BSTR::from(group),
+                VARIANT_BOOL::from(enabled),
+            )
+        }?;
+        Ok(())
+    }
 }
 
 /// COM for the current thread, released when dropped.
@@ -106,11 +130,12 @@ impl Drop for Com {
     }
 }
 
+fn policy() -> io::Result<INetFwPolicy2> {
+    Ok(unsafe { CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER) }?)
+}
+
 fn rules() -> io::Result<INetFwRules> {
-    unsafe {
-        let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
-        Ok(policy.Rules()?)
-    }
+    Ok(unsafe { policy()?.Rules() }?)
 }
 
 fn rule_names(rules: &INetFwRules) -> windows::core::Result<Vec<String>> {

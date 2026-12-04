@@ -76,4 +76,17 @@ pub trait Firewall {
     /// The Network profiles the rules with this name cover together, or
     /// `None` if there are no such rules.
     fn firewall_rule_profiles(&self, name: &str) -> io::Result<Option<NetworkProfiles>>;
+
+    /// Whether a group of Windows' own rules (by its group name, e.g.
+    /// `@FirewallAPI.dll,-28752` for Remote Desktop) is enabled on every
+    /// one of these profiles.
+    fn rule_group_enabled(&self, group: &str, profiles: NetworkProfiles) -> io::Result<bool>;
+
+    /// Enables or disables a group of Windows' own rules on these profiles.
+    fn enable_rule_group(
+        &self,
+        group: &str,
+        profiles: NetworkProfiles,
+        enabled: bool,
+    ) -> io::Result<()>;
 }

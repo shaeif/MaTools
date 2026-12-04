@@ -81,6 +81,17 @@ pub enum Request {
     /// Allow or block ping, for these Network profiles.
     #[serde(rename = "firewall.set_ping")]
     FirewallSetPing(firewall::PingSettings),
+
+    /// Quick Actions' firewall switches and opened ports. Every
+    /// `firewall.*` request below replies [`Reply::FirewallState`].
+    #[serde(rename = "firewall.state")]
+    FirewallState,
+    #[serde(rename = "firewall.set_group")]
+    FirewallSetGroup(firewall::GroupSwitch),
+    #[serde(rename = "firewall.open_port")]
+    FirewallOpenPort(firewall::OpenPort),
+    #[serde(rename = "firewall.close_port")]
+    FirewallClosePort(firewall::ClosePort),
     /// The syslog receiver's state.
     #[serde(rename = "syslog.state")]
     SyslogState,
@@ -209,6 +220,8 @@ pub enum Reply {
     /// Reply to both ping requests: the settings now.
     #[serde(rename = "firewall.ping")]
     FirewallPing(firewall::PingSettings),
+    #[serde(rename = "firewall.state")]
+    FirewallState(firewall::FirewallState),
     /// Reply to `syslog.state`, `start`, `stop` and `set_saving`: the state now.
     #[serde(rename = "syslog.state")]
     SyslogState(syslog::SyslogState),
@@ -265,6 +278,10 @@ pub enum Event {
     /// Ping was allowed or blocked, or its profiles changed.
     #[serde(rename = "firewall.ping_changed")]
     FirewallPingChanged(firewall::PingSettings),
+
+    /// A Quick Actions firewall switch or opened port changed.
+    #[serde(rename = "firewall.changed")]
+    FirewallChanged(firewall::FirewallState),
     /// The syslog receiver started, stopped or moved.
     #[serde(rename = "syslog.changed")]
     SyslogChanged(syslog::SyslogState),

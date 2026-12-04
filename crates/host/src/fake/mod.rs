@@ -51,6 +51,9 @@ struct State {
     firewall_rule_removals: Vec<String>,
     firewall_rule_additions: Vec<crate::firewall::InboundRule>,
     listeners: Vec<crate::listeners::Listener>,
+    /// Windows' rule groups and the profiles each is enabled on.
+    rule_groups: std::collections::HashMap<String, crate::firewall::NetworkProfiles>,
+    rule_group_changes: Vec<(String, crate::firewall::NetworkProfiles, bool)>,
 }
 
 impl FakeHost {
@@ -76,6 +79,8 @@ impl FakeHost {
                 firewall_rule_removals: Vec::new(),
                 firewall_rule_additions: Vec::new(),
                 listeners: Vec::new(),
+                rule_groups: Default::default(),
+                rule_group_changes: Vec::new(),
             }),
             udp: Default::default(),
             files: Default::default(),

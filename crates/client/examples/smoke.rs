@@ -108,6 +108,15 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the listening ports, got {reply:?}").into());
     };
     println!("Listening ports: {}", listening.ports.len());
+    let reply = client.request(Request::FirewallState).await?;
+    let Reply::FirewallState(firewall) = reply else {
+        return Err(format!("expected the firewall state, got {reply:?}").into());
+    };
+    println!(
+        "Firewall groups: {:?}; ports opened: {}",
+        firewall.groups,
+        firewall.open_ports.len()
+    );
     Ok(())
 }
 
