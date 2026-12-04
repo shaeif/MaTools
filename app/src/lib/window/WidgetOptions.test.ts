@@ -66,6 +66,18 @@ describe('Widget options', () => {
     expect(service.recordedStarts).toBe(0);
   });
 
+  it('close the widget with the × at the top right, without stopping anything', async () => {
+    const user = userEvent.setup();
+    const service = new FakeServiceClient();
+    const { window } = renderWidgetWindow(sampleTool, 'large', { service });
+    const titleBar = screen.getByRole('banner');
+
+    await user.click(within(titleBar).getByRole('button', { name: 'Close widget' }));
+
+    expect(window.recordedCloses).toBe(1);
+    expect(service.recordedStarts).toBe(0);
+  });
+
   it('switch restoring widgets at sign-in off', async () => {
     const user = userEvent.setup();
     const { window } = renderWidgetWindow(sampleTool, 'large');

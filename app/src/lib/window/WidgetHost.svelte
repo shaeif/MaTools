@@ -108,6 +108,7 @@
   {pinned}
   {colours}
   onpin={togglePin}
+  onclose={() => window.close()}
   width={screen.width}
   height={screen.height}
 >
