@@ -54,6 +54,7 @@ pub struct Service {
     tftp: tools::tftp::State,
     scanner: tools::scanner::State,
     pings: tools::pings::State,
+    trace: tools::trace::State,
 }
 
 impl Service {
@@ -72,6 +73,7 @@ impl Service {
             tftp: Default::default(),
             scanner: Default::default(),
             pings: Default::default(),
+            trace: Default::default(),
         })
     }
 
@@ -150,6 +152,11 @@ impl Service {
             Request::PingSetInterval(request) => {
                 tools::pings::set_interval(self, request.interval_ms).map(Reply::PingState)
             }
+            Request::TraceState => Ok(Reply::TraceState(tools::trace::state(self))),
+            Request::TraceStart(request) => tools::trace::start(self, request)
+                .await
+                .map(Reply::TraceState),
+            Request::TraceStop => Ok(Reply::TraceState(tools::trace::stop(self).await)),
             Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
                 self,
                 request.running,

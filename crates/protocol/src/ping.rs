@@ -71,3 +71,44 @@ pub struct PingState {
     /// In the order added.
     pub targets: Vec<PingTarget>,
 }
+
+/// Hops tried when no other number is chosen.
+pub const DEFAULT_MAX_HOPS: u8 = 30;
+/// The most hops a trace may try.
+pub const MAX_HOPS: u8 = 64;
+
+/// The request to trace the route to a target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TraceRequest {
+    /// An IP address or a host name.
+    pub target: String,
+    /// Hops tried before giving up (1 to [`MAX_HOPS`]).
+    pub max_hops: u8,
+}
+
+/// One step of the route.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hop {
+    /// Its distance: 1 is the first router.
+    pub ttl: u8,
+    /// Who answered; `None` for a hop that didn't reply.
+    pub address: Option<IpAddr>,
+    /// Its reverse DNS name, once known.
+    pub name: Option<String>,
+    pub time_ms: Option<f64>,
+}
+
+/// The latest trace. Reply to the trace requests and the
+/// [`crate::Event::TraceChanged`] event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TraceState {
+    pub running: bool,
+    /// As typed; `None` before the first trace.
+    pub target: Option<String>,
+    pub address: Option<IpAddr>,
+    pub max_hops: u8,
+    /// In order, from the first router.
+    pub hops: Vec<Hop>,
+    /// The target answered: the last hop is the target.
+    pub reached: bool,
+}

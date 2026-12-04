@@ -146,6 +146,14 @@ pub enum Request {
     /// Stop all (or start all again).
     #[serde(rename = "ping.set_running")]
     PingSetRunning(ping::SetRunning),
+    /// The latest traceroute.
+    #[serde(rename = "trace.state")]
+    TraceState,
+    /// Trace the route to a target (stopping a trace that is running).
+    #[serde(rename = "trace.start")]
+    TraceStart(ping::TraceRequest),
+    #[serde(rename = "trace.stop")]
+    TraceStop,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -191,6 +199,9 @@ pub enum Reply {
     /// Reply to every ping request: the targets now.
     #[serde(rename = "ping.state")]
     PingState(ping::PingState),
+    /// Reply to every trace request: the trace now.
+    #[serde(rename = "trace.state")]
+    TraceState(ping::TraceState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -246,6 +257,9 @@ pub enum Event {
     /// A target was pinged: how it stands now.
     #[serde(rename = "ping.result")]
     PingResult(ping::PingTarget),
+    /// A trace started, found a hop or its name, or ended.
+    #[serde(rename = "trace.changed")]
+    TraceChanged(ping::TraceState),
 }
 
 /// Why a request could not be carried out.
