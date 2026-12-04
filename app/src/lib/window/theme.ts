@@ -34,6 +34,8 @@ const light: ThemeColours = {
   'warn-soft': '#FFF4CE',
   'warn-text': '#5C4400',
   'plain-soft': '#EDEDED',
+  /** Upload in graphs (download is the accent). */
+  upload: '#C25E00',
 };
 
 const dark: ThemeColours = {
@@ -63,6 +65,7 @@ const dark: ThemeColours = {
   'warn-soft': '#433519',
   'warn-text': '#FCE100',
   'plain-soft': '#3A3A3A',
+  upload: '#F7A35C',
 };
 
 /** Whether the widget is drawn dark: the user's choice, else Windows'. */

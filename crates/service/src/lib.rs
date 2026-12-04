@@ -57,6 +57,7 @@ pub struct Service {
     trace: tools::trace::State,
     wol: tools::wol::State,
     ports: tools::ports::State,
+    traffic: tools::traffic::State,
 }
 
 impl Service {
@@ -78,6 +79,7 @@ impl Service {
             trace: Default::default(),
             wol: Default::default(),
             ports: Default::default(),
+            traffic: Default::default(),
         })
     }
 
@@ -197,6 +199,10 @@ impl Service {
             Request::DnsLookup(request) => tools::dns::lookup(self, request)
                 .await
                 .map(Reply::DnsLookup),
+            Request::TrafficState => Ok(Reply::TrafficState(tools::traffic::state(self))),
+            Request::TrafficPublicIp => tools::traffic::public_ip(self)
+                .await
+                .map(Reply::TrafficPublicIp),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),
@@ -220,6 +226,7 @@ impl Service {
     /// watchers stop when the service is dropped.
     pub fn start_watching(self: &Arc<Self>) {
         tools::ip_config::watch(self);
+        tools::traffic::watch(self);
     }
 
     /// Receives every event published from now on.
@@ -235,6 +242,7 @@ impl Service {
     /// Tells connected apps the service is going away. Call before exiting.
     pub fn shutdown(&self) {
         tracing::info!("service stopping");
+        tools::traffic::save_now(self);
         self.publish(Event::ServiceStopping);
     }
 

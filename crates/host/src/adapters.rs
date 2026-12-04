@@ -44,6 +44,15 @@ pub struct Adapter {
     pub dns_automatic: bool,
 }
 
+/// The bytes an adapter has moved since Windows started counting (at
+/// start-up, or when the adapter was reset).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ByteCounters {
+    pub adapter_id: String,
+    pub received: u64,
+    pub sent: u64,
+}
+
 /// How an adapter gets its IPv4 address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddressSettings {
@@ -92,6 +101,9 @@ pub trait Adapters {
 
     /// Asks the DHCP server for a new lease for the adapter.
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()>;
+
+    /// Every adapter's byte counters, in the order of [`Adapters::adapters`].
+    fn byte_counters(&self) -> io::Result<Vec<ByteCounters>>;
 
     /// Whether a device answers ARP for `address` on the adapter's network.
     fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool>;

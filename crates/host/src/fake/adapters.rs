@@ -3,7 +3,9 @@ use std::net::Ipv4Addr;
 
 use super::FakeHost;
 use crate::Adapters;
-use crate::adapters::{Adapter, AddressSettings, DnsSettings, Ipv4Interface, Ipv4Settings};
+use crate::adapters::{
+    Adapter, AddressSettings, ByteCounters, DnsSettings, Ipv4Interface, Ipv4Settings,
+};
 
 impl Adapters for FakeHost {
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
@@ -75,6 +77,22 @@ impl Adapters for FakeHost {
         Ok(())
     }
 
+    fn byte_counters(&self) -> io::Result<Vec<ByteCounters>> {
+        let state = self.state();
+        Ok(state
+            .adapters
+            .iter()
+            .map(|a| {
+                let (received, sent) = state.counters.get(&a.id).copied().unwrap_or_default();
+                ByteCounters {
+                    adapter_id: a.id.clone(),
+                    received,
+                    sent,
+                }
+            })
+            .collect())
+    }
+
     fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool> {
         let mut state = self.state();
         find(&mut state.adapters, adapter_id)?;
@@ -93,6 +111,19 @@ impl FakeHost {
     /// Replaces the PC's adapters.
     pub fn set_adapters(&self, adapters: Vec<Adapter>) {
         self.state().adapters = adapters;
+    }
+
+    /// The adapter moved these many more bytes.
+    pub fn add_traffic(&self, adapter_id: &str, received: u64, sent: u64) {
+        let mut state = self.state();
+        let counters = state.counters.entry(adapter_id.to_string()).or_default();
+        counters.0 += received;
+        counters.1 += sent;
+    }
+
+    /// The adapter's counters start again from zero (Windows restarted).
+    pub fn reset_counters(&self, adapter_id: &str) {
+        self.state().counters.remove(adapter_id);
     }
 
     /// The PC's adapters now.

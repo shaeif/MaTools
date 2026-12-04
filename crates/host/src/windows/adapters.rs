@@ -14,9 +14,9 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::NetworkManagement::IpHelper::{
     GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST,
-    GetAdaptersAddresses, GetInterfaceInfo, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL,
+    GetAdaptersAddresses, GetIfEntry2, GetInterfaceInfo, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL,
     IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_DHCP_ENABLED, IP_ADAPTER_INDEX_MAP, IP_INTERFACE_INFO,
-    IpReleaseAddress, IpRenewAddress, MIB_IPNET_ROW2, ResolveIpNetEntry2,
+    IpReleaseAddress, IpRenewAddress, MIB_IF_ROW2, MIB_IPNET_ROW2, ResolveIpNetEntry2,
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinSock::{
@@ -29,7 +29,7 @@ use windows::core::{HSTRING, PWSTR};
 use super::WindowsHost;
 use crate::Adapters;
 use crate::adapters::{
-    Adapter, AddressSettings, DnsSettings, Ipv4Interface, Ipv4Settings, LinkStatus,
+    Adapter, AddressSettings, ByteCounters, DnsSettings, Ipv4Interface, Ipv4Settings, LinkStatus,
 };
 
 impl Adapters for WindowsHost {
@@ -124,6 +124,33 @@ impl Adapters for WindowsHost {
         // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
         let result = unsafe { IpRenewAddress(&entry) };
         win32(result)
+    }
+
+    fn byte_counters(&self) -> io::Result<Vec<ByteCounters>> {
+        let mut adapters = Vec::new();
+        for_each_adapter(|raw| {
+            // SAFETY: Windows fills AdapterName; the union's struct form is
+            // always filled.
+            let id = unsafe { raw.AdapterName.to_string() }.unwrap_or_default();
+            adapters.push((id, unsafe { raw.Anonymous1.Anonymous.IfIndex }));
+        })?;
+        let mut counters = Vec::with_capacity(adapters.len());
+        for (adapter_id, index) in adapters {
+            let mut row = MIB_IF_ROW2 {
+                InterfaceIndex: index,
+                ..Default::default()
+            };
+            // SAFETY: `row` names the interface; Windows fills the rest.
+            if unsafe { GetIfEntry2(&mut row) } != ERROR_SUCCESS {
+                continue; // gone since it was listed
+            }
+            counters.push(ByteCounters {
+                adapter_id,
+                received: row.InOctets,
+                sent: row.OutOctets,
+            });
+        }
+        Ok(counters)
     }
 
     fn address_answers(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<bool> {

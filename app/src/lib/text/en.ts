@@ -676,6 +676,27 @@ export const en = {
       other: 'The lookup did not work. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
+  traffic: {
+    title: 'Traffic',
+    widgetLabel: 'Traffic widget',
+    adapter: 'Adapter',
+    download: 'Download',
+    upload: 'Upload',
+    graph: (down: string, up: string) =>
+      `Traffic over the last 60 seconds: download ${down}, upload ${up}`,
+    minuteAgo: '60 s ago',
+    now: 'now',
+    receivedToday: 'Received today',
+    sentToday: 'Sent today',
+    publicIp: 'Public IP',
+    showPublicIp: 'Show public IP',
+    asking: 'Asking…',
+    publicIpUnknown: 'The public IP could not be found.',
+    localIp: 'Local IP',
+    copyPublicIp: 'Copy public IP',
+    copied: 'Public IP copied',
+    everySecond: 'Updates every second',
+  },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
     'ip-config': 'IP Config',

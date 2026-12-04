@@ -39,6 +39,8 @@ struct State {
     ipv4_changes: Vec<(String, crate::adapters::Ipv4Settings)>,
     renewals: Vec<String>,
     releases: Vec<String>,
+    /// Bytes received and sent by adapter id.
+    counters: std::collections::HashMap<String, (u64, u64)>,
     /// Operations that fail, by name (see `set_failing`).
     failing: Vec<String>,
     fixes: Vec<String>,
@@ -71,6 +73,7 @@ impl FakeHost {
                 ipv4_changes: Vec::new(),
                 renewals: Vec::new(),
                 releases: Vec::new(),
+                counters: Default::default(),
                 failing: Vec::new(),
                 fixes: Vec::new(),
                 answering: Vec::new(),
