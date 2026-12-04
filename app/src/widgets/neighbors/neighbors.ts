@@ -46,7 +46,7 @@ export const SET_PROTOCOLS = 'neighbors.set_protocols';
 export const CHANGED = 'neighbors.changed';
 
 /** The protocols the widget offers, in button order. */
-export const PROTOCOLS: Protocol[] = ['lldp', 'cdp', 'edp', 'fdp', 'sonmp'];
+export const PROTOCOLS: Protocol[] = ['lldp', 'cdp', 'edp', 'fdp', 'mndp', 'sonmp'];
 
 export function neighborsState(client: ServiceClient): Promise<NeighborsState> {
   return client.request<NeighborsState>(STATE);

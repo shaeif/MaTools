@@ -1,5 +1,7 @@
 //! Neighbor Discovery: listens on one adapter for the announcements
-//! switches and other devices send (through Npcap), and keeps the table of
+//! switches and other devices send (through Npcap, and MNDP on UDP 5678
+//! through an ordinary socket, so MikroTiks are heard even without Npcap),
+//! and keeps the table of
 //! neighbors heard, merged across protocols and expired after their time to
 //! live. It is one of the service's servers, so it keeps listening when the
 //! widget is closed. The adapter and protocols are kept in the `neighbors`
@@ -7,12 +9,15 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
 
 use matools_host::Host;
+use matools_host::firewall::RuleProtocol;
 use matools_host::frames::Capture;
-use matools_netlogic::neighbors::{self, Neighbor as Heard, Protocol as Kind, Table};
+use matools_host::sockets::UdpSocket;
+use matools_netlogic::neighbors::{self, Neighbor as Heard, Protocol as Kind, Table, mndp};
 use matools_protocol::neighbors::{
     DEFAULT_PROTOCOLS, Neighbor, NeighborsState, Protocol, ProtocolsRequest, StartRequest,
 };
@@ -75,6 +80,16 @@ impl Shared {
         })
     }
 
+    /// Adds what a neighbor announced, if its protocol is on.
+    fn hear(&mut self, host: &dyn Host, announcement: neighbors::Announcement) -> bool {
+        let protocol = protocol(announcement.protocol);
+        if !self.settings(host).protocols.contains(&protocol) {
+            return false;
+        }
+        self.table.hear(announcement, now_ms(host));
+        true
+    }
+
     fn snapshot(&mut self, host: &dyn Host) -> NeighborsState {
         self.table.expire(now_ms(host));
         let settings = self.settings(host).clone();
@@ -104,38 +119,61 @@ pub(crate) async fn start(
     service: &Service,
     request: StartRequest,
 ) -> Result<NeighborsState, ErrorReply> {
-    let adapter_id = crate::tools::ip_config::adapters(service)
+    let adapter = crate::tools::ip_config::adapters(service)
         .await?
         .adapters
         .into_iter()
         .find(|a| a.id.eq_ignore_ascii_case(&request.adapter_id))
-        .map(|a| a.id)
         .ok_or_else(|| ErrorReply {
             code: "adapter_not_found".into(),
             detail: format!("no adapter {}", request.adapter_id),
         })?;
-    if !service.host().npcap_installed() {
-        return Err(ErrorReply {
-            code: "npcap_missing".into(),
-            detail: "Npcap is not installed".into(),
-        });
-    }
+    let adapter_id = adapter.id;
+    // MNDP is heard on the adapter's address; with none, on every adapter.
+    let address = adapter.addresses.first().map(|a| a.address);
     servers::stop(service, Server::Neighbors).await;
-    let host = service.host_handle();
-    let capture = {
+    let capture = if service.host().npcap_installed() {
+        let host = service.host_handle();
         let adapter_id = adapter_id.clone();
-        tokio::task::spawn_blocking(move || host.capture_frames(&adapter_id))
+        let capture = tokio::task::spawn_blocking(move || host.capture_frames(&adapter_id))
             .await
             .unwrap_or_else(|error| Err(io::Error::other(error)))
-    }
-    .map_err(|error| ErrorReply {
-        code: if error.kind() == io::ErrorKind::NotFound {
-            "npcap_missing".into()
-        } else {
-            "capture_failed".into()
-        },
-        detail: error.to_string(),
-    })?;
+            .map_err(|error| ErrorReply {
+                code: if error.kind() == io::ErrorKind::NotFound {
+                    "npcap_missing".into()
+                } else {
+                    "capture_failed".into()
+                },
+                detail: error.to_string(),
+            })?;
+        Some(capture)
+    } else {
+        None
+    };
+    let local = SocketAddr::from((address.unwrap_or(Ipv4Addr::UNSPECIFIED), mndp::PORT));
+    let (socket, note) = match service.host().bind_udp(local) {
+        Ok(socket) => (Some(socket), None),
+        Err(error) if capture.is_none() => {
+            return Err(ErrorReply {
+                code: if error.kind() == io::ErrorKind::AddrInUse {
+                    "mndp_port_in_use".into()
+                } else {
+                    "listen_failed".into()
+                },
+                detail: error.to_string(),
+            });
+        }
+        Err(error) => {
+            tracing::warn!(%error, "could not listen for MNDP");
+            (
+                None,
+                Some(format!(
+                    "MikroTik neighbors (MNDP) can't be heard: another program is using UDP port {}.",
+                    mndp::PORT
+                )),
+            )
+        }
+    };
     {
         let host = service.host();
         let mut shared = service.neighbors.lock();
@@ -148,25 +186,24 @@ pub(crate) async fn start(
             shared.table.clear();
         }
         shared.listening = true;
-        shared.error = None;
+        shared.error = note;
     }
+    let opening = Opening {
+        protocols: if socket.is_some() {
+            vec![RuleProtocol::Udp(mndp::PORT)]
+        } else {
+            Vec::new()
+        },
+        address,
+    };
     let listening = listen(
         capture,
+        socket,
         service.neighbors.clone(),
         service.host_handle(),
         service.events_handle(),
     );
-    if let Err(error) = servers::start(
-        service,
-        Server::Neighbors,
-        Opening {
-            protocols: Vec::new(),
-            address: None,
-        },
-        listening,
-    )
-    .await
-    {
+    if let Err(error) = servers::start(service, Server::Neighbors, opening, listening).await {
         service.neighbors.lock().listening = false;
         return Err(error);
     }
@@ -211,9 +248,11 @@ fn publish(service: &Service) -> NeighborsState {
     now
 }
 
-/// Hears frames until the capture ends, dropping neighbors as they expire.
+/// Hears frames until the capture ends (and MNDP datagrams until the
+/// socket fails), dropping neighbors as they expire.
 async fn listen(
-    mut capture: Capture,
+    mut capture: Option<Capture>,
+    mut socket: Option<Box<dyn UdpSocket>>,
     state: State,
     host: Arc<dyn Host>,
     events: Events,
@@ -225,7 +264,7 @@ async fn listen(
     };
     loop {
         tokio::select! {
-            frame = capture.frames.recv() => {
+            frame = next_frame(&mut capture) => {
                 let Some(frame) = frame else {
                     let mut shared = state.lock();
                     shared.listening = false;
@@ -237,12 +276,34 @@ async fn listen(
                     continue;
                 };
                 let mut shared = state.lock();
-                let protocol = protocol(announcement.protocol);
-                if !shared.settings(host.as_ref()).protocols.contains(&protocol) {
-                    continue;
+                if shared.hear(host.as_ref(), announcement) {
+                    publish(&mut shared);
                 }
-                shared.table.hear(announcement, now_ms(host.as_ref()));
-                publish(&mut shared);
+            }
+            datagram = next_datagram(socket.as_deref()) => {
+                let (data, from) = match datagram {
+                    Ok(datagram) => datagram,
+                    Err(error) => {
+                        tracing::warn!(%error, "MNDP listening failed");
+                        socket = None;
+                        let mut shared = state.lock();
+                        shared.error = Some(format!("MikroTik neighbors (MNDP) can't be heard: {error}"));
+                        if capture.is_none() {
+                            shared.listening = false;
+                            publish(&mut shared);
+                            return Err(error);
+                        }
+                        publish(&mut shared);
+                        continue;
+                    }
+                };
+                let Some(announcement) = mndp::decode(&data, Some(from.ip())) else {
+                    continue;
+                };
+                let mut shared = state.lock();
+                if shared.hear(host.as_ref(), announcement) {
+                    publish(&mut shared);
+                }
             }
             _ = expiry.tick() => {
                 let mut shared = state.lock();
@@ -252,6 +313,25 @@ async fn listen(
             }
         }
     }
+}
+
+/// The next captured frame; never, without a capture.
+async fn next_frame(capture: &mut Option<Capture>) -> Option<Vec<u8>> {
+    match capture {
+        Some(capture) => capture.frames.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The next datagram on the MNDP port; never, without the socket.
+async fn next_datagram(socket: Option<&dyn UdpSocket>) -> io::Result<(Vec<u8>, SocketAddr)> {
+    let Some(socket) = socket else {
+        return std::future::pending().await;
+    };
+    let mut buffer = vec![0; 2048];
+    let (length, from) = socket.recv_from(&mut buffer).await?;
+    buffer.truncate(length);
+    Ok((buffer, from))
 }
 
 fn now_ms(host: &dyn Host) -> u64 {

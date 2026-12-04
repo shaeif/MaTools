@@ -901,14 +901,16 @@ export const en = {
     location: 'Location',
     npcapMissing: 'Npcap is not installed',
     npcapWhy:
-      'Windows lets programs read switch announcements (LLDP, CDP and others) only through the Npcap driver. MaTools may not include it, so install it from its official site. Every other tool works without it.',
+      'Windows lets programs read switch announcements (LLDP, CDP and others) only through the Npcap driver. MaTools may not include it, so install it from its official site. MikroTik neighbors (MNDP) are still heard without it, and every other tool works.',
     npcapDownload: 'Download Npcap',
     problem: (code: string) =>
       code === 'npcap_missing'
         ? 'Npcap is not installed.'
         : code === 'adapter_not_found'
           ? 'That adapter is no longer there.'
-          : 'Listening could not be started on that adapter.',
+          : code === 'mndp_port_in_use'
+            ? 'Another program (WinBox?) is using UDP port 5678, and without Npcap that is the only way to listen.'
+            : 'Listening could not be started on that adapter.',
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {
