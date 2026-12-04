@@ -8,3 +8,4 @@ pub mod ip_config;
 pub mod ping;
 pub mod presets;
 pub mod syslog;
+pub mod tftp;

@@ -14,6 +14,8 @@
     COMMON_OPTIONS,
     defaultForm,
     dhcpLeases,
+    onShowRequest,
+    takeShowRequest,
     dhcpState,
     formFromSettings,
     onDhcpChanged,
@@ -59,7 +61,7 @@
   let starting = $state(false);
   let error: string | undefined = $state();
   let toast: string | undefined = $state();
-  let tab: 'settings' | 'options' | 'leases' = $state('settings');
+  let tab: 'settings' | 'options' | 'leases' = $state(takeShowRequest() ?? 'settings');
   let leases: LeaseInfo[] = $state([]);
   let now = $state(Date.now());
   /** The option being added: a common code, or 'other'. */
@@ -277,6 +279,7 @@
 
   onMount(() => {
     const stops = [
+      onShowRequest((next) => (tab = next)),
       onDhcpChanged(client, (next) => {
         server = next;
         refreshLeases();

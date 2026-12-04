@@ -17,6 +17,8 @@ pub(super) struct Udp {
     bound: HashMap<SocketAddr, mpsc::UnboundedSender<Datagram>>,
     in_use: Vec<SocketAddr>,
     sent: Vec<SentDatagram>,
+    /// The last port handed out for port 0.
+    last_ephemeral: u16,
 }
 
 /// A datagram the service sent.
@@ -28,8 +30,18 @@ pub struct SentDatagram {
 }
 
 impl Sockets for FakeHost {
-    fn bind_udp(&self, local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
+    fn bind_udp(&self, mut local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
         let mut udp = self.udp.lock().expect("fake udp");
+        if local.port() == 0 {
+            // Like Windows: a free port from the dynamic range.
+            loop {
+                udp.last_ephemeral = udp.last_ephemeral.max(49_151).wrapping_add(1).max(49_152);
+                local.set_port(udp.last_ephemeral);
+                if !udp.bound.contains_key(&local) && !udp.in_use.contains(&local) {
+                    break;
+                }
+            }
+        }
         if udp.in_use.contains(&local) || udp.bound.contains_key(&local) {
             return Err(io::Error::new(
                 io::ErrorKind::AddrInUse,

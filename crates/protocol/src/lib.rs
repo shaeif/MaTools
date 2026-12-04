@@ -15,6 +15,7 @@ pub mod firewall;
 pub mod ip_config;
 pub mod service;
 pub mod syslog;
+pub mod tftp;
 
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +109,17 @@ pub enum Request {
     /// The leases in use now.
     #[serde(rename = "dhcp.leases")]
     DhcpLeases,
+    /// The TFTP Server's state and recent transfers.
+    #[serde(rename = "tftp.state")]
+    TftpState,
+    /// Save the TFTP Server's settings; a running server uses them at once.
+    #[serde(rename = "tftp.save_settings")]
+    TftpSaveSettings(tftp::TftpSettings),
+    /// Start serving with the saved settings.
+    #[serde(rename = "tftp.start")]
+    TftpStart,
+    #[serde(rename = "tftp.stop")]
+    TftpStop,
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -144,6 +156,9 @@ pub enum Reply {
     DhcpState(dhcp::DhcpState),
     #[serde(rename = "dhcp.leases")]
     DhcpLeases(dhcp::LeasesReply),
+    /// Reply to every TFTP request: the state now.
+    #[serde(rename = "tftp.state")]
+    TftpState(tftp::TftpState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -177,6 +192,12 @@ pub enum Event {
     /// lease.
     #[serde(rename = "dhcp.changed")]
     DhcpChanged(dhcp::DhcpState),
+    /// The TFTP Server started, stopped or its settings changed.
+    #[serde(rename = "tftp.changed")]
+    TftpChanged(tftp::TftpState),
+    /// A transfer started, progressed or ended.
+    #[serde(rename = "tftp.transfer")]
+    TftpTransfer(tftp::Transfer),
 }
 
 /// Why a request could not be carried out.
