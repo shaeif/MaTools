@@ -457,6 +457,21 @@ export const en = {
   ports: {
     title: 'Port Check',
     widgetLabel: 'Port checker widget',
+    sections: 'Port checks',
+    tabs: { check: 'Check a port', listen: 'Listening on this PC' },
+    filter: 'Filter',
+    filterHint: 'Port or program',
+    show: 'Show',
+    both: 'TCP + UDP',
+    refresh: 'Refresh',
+    listeningPorts: 'Listening ports',
+    loadingListening: 'Reading the ports this PC listens on…',
+    noneMatch: 'No listening port matches.',
+    listenFailed: 'The listening ports could not be read. Details are in the MaTools Service log.',
+    listeningCount: (shown: number, total: number) =>
+      shown === total
+        ? `${total} listening ${total === 1 ? 'port' : 'ports'}`
+        : `${shown} of ${total} listening ports`,
     host: 'Host',
     ports: 'Ports',
     portsHint: 'Ports or ranges, like 80, 443, 8000-8010',

@@ -8,6 +8,7 @@ mod adapters;
 mod clock;
 mod files;
 mod firewall;
+mod listeners;
 mod probes;
 mod sockets;
 mod storage;
@@ -44,6 +45,7 @@ struct State {
     firewall_rules: Vec<(String, crate::firewall::NetworkProfiles)>,
     firewall_rule_removals: Vec<String>,
     firewall_rule_additions: Vec<crate::firewall::InboundRule>,
+    listeners: Vec<crate::listeners::Listener>,
 }
 
 impl FakeHost {
@@ -65,6 +67,7 @@ impl FakeHost {
                 firewall_rules: Vec::new(),
                 firewall_rule_removals: Vec::new(),
                 firewall_rule_additions: Vec::new(),
+                listeners: Vec::new(),
             }),
             udp: Default::default(),
             files: Default::default(),

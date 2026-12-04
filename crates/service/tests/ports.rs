@@ -196,3 +196,88 @@ async fn what_cannot_be_checked_is_refused() {
         assert_eq!(ports(&service, request).await.unwrap_err().code, code);
     }
 }
+
+#[tokio::test]
+async fn the_ports_this_pc_listens_on_are_listed_with_their_programs() {
+    use matools_host::listeners::{Listener, Protocol};
+    use matools_protocol::ports::ListeningPort;
+    let host = Arc::new(FakeHost::new());
+    let listener =
+        |protocol, address: &str, port, pid, program: &str, services: &[&str]| Listener {
+            protocol,
+            address: ip(address),
+            port,
+            pid,
+            program: Some(program.into()),
+            services: services.iter().map(|s| s.to_string()).collect(),
+        };
+    host.set_listening(&[
+        listener(
+            Protocol::Udp,
+            "0.0.0.0",
+            514,
+            900,
+            "matools-service.exe",
+            &["MaTools Service"],
+        ),
+        listener(
+            Protocol::Tcp,
+            "0.0.0.0",
+            3389,
+            1200,
+            "svchost.exe",
+            &["Remote Desktop Services"],
+        ),
+        listener(Protocol::Tcp, "::", 445, 4, "System", &[]),
+        listener(Protocol::Tcp, "0.0.0.0", 445, 4, "System", &[]),
+        listener(Protocol::Udp, "0.0.0.0", 445, 4, "System", &[]),
+        // mDNS: two programs, one with two identical sockets.
+        listener(Protocol::Udp, "0.0.0.0", 5353, 700, "chrome.exe", &[]),
+        listener(
+            Protocol::Udp,
+            "0.0.0.0",
+            5353,
+            300,
+            "svchost.exe",
+            &["DNS Client"],
+        ),
+        listener(Protocol::Udp, "0.0.0.0", 5353, 700, "chrome.exe", &[]),
+    ]);
+    let service = Service::new(host);
+
+    let Reply::PortsListening(reply) = service.handle(Request::PortsListening).await.unwrap()
+    else {
+        panic!("expected the listening ports");
+    };
+
+    let order: Vec<(u16, Transport, IpAddr)> = reply
+        .ports
+        .iter()
+        .map(|p| (p.port, p.protocol, p.address))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            (445, Transport::Tcp, ip("0.0.0.0")),
+            (445, Transport::Tcp, ip("::")),
+            (445, Transport::Udp, ip("0.0.0.0")),
+            (514, Transport::Udp, ip("0.0.0.0")),
+            (3389, Transport::Tcp, ip("0.0.0.0")),
+            (5353, Transport::Udp, ip("0.0.0.0")),
+            (5353, Transport::Udp, ip("0.0.0.0")),
+        ]
+    );
+    assert_eq!(reply.ports[5].pid, 300);
+    assert_eq!(reply.ports[6].pid, 700, "each socket once");
+    assert_eq!(
+        reply.ports[4],
+        ListeningPort {
+            protocol: Transport::Tcp,
+            address: ip("0.0.0.0"),
+            port: 3389,
+            pid: 1200,
+            program: Some("svchost.exe".into()),
+            services: vec!["Remote Desktop Services".into()],
+        }
+    );
+}

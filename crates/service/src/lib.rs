@@ -172,6 +172,7 @@ impl Service {
                 .await
                 .map(Reply::PortsState),
             Request::PortsStop => Ok(Reply::PortsState(tools::ports::stop(self).await)),
+            Request::PortsListening => tools::ports::listening(self).map(Reply::PortsListening),
             Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
                 self,
                 request.running,

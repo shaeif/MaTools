@@ -92,3 +92,37 @@ export function describeResult(result: PortResult, protocol: Transport): string 
   if (result.status === 'closed') return what + (protocol === 'tcp' ? t.refused : t.unreachable);
   return what + (protocol === 'tcp' ? t.noReply : t.noReplyUdp);
 }
+
+/** A port this PC listens on. */
+export interface ListeningPort {
+  protocol: Transport;
+  address: string;
+  port: number;
+  pid: number;
+  program: string | null;
+  services: string[];
+}
+
+export const LISTENING = 'ports.listening';
+
+export async function listening(client: ServiceClient): Promise<ListeningPort[]> {
+  return (await client.request<{ ports: ListeningPort[] }>(LISTENING)).ports;
+}
+
+/** `svchost · Remote Desktop Services`, `System`, or the PID if the program
+ * has ended. */
+export function programText(port: ListeningPort): string {
+  const program = port.program?.replace(/\.exe$/i, '') ?? `PID ${port.pid}`;
+  return port.services.length ? `${program} · ${port.services.join(', ')}` : program;
+}
+
+/** Whether a listening port matches what was typed: its number, or part
+ * of its program, services or address. */
+export function matchesFilter(port: ListeningPort, typed: string): boolean {
+  const filter = typed.trim().toLowerCase();
+  if (!filter) return true;
+  if (/^\d+$/.test(filter)) return String(port.port).startsWith(filter);
+  return [programText(port), port.address, String(port.pid)].some((s) =>
+    s.toLowerCase().includes(filter),
+  );
+}

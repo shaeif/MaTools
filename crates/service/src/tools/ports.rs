@@ -7,10 +7,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use matools_host::Host;
+use matools_host::listeners::Protocol;
 use matools_host::probes::{Connect, UdpAnswer};
 use matools_netlogic::{html, ports};
 use matools_protocol::ports::{
-    MAX_PORTS, PortCheckRequest, PortCheckState, PortResult, PortStatus, TIMEOUT_MS, Transport,
+    ListeningPort, ListeningReply, MAX_PORTS, PortCheckRequest, PortCheckState, PortResult,
+    PortStatus, TIMEOUT_MS, Transport,
 };
 use matools_protocol::{ErrorReply, Event};
 use tokio::task::{JoinHandle, JoinSet};
@@ -232,6 +234,35 @@ async fn probe(host: Arc<dyn Host>, to: SocketAddr, protocol: Transport) -> Port
         title,
         time_ms: time.map(|t| (t.as_secs_f64() * 10_000.0).round() / 10.0),
     }
+}
+
+/// The ports this PC listens on, by port.
+pub(crate) fn listening(service: &Service) -> Result<ListeningReply, ErrorReply> {
+    let found = service.host().listening().map_err(|e| {
+        error(
+            "unavailable",
+            format!("could not read the port tables: {e}"),
+        )
+    })?;
+    let mut ports: Vec<ListeningPort> = found
+        .into_iter()
+        .map(|l| ListeningPort {
+            protocol: match l.protocol {
+                Protocol::Tcp => Transport::Tcp,
+                Protocol::Udp => Transport::Udp,
+            },
+            address: l.address,
+            port: l.port,
+            pid: l.pid,
+            program: l.program,
+            services: l.services,
+        })
+        .collect();
+    // Several programs can share a port (multicast listeners): sorting by
+    // process too puts a program's identical sockets side by side.
+    ports.sort_by_key(|p| (p.port, p.protocol == Transport::Udp, p.address, p.pid));
+    ports.dedup();
+    Ok(ListeningReply { ports })
 }
 
 fn error(code: &str, detail: String) -> ErrorReply {

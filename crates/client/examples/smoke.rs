@@ -103,6 +103,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the port check, got {reply:?}").into());
     };
     println!("Port Check running: {}", ports.running);
+    let reply = client.request(Request::PortsListening).await?;
+    let Reply::PortsListening(listening) = reply else {
+        return Err(format!("expected the listening ports, got {reply:?}").into());
+    };
+    println!("Listening ports: {}", listening.ports.len());
     Ok(())
 }
 
