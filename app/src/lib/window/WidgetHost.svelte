@@ -124,6 +124,8 @@
       ondismiss={close}
     />
   {/snippet}
-  <ServiceNotice status={serviceState.status} onstart={startService} />
+  {#if !tool.offline}
+    <ServiceNotice status={serviceState.status} onstart={startService} />
+  {/if}
   <screen.component />
 </WidgetFrame>
