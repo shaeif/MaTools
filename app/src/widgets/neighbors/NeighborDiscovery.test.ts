@@ -209,6 +209,36 @@ describe('Neighbor Discovery', () => {
     await waitFor(() => expect(cdp).toHaveAttribute('aria-pressed', 'false'));
   });
 
+  it('has a button for each protocol, on or off as listened to', async () => {
+    open();
+
+    const group = await screen.findByRole('group', { name: 'Protocols' });
+    const chips = within(group).getAllByRole('button');
+    expect(chips.map((chip) => chip.textContent)).toEqual(['LLDP', 'CDP', 'EDP', 'FDP', 'SONMP']);
+    await waitFor(() =>
+      expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual([
+        'true',
+        'true',
+        'false',
+        'false',
+        'true',
+      ]),
+    );
+  });
+
+  it('turns EDP on', async () => {
+    const { service, user } = open();
+    const edp = await screen.findByRole('button', { name: 'EDP' });
+    await waitFor(() => expect(edp).toBeEnabled());
+
+    await user.click(edp);
+
+    expect(service.recordedRequests.find((r) => r.method === SET_PROTOCOLS)?.params).toEqual({
+      protocols: ['lldp', 'cdp', 'mndp', 'sonmp', 'edp'],
+    });
+    await waitFor(() => expect(edp).toHaveAttribute('aria-pressed', 'true'));
+  });
+
   it('explains a missing Npcap and links to its download', async () => {
     const { window, user } = open({ ...idle, npcap: false });
 

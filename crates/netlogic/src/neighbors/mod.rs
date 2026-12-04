@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 pub mod cdp;
+pub mod edp;
+pub mod fdp;
 pub mod lldp;
+pub mod sonmp;
 
 /// The discovery protocols, in the order their details are preferred when a
 /// neighbor announces with several.
@@ -54,7 +57,11 @@ pub struct Announcement {
 
 /// Decodes a captured frame, if it is an announcement this module knows.
 pub fn decode(frame: &[u8]) -> Option<Announcement> {
-    lldp::decode(frame).or_else(|| cdp::decode(frame))
+    lldp::decode(frame)
+        .or_else(|| cdp::decode(frame))
+        .or_else(|| fdp::decode(frame))
+        .or_else(|| edp::decode(frame))
+        .or_else(|| sonmp::decode(frame))
 }
 
 /// A neighbor as shown: what its announcements say, merged.

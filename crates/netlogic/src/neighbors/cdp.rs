@@ -15,10 +15,14 @@ pub fn decode(frame: &[u8]) -> Option<Announcement> {
     if destination != MULTICAST || length > 1500 || !payload.starts_with(&SNAP) {
         return None;
     }
-    let cdp = payload.get(SNAP.len()..)?;
+    decode_body(Protocol::Cdp, source, payload.get(SNAP.len()..)?)
+}
+
+/// CDP's version, time to live, checksum and fields, which FDP shares.
+pub(super) fn decode_body(protocol: Protocol, source: [u8; 6], cdp: &[u8]) -> Option<Announcement> {
     let (&_version, rest) = cdp.split_first()?;
     let mut a = Announcement {
-        protocol: Protocol::Cdp,
+        protocol,
         source,
         ttl: u16::from(*rest.first()?),
         ..Default::default()
@@ -44,6 +48,15 @@ pub fn decode(frame: &[u8]) -> Option<Announcement> {
             0x0003 => {
                 a.port_description = text(value);
                 a.port = a.port_description.as_deref().map(short_port);
+            }
+            // FDP names its capabilities.
+            0x0004 if protocol == Protocol::Fdp => {
+                a.capabilities = match text(value).as_deref() {
+                    Some("Router") => vec!["Router"],
+                    Some("Switch") => vec!["Switch"],
+                    Some("Router, Switch") | Some("Switch, Router") => vec!["Switch", "Router"],
+                    _ => Vec::new(),
+                };
             }
             0x0004 if value.len() >= 4 => {
                 a.capabilities =

@@ -16,6 +16,9 @@ const LAB: &str = "{22222222-2222-2222-2222-222222222222}";
 const LLDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/lldp-cisco-2960x.hex");
 const CDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/cdp-cisco-2960x.hex");
 const PHONE: &str = include_str!("../../netlogic/src/neighbors/fixtures/cdp-ip-phone.hex");
+const EDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/edp-x460.hex");
+const FDP: &str = include_str!("../../netlogic/src/neighbors/fixtures/fdp-icx7150.hex");
+const SONMP: &str = include_str!("../../netlogic/src/neighbors/fixtures/sonmp-vsp.hex");
 
 fn frame(hex: &str) -> Vec<u8> {
     let hex: String = hex.split_whitespace().collect();
@@ -167,6 +170,52 @@ async fn protocols_turned_off_are_not_listened_to() {
     assert_eq!(state.neighbors[0].protocols, [Protocol::Lldp]);
     let now = neighbors(&service, Request::NeighborsState).await.unwrap();
     assert_eq!(now.neighbors.len(), 1, "the phone only speaks CDP");
+}
+
+#[tokio::test(start_paused = true)]
+async fn edp_fdp_and_sonmp_neighbors_are_shown_when_their_protocols_are_on() {
+    let host = host();
+    let service = Service::new(host.clone());
+    let started = neighbors(&service, start()).await.unwrap();
+    assert_eq!(
+        started.protocols,
+        [
+            Protocol::Lldp,
+            Protocol::Cdp,
+            Protocol::Mndp,
+            Protocol::Sonmp
+        ],
+        "EDP and FDP start off"
+    );
+    let mut events = service.subscribe();
+
+    host.receive_frame(LAB, &frame(EDP));
+    host.receive_frame(LAB, &frame(FDP));
+    host.receive_frame(LAB, &frame(SONMP));
+    let sonmp_only = changed(&mut events).await;
+    assert_eq!(sonmp_only.neighbors.len(), 1);
+    assert_eq!(sonmp_only.neighbors[0].protocols, [Protocol::Sonmp]);
+    assert_eq!(sonmp_only.neighbors[0].port.as_deref(), Some("1/7"));
+
+    neighbors(
+        &service,
+        Request::NeighborsSetProtocols(ProtocolsRequest {
+            protocols: vec![Protocol::Edp, Protocol::Fdp, Protocol::Sonmp],
+        }),
+    )
+    .await
+    .unwrap();
+    changed(&mut events).await;
+    host.receive_frame(LAB, &frame(EDP));
+    host.receive_frame(LAB, &frame(FDP));
+    changed(&mut events).await;
+    let all = changed(&mut events).await;
+
+    let names: Vec<_> = all.neighbors.iter().map(|n| n.name.clone()).collect();
+    assert_eq!(
+        names,
+        [None, Some("x460-core".into()), Some("icx7150-lab".into())]
+    );
 }
 
 #[tokio::test(start_paused = true)]
