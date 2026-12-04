@@ -68,6 +68,10 @@ pub trait Probes {
     /// is still believed to be right.
     fn neighbor_mac(&self, address: IpAddr) -> io::Result<Option<[u8; 6]>>;
 
+    /// The addresses a host name resolves to (DNS, the hosts file, …).
+    /// Fails with [`io::ErrorKind::NotFound`] if it doesn't resolve.
+    fn resolve<'a>(&'a self, name: &'a str) -> BoxFuture<'a, io::Result<Vec<IpAddr>>>;
+
     /// The name reverse DNS gives for `address`; `None` if it has none.
     fn reverse_dns(&self, address: IpAddr) -> BoxFuture<'_, io::Result<Option<String>>>;
 

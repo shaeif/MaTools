@@ -13,6 +13,7 @@
 pub mod dhcp;
 pub mod firewall;
 pub mod ip_config;
+pub mod ping;
 pub mod scanner;
 pub mod service;
 pub mod syslog;
@@ -131,6 +132,20 @@ pub enum Request {
     /// Stop the running scan, keeping what it found.
     #[serde(rename = "scanner.stop")]
     ScannerStop,
+    /// The targets being pinged and how they answer.
+    #[serde(rename = "ping.state")]
+    PingState,
+    /// Start pinging an address or host name.
+    #[serde(rename = "ping.add")]
+    PingAdd(ping::AddTarget),
+    #[serde(rename = "ping.remove")]
+    PingRemove(ping::RemoveTarget),
+    /// How often every target is pinged.
+    #[serde(rename = "ping.set_interval")]
+    PingSetInterval(ping::SetInterval),
+    /// Stop all (or start all again).
+    #[serde(rename = "ping.set_running")]
+    PingSetRunning(ping::SetRunning),
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
@@ -173,6 +188,9 @@ pub enum Reply {
     /// Reply to every scanner request: the state now.
     #[serde(rename = "scanner.state")]
     ScannerState(scanner::ScanState),
+    /// Reply to every ping request: the targets now.
+    #[serde(rename = "ping.state")]
+    PingState(ping::PingState),
 }
 
 /// Something the service tells every connected app without being asked.
@@ -221,6 +239,13 @@ pub enum Event {
     /// A scan checked more addresses (a few times a second at most).
     #[serde(rename = "scanner.progress")]
     ScannerProgress(scanner::ScanProgress),
+    /// A target was added or removed, the interval changed, or pinging was
+    /// stopped or started.
+    #[serde(rename = "ping.changed")]
+    PingChanged(ping::PingState),
+    /// A target was pinged: how it stands now.
+    #[serde(rename = "ping.result")]
+    PingResult(ping::PingTarget),
 }
 
 /// Why a request could not be carried out.

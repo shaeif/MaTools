@@ -12,7 +12,13 @@ use crate::sockets::BoxFuture;
 /// The fake's other devices: who answers what, and how busy the probes got.
 #[derive(Debug, Default)]
 pub(super) struct Network {
-    echo_replies: HashMap<IpAddr, Duration>,
+    /// Echo answers in turn (`None`: no answer); the last one stays.
+    echo_replies: HashMap<IpAddr, Vec<Option<Duration>>>,
+    /// The routers on the way to an address (`None`: one that stays
+    /// silent), for echoes with a hop limit.
+    routes: HashMap<IpAddr, Vec<Option<IpAddr>>>,
+    /// What names resolve to.
+    addresses: HashMap<String, Vec<IpAddr>>,
     open_ports: HashMap<SocketAddr, Duration>,
     /// The MACs learned for an address, in turn; the last one stays.
     neighbors: HashMap<IpAddr, Vec<[u8; 6]>>,
@@ -28,19 +34,30 @@ pub(super) struct Network {
 }
 
 impl Probes for FakeHost {
-    fn echo(&self, to: IpAddr, _options: EchoOptions) -> BoxFuture<'_, io::Result<Echo>> {
+    fn echo(&self, to: IpAddr, options: EchoOptions) -> BoxFuture<'_, io::Result<Echo>> {
         Box::pin(async move {
             let _probe = Probe::start(&self.network, to);
-            self.network.lock().expect("fake network").echoes.push(to);
-            let delay = self.network.lock().expect("fake network").delay;
+            self.network().echoes.push(to);
+            let delay = self.network().delay;
             tokio::time::sleep(delay).await;
-            let reply = self
-                .network
-                .lock()
-                .expect("fake network")
-                .echo_replies
-                .get(&to)
-                .copied();
+            let mut network = self.network();
+            if let Some(ttl) = options.ttl
+                && let Some(route) = network.routes.get(&to)
+                && usize::from(ttl) <= route.len()
+            {
+                return Ok(match route[usize::from(ttl) - 1] {
+                    Some(from) => Echo::TtlExpired {
+                        from,
+                        time: Duration::from_millis(u64::from(ttl)),
+                    },
+                    None => Echo::NoAnswer,
+                });
+            }
+            let reply = match network.echo_replies.get_mut(&to) {
+                Some(answers) if answers.len() > 1 => answers.remove(0),
+                Some(answers) => answers.first().copied().flatten(),
+                None => None,
+            };
             Ok(match reply {
                 Some(time) => Echo::Reply { from: to, time },
                 None => Echo::NoAnswer,
@@ -80,6 +97,18 @@ impl Probes for FakeHost {
             Some(macs.remove(0))
         } else {
             macs.first().copied()
+        })
+    }
+
+    fn resolve<'a>(&'a self, name: &'a str) -> BoxFuture<'a, io::Result<Vec<IpAddr>>> {
+        Box::pin(async move {
+            self.network()
+                .addresses
+                .get(&name.to_ascii_lowercase())
+                .cloned()
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::NotFound, format!("no such host {name}"))
+                })
         })
     }
 
@@ -134,7 +163,32 @@ impl Drop for Probe<'_> {
 impl FakeHost {
     /// `address` answers pings after `time`.
     pub fn set_echo_reply(&self, address: IpAddr, time: Duration) {
-        self.network().echo_replies.insert(address, time);
+        self.network()
+            .echo_replies
+            .insert(address, vec![Some(time)]);
+    }
+
+    /// `address` answers pings with each of `answers` in turn (`None`: no
+    /// answer), then the last one for good.
+    pub fn set_echo_answers(&self, address: IpAddr, answers: &[Option<Duration>]) {
+        self.network()
+            .echo_replies
+            .insert(address, answers.to_vec());
+    }
+
+    /// The routers between this PC and `address`, nearest first (`None`:
+    /// one that doesn't answer). An echo whose hop limit runs out at a
+    /// router gets "time exceeded" from it after as many milliseconds as
+    /// hops.
+    pub fn set_route(&self, address: IpAddr, routers: &[Option<IpAddr>]) {
+        self.network().routes.insert(address, routers.to_vec());
+    }
+
+    /// `name` resolves to `addresses`.
+    pub fn set_dns(&self, name: &str, addresses: &[IpAddr]) {
+        self.network()
+            .addresses
+            .insert(name.to_ascii_lowercase(), addresses.to_vec());
     }
 
     /// `port` on `address` accepts connections after `time`.

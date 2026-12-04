@@ -1,19 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { FakeServiceClient } from '../../lib/service/fake-client';
 import { renderWidgetWindow } from '../../test/render-widget';
-import { sampleTool } from '../../test/sample-tool';
 import { tools } from '../registry';
-
-// Only the Toolbox is built so far: pretend Ping & Trace is too, so its
-// tile can be opened.
-beforeAll(() => {
-  tools.ping = { ...sampleTool, id: 'ping' };
-});
-afterAll(() => {
-  delete tools.ping;
-});
 
 describe('Toolbox', () => {
   it('is a widget titled Network Toolbox', () => {

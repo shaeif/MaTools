@@ -83,6 +83,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the scanner state, got {reply:?}").into());
     };
     println!("IP Scanner running: {}", scan.running);
+    let reply = client.request(Request::PingState).await?;
+    let Reply::PingState(ping) = reply else {
+        return Err(format!("expected the ping state, got {reply:?}").into());
+    };
+    println!("Ping targets: {}", ping.targets.len());
     Ok(())
 }
 
