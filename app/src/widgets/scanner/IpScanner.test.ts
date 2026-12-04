@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { ServiceError } from '../../lib/service/client';
 import { FakeServiceClient } from '../../lib/service/fake-client';
+import { FakeWidgetWindow } from '../../lib/window/fake-window';
 import { renderWidgetWindow } from '../../test/render-widget';
 import { ADAPTERS, type Adapter } from '../ip-config/adapters';
 import { tools } from '../registry';
@@ -44,6 +45,8 @@ const never: ScanState = {
   settings: null,
   progress: { checked: 0, total: 0, found: 0 },
   devices: [],
+  unanswered: [],
+  unanswered_capped: false,
   started_at: null,
   finished_at: null,
   stopped: false,
@@ -59,6 +62,7 @@ function device(partial: Partial<Device> = {}): Device {
     hostname: null,
     vendor: null,
     web_title: null,
+    other_macs: [],
     ...partial,
   };
 }
@@ -81,8 +85,8 @@ function serviceWith(state: ScanState, adapters: Adapter[] = [office]) {
   return service;
 }
 
-function open(service: FakeServiceClient) {
-  return renderWidgetWindow(tools.scanner, 'large', { service });
+function open(service: FakeServiceClient, window?: FakeWidgetWindow) {
+  return renderWidgetWindow(tools.scanner, 'large', { service, window });
 }
 
 const target = () => screen.getByRole('textbox', { name: 'Addresses' }) as HTMLInputElement;
@@ -279,5 +283,131 @@ describe('IP Scanner', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Type addresses, ranges or CIDR blocks, like 192.168.1.0/24 or 10.0.0.1-50.',
     );
+  });
+
+  describe('results', () => {
+    const finished: ScanState = {
+      ...never,
+      settings: { target: '10.0.0.1-6', ports: [80, 443], concurrency: 64 },
+      progress: { checked: 6, total: 6, found: 3 },
+      started_at: 1,
+      finished_at: 2,
+      devices: [
+        device({
+          address: '10.0.0.1',
+          hostname: 'gw.lab',
+          vendor: 'NETGEAR',
+          open_ports: [80, 443],
+          web_title: 'Router, "R7000"',
+        }),
+        device({ address: '10.0.0.4', mac: 'EE-6A-A2-57-6D-4A', response_ms: 3 }),
+        device({
+          address: '10.0.0.5',
+          mac: '00-11-22-33-44-55',
+          vendor: 'Cimsys Inc',
+          hostname: 'cam-1',
+          other_macs: ['00-11-22-99-99-99'],
+        }),
+      ],
+      unanswered: ['10.0.0.2', '10.0.0.3', '10.0.0.6'],
+    };
+    const addresses = () => rows().map((row) => row?.split(' ')[0]);
+    const check = (name: string) => userEvent.click(screen.getByRole('checkbox', { name }));
+
+    it('shows alive devices only, or every address checked', async () => {
+      open(serviceWith(finished));
+      await waitFor(() => expect(addresses()).toEqual(['10.0.0.1', '10.0.0.4', '10.0.0.5']));
+      expect(screen.getByRole('checkbox', { name: 'Alive only' })).toBeChecked();
+
+      await check('Alive only');
+
+      expect(addresses()).toEqual([
+        '10.0.0.1',
+        '10.0.0.2',
+        '10.0.0.3',
+        '10.0.0.4',
+        '10.0.0.5',
+        '10.0.0.6',
+      ]);
+      expect(rows()[1]).toBe('10.0.0.2 No answer');
+    });
+
+    it('filters devices with open ports or an unknown vendor', async () => {
+      open(serviceWith(finished));
+      await waitFor(() => expect(addresses()).toHaveLength(3));
+
+      await check('Has open ports');
+      expect(addresses()).toEqual(['10.0.0.1']);
+
+      await check('Has open ports');
+      await check('Unknown vendor');
+      expect(addresses()).toEqual(['10.0.0.4']);
+    });
+
+    it('searches every column', async () => {
+      open(serviceWith(finished));
+      await waitFor(() => expect(addresses()).toHaveLength(3));
+      const search = screen.getByRole('searchbox', { name: 'Search' });
+
+      await userEvent.type(search, 'cam');
+      expect(addresses()).toEqual(['10.0.0.5']);
+
+      await userEvent.clear(search);
+      await userEvent.type(search, 'r7000');
+      expect(addresses()).toEqual(['10.0.0.1']);
+
+      await userEvent.clear(search);
+      await userEvent.type(search, 'nothing like it');
+      expect(screen.getByText('Nothing matches the filters.')).toBeInTheDocument();
+    });
+
+    it('flags an address answered by two MACs', async () => {
+      open(serviceWith(finished));
+
+      expect(
+        await screen.findByText('IP conflict: also answered by 00-11-22-99-99-99'),
+      ).toBeInTheDocument();
+    });
+
+    it('exports the visible rows and columns to CSV', async () => {
+      const window = new FakeWidgetWindow();
+      open(serviceWith(finished), window);
+      await waitFor(() => expect(addresses()).toHaveLength(3));
+      await check('Alive only');
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), '10.0.0.');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+      expect(window.recordedSaves).toHaveLength(1);
+      const [saved] = window.recordedSaves;
+      expect(saved.name).toMatch(/^ip-scan-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
+      expect(saved.extension).toBe('csv');
+      expect(saved.contents.split('\r\n')).toEqual([
+        '\ufeffAddress,Hostname,MAC,Vendor,Response (ms),Found by,Open ports,Web page title,IP conflict',
+        '10.0.0.1,gw.lab,9C-C9-EB-18-5E-9F,NETGEAR,1.2,Ping,80 443,"Router, ""R7000""",',
+        '10.0.0.2,,,,,No answer,,,',
+        '10.0.0.3,,,,,No answer,,,',
+        '10.0.0.4,,EE-6A-A2-57-6D-4A,,3,Ping,,,',
+        '10.0.0.5,cam-1,00-11-22-33-44-55,Cimsys Inc,1.2,Ping,,,Also answered by 00-11-22-99-99-99',
+        '10.0.0.6,,,,,No answer,,,',
+        '',
+      ]);
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Saved to C:\\Users\\tech\\Documents\\saved.csv',
+      );
+    });
+
+    it('defuses text a spreadsheet would run as a formula', async () => {
+      const window = new FakeWidgetWindow();
+      open(
+        serviceWith({ ...finished, devices: [device({ web_title: '=HYPERLINK("x")' })] }),
+        window,
+      );
+      await waitFor(() => expect(addresses()).toHaveLength(1));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+      expect(window.recordedSaves[0].contents).toContain(`,"'=HYPERLINK(""x"")",`);
+    });
   });
 });

@@ -1,5 +1,6 @@
 import type {
   Preferences,
+  SaveFile,
   ThemeChoice,
   WidgetSize,
   WidgetState,
@@ -28,6 +29,9 @@ export class FakeWidgetWindow implements WidgetWindow {
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
   private picked: string | null = null;
+  /** Every file saved, in order. */
+  recordedSaves: SaveFile[] = [];
+  private savePath: string | null = 'C:\\Users\\tech\\Documents\\saved.csv';
 
   constructor(scene: { pinned?: boolean; preferences?: Partial<Preferences> } = {}) {
     this.pinned = scene.pinned ?? false;
@@ -47,6 +51,17 @@ export class FakeWidgetWindow implements WidgetWindow {
   async pickFolder(start?: string): Promise<string | null> {
     this.recordedFolderPicks.push(start);
     return this.picked;
+  }
+
+  /** Where the technician will save files (`null`: cancel). */
+  setSavePath(path: string | null): void {
+    this.savePath = path;
+  }
+
+  async saveFile(file: SaveFile): Promise<string | null> {
+    if (this.savePath === null) return null;
+    this.recordedSaves.push(file);
+    return this.savePath;
   }
 
   async openFolder(path: string): Promise<void> {

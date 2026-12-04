@@ -20,7 +20,8 @@ use matools_host::probes::{Connect, Echo, EchoOptions};
 use matools_netlogic::scan::{Targets, parse_targets};
 use matools_netlogic::{html, netbios, oui};
 use matools_protocol::scanner::{
-    Device, FoundBy, MAX_CONCURRENCY, ScanProgress, ScanSettings, ScanState, WEB_PORTS,
+    Device, FoundBy, MAX_CONCURRENCY, MAX_UNANSWERED, ScanProgress, ScanSettings, ScanState,
+    WEB_PORTS,
 };
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,8 @@ struct Shared {
     task: Option<JoinHandle<()>>,
     progress: ScanProgress,
     devices: Vec<Device>,
+    unanswered: Vec<IpAddr>,
+    unanswered_capped: bool,
     started_at: Option<u64>,
     finished_at: Option<u64>,
     stopped: bool,
@@ -81,6 +84,8 @@ impl Shared {
             settings: self.settings(host),
             progress: self.progress,
             devices: self.devices.clone(),
+            unanswered: self.unanswered.clone(),
+            unanswered_capped: self.unanswered_capped,
             started_at: self.started_at,
             finished_at: self.finished_at,
             stopped: self.stopped,
@@ -141,6 +146,8 @@ pub(crate) async fn start(
             found: 0,
         };
         shared.devices.clear();
+        shared.unanswered.clear();
+        shared.unanswered_capped = false;
         shared.started_at = Some(now);
         shared.finished_at = None;
         shared.stopped = false;
@@ -257,15 +264,24 @@ async fn scan(scan: Scan, targets: Targets, concurrency: usize) {
         let Some(done) = checks.join_next().await else {
             break;
         };
-        let found = done.ok().flatten();
+        let Ok((address, found)) = done else {
+            continue;
+        };
         let Some((progress, found)) = scan.record(|shared| {
             shared.progress.checked += 1;
-            if let Some(device) = &found {
-                shared.progress.found += 1;
-                let at = shared
-                    .devices
-                    .partition_point(|d| d.address < device.address);
-                shared.devices.insert(at, device.clone());
+            match &found {
+                Some(device) => {
+                    shared.progress.found += 1;
+                    let at = shared
+                        .devices
+                        .partition_point(|d| d.address < device.address);
+                    shared.devices.insert(at, device.clone());
+                }
+                None if shared.unanswered.len() < MAX_UNANSWERED => {
+                    let at = shared.unanswered.partition_point(|a| *a < address);
+                    shared.unanswered.insert(at, address);
+                }
+                None => shared.unanswered_capped = true,
             }
             (shared.progress, found)
         }) else {
@@ -308,8 +324,18 @@ fn own_macs(host: &dyn Host) -> HashMap<IpAddr, String> {
         .collect()
 }
 
-/// Pings `address` and tries each port at once; `None` if nothing answered.
+/// Checks one address: the device found there, if any.
 async fn check(
+    host: Arc<dyn Host>,
+    address: IpAddr,
+    ports: Arc<[u16]>,
+    own_mac: Option<String>,
+) -> (IpAddr, Option<Device>) {
+    (address, find(host, address, ports, own_mac).await)
+}
+
+/// Pings `address` and tries each port at once; `None` if nothing answered.
+async fn find(
     host: Arc<dyn Host>,
     address: IpAddr,
     ports: Arc<[u16]>,
@@ -347,7 +373,7 @@ async fn check(
         Some(time) => (FoundBy::Ping, time),
         None => (FoundBy::Tcp, open.iter().map(|(_, time)| *time).min()?),
     };
-    let mac = own_mac.or_else(|| {
+    let learned_mac = || {
         let mac = host.neighbor_mac(address).ok()??;
         Some(
             mac.iter()
@@ -355,13 +381,21 @@ async fn check(
                 .collect::<Vec<_>>()
                 .join("-"),
         )
-    });
+    };
+    let mac = own_mac.clone().or_else(learned_mac);
     let open_ports: Vec<u16> = open.into_iter().map(|(port, _)| port).collect();
     let (hostname, web_title) = tokio::join!(
         hostname(host.as_ref(), address),
         web_title(host.as_ref(), address, &open_ports)
     );
+    // Asked again after the names and page: when two devices share the
+    // address, the PC's ARP entry flips between their MACs.
+    let other_macs = match (own_mac, &mac, learned_mac()) {
+        (None, Some(first), Some(again)) if again != *first => vec![again],
+        _ => vec![],
+    };
     Some(Device {
+        other_macs,
         address,
         vendor: mac.as_deref().and_then(oui::vendor).map(str::to_string),
         mac,

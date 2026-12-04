@@ -151,6 +151,35 @@ pub async fn pick_folder(app: tauri::AppHandle, start: Option<String>) -> Option
         .map(|path| path.display().to_string())
 }
 
+/// Asks where to save a file (suggesting `name`, of the `filter` type, e.g.
+/// "CSV" with extension "csv") and writes `contents` there. The path
+/// written, or `None` if they cancelled.
+#[tauri::command]
+pub async fn save_file(
+    app: tauri::AppHandle,
+    name: String,
+    filter: String,
+    extension: String,
+    contents: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = app
+        .dialog()
+        .file()
+        .set_file_name(name)
+        .add_filter(filter, &[extension.as_str()]);
+    let Some(picked) = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+        .await
+        .ok()
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|error| error.to_string())?;
+    std::fs::write(&path, contents).map_err(|error| error.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
 /// Shows a folder in File Explorer. Only existing folders are opened.
 #[tauri::command]
 pub fn open_folder(path: String) -> Result<(), String> {

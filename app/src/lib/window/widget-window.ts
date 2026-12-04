@@ -25,6 +25,17 @@ export interface Preferences {
   accent: Accent | null;
 }
 
+/** A file a widget offers to save, e.g. a CSV export. */
+export interface SaveFile {
+  /** Suggested file name, e.g. `ip-scan.csv`. */
+  name: string;
+  /** What the type is called in the dialog, e.g. `CSV`. */
+  filter: string;
+  /** Its extension without the dot, e.g. `csv`. */
+  extension: string;
+  contents: string;
+}
+
 export interface WidgetState {
   /** Kept on top of other windows. */
   pinned: boolean;
@@ -49,6 +60,12 @@ export interface WidgetWindow {
    * exists. Resolves with its path, or `null` if they cancelled.
    */
   pickFolder(start?: string): Promise<string | null>;
+  /**
+   * Asks where to save a file, suggesting `file.name`, and writes
+   * `file.contents` there. Resolves with the path written, or `null` if
+   * they cancelled; rejects if it could not be written.
+   */
+  saveFile(file: SaveFile): Promise<string | null>;
   /** Shows a folder in File Explorer. Rejects if it doesn't exist. */
   openFolder(path: string): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
   Preferences,
+  SaveFile,
   ThemeChoice,
   WidgetSize,
   WidgetState,
@@ -39,6 +40,10 @@ export class TauriWidgetWindow implements WidgetWindow {
 
   pickFolder(start?: string): Promise<string | null> {
     return invoke<string | null>('pick_folder', { start: start ?? null });
+  }
+
+  saveFile(file: SaveFile): Promise<string | null> {
+    return invoke<string | null>('save_file', { ...file });
   }
 
   openFolder(path: string): Promise<void> {

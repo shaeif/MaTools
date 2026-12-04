@@ -78,6 +78,7 @@ async fn a_cidr_block_is_scanned_and_devices_answering_ping_are_found_with_mac_a
             hostname: None,
             vendor: Some("Ayecom Technology Co., Ltd.".into()),
             web_title: None,
+            other_macs: vec![],
         }]
     );
     assert_eq!(state.progress.checked, 6);
@@ -119,6 +120,7 @@ async fn a_device_that_blocks_ping_is_found_by_an_open_port() {
             hostname: None,
             vendor: None,
             web_title: None,
+            other_macs: vec![],
         }]
     );
 }
@@ -185,6 +187,47 @@ async fn the_title_comes_from_the_first_web_port_that_has_one_over_https_too() {
 
     assert_eq!(state.devices[0].web_title.as_deref(), Some("GS308E Login"));
     assert_eq!(state.devices[0].hostname, None);
+}
+
+#[tokio::test]
+async fn addresses_that_did_not_answer_are_listed_up_to_a_limit() {
+    let host = Arc::new(FakeHost::new());
+    host.set_echo_reply(ip("10.0.0.2"), Duration::from_millis(1));
+    let service = Service::new(host);
+
+    let small = scan(&service, settings("10.0.0.1-4")).await;
+    let large = scan(&service, settings("10.0.0.0/19")).await;
+
+    assert_eq!(
+        small.unanswered,
+        ["10.0.0.1", "10.0.0.3", "10.0.0.4"].map(ip)
+    );
+    assert!(!small.unanswered_capped);
+    assert_eq!(large.unanswered.len(), 4096);
+    assert!(large.unanswered_capped);
+}
+
+#[tokio::test]
+async fn a_second_mac_answering_for_an_address_is_an_ip_conflict() {
+    let host = Arc::new(FakeHost::new());
+    let shared = ip("10.0.0.50");
+    host.set_echo_reply(shared, Duration::from_millis(1));
+    host.set_neighbors_in_turn(
+        shared,
+        &[
+            [0x00, 0x11, 0x22, 0x33, 0x44, 0x55],
+            [0x00, 0x11, 0x22, 0x99, 0x99, 0x99],
+        ],
+    );
+    host.set_echo_reply(ip("10.0.0.51"), Duration::from_millis(1));
+    host.set_neighbor(ip("10.0.0.51"), [0x00, 0x11, 0x22, 0x33, 0x44, 0x66]);
+    let service = Service::new(host);
+
+    let state = scan(&service, settings("10.0.0.50-51")).await;
+
+    assert_eq!(state.devices[0].mac.as_deref(), Some("00-11-22-33-44-55"));
+    assert_eq!(state.devices[0].other_macs, ["00-11-22-99-99-99"]);
+    assert!(state.devices[1].other_macs.is_empty());
 }
 
 #[tokio::test]

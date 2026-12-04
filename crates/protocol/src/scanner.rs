@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_PORTS: &[u16] = &[21, 22, 23, 80, 139, 443, 445, 554, 3389, 8080, 9100];
 /// Addresses checked at once, unless chosen.
 pub const DEFAULT_CONCURRENCY: u32 = 64;
+/// The most addresses that didn't answer kept for showing.
+pub const MAX_UNANSWERED: usize = 4096;
 /// The most addresses checked at once.
 pub const MAX_CONCURRENCY: u32 = 1024;
 
@@ -54,6 +56,10 @@ pub struct Device {
     /// The title of its web page, when a web port is open.
     #[serde(default)]
     pub web_title: Option<String>,
+    /// Other MACs that answered for this address during the scan: an IP
+    /// address conflict.
+    #[serde(default)]
+    pub other_macs: Vec<String>,
 }
 
 /// Open ports whose web page title is read: plain HTTP ones, then HTTPS.
@@ -89,6 +95,13 @@ pub struct ScanState {
     pub progress: ScanProgress,
     /// Devices found by the last (or running) scan, in address order.
     pub devices: Vec<Device>,
+    /// Addresses checked that didn't answer, in address order: the first
+    /// [`MAX_UNANSWERED`] only.
+    #[serde(default)]
+    pub unanswered: Vec<IpAddr>,
+    /// More addresses didn't answer than are listed.
+    #[serde(default)]
+    pub unanswered_capped: bool,
     /// When the last scan started and ended, in milliseconds since 1970.
     pub started_at: Option<u64>,
     pub finished_at: Option<u64>,
