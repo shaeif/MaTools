@@ -93,6 +93,11 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected the trace state, got {reply:?}").into());
     };
     println!("Traceroute running: {}", trace.running);
+    let reply = client.request(Request::WolState).await?;
+    let Reply::WolState(wol) = reply else {
+        return Err(format!("expected the Wake-on-LAN state, got {reply:?}").into());
+    };
+    println!("Wake-on-LAN devices: {}", wol.devices.len());
     Ok(())
 }
 

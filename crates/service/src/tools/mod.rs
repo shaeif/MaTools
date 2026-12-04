@@ -12,3 +12,4 @@ pub mod scanner;
 pub mod syslog;
 pub mod tftp;
 pub mod trace;
+pub mod wol;
