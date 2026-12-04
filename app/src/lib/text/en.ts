@@ -926,6 +926,15 @@ export const en = {
     saved: (path: string) => `Saved ${path}`,
     actionFailed: 'That didn’t work.',
     saveFailed: 'The file could not be saved.',
+    smallUnavailable: 'Neighbor Discovery could not be read.',
+    smallAdapter: 'Adapter',
+    smallOff: 'Not listening',
+    smallStart: 'Open the large widget to start listening.',
+    smallListening: (adapter: string) => `${adapter} · listening`,
+    smallWaiting: 'Waiting for the switch to announce itself…',
+    smallVia: (adapter: string, protocols: string) => `${adapter} · via ${protocols}`,
+    smallPort: 'Port',
+    smallVlan: (vlan: number) => `VLAN ${vlan}`,
   },
   /** Tool names as the Toolbox tiles show them, by tool id. */
   tools: {

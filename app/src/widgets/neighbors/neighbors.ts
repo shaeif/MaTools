@@ -123,6 +123,18 @@ export function nameOf(neighbor: Neighbor): string {
   return neighbor.name ?? neighbor.chassis ?? neighbor.mac;
 }
 
+/** The device this PC is plugged into: the first switch or router heard,
+ * else the first neighbor that isn't an end device, else the first. */
+export function upstream(neighbors: Neighbor[]): Neighbor | null {
+  const has = (n: Neighbor, kinds: string[]) => n.capabilities.some((c) => kinds.includes(c));
+  return (
+    neighbors.find((n) => has(n, ['Switch', 'Router'])) ??
+    neighbors.find((n) => !has(n, ['Phone', 'Station', 'Host'])) ??
+    neighbors[0] ??
+    null
+  );
+}
+
 /** The address its web interface is on: its first IPv4 management address,
  * else its first one. */
 export function webAddress(neighbor: Neighbor): string | null {
