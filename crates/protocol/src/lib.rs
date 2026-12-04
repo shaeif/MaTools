@@ -95,9 +95,14 @@ pub enum Request {
     /// Save the DHCP Server's settings; a running server reloads them.
     #[serde(rename = "dhcp.save_settings")]
     DhcpSaveSettings(dhcp::DhcpSettings),
-    /// Start serving with the saved settings.
+    /// Start serving with the saved settings, unless a Foreign DHCP server
+    /// answers on the interface first: then the reply names it in
+    /// `foreign_server` and the server stays stopped.
     #[serde(rename = "dhcp.start")]
     DhcpStart,
+    /// Starts without checking for a Foreign DHCP server.
+    #[serde(rename = "dhcp.start_anyway")]
+    DhcpStartAnyway,
     #[serde(rename = "dhcp.stop")]
     DhcpStop,
 }

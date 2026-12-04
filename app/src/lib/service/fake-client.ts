@@ -59,7 +59,7 @@ export class FakeServiceClient implements ServiceClient {
 
   /**
    * How the service answers `method`: with `reply` as is, or with what the
-   * function returns for the request's params (throw a ServiceError to
+   * function returns (or resolves to) for the request's params (throw a ServiceError to
    * refuse). Unscripted methods are refused with `unknown_method`.
    */
   respond(method: string, reply: unknown): void {
@@ -79,7 +79,9 @@ export class FakeServiceClient implements ServiceClient {
     const answer = this.answers.get(method);
     if (!answer) throw new ServiceError('unknown_method', method);
     // Through JSON, as the real client's messages go.
-    const reply = answer(params === undefined ? undefined : JSON.parse(JSON.stringify(params)));
+    const reply = await answer(
+      params === undefined ? undefined : JSON.parse(JSON.stringify(params)),
+    );
     return (reply === undefined ? undefined : JSON.parse(JSON.stringify(reply))) as T;
   }
 

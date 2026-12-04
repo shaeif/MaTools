@@ -119,7 +119,8 @@ impl Service {
             Request::DhcpSaveSettings(settings) => tools::dhcp::save_settings(self, settings)
                 .await
                 .map(Reply::DhcpState),
-            Request::DhcpStart => tools::dhcp::start(self).await.map(Reply::DhcpState),
+            Request::DhcpStart => tools::dhcp::start(self, true).await.map(Reply::DhcpState),
+            Request::DhcpStartAnyway => tools::dhcp::start(self, false).await.map(Reply::DhcpState),
             Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
         }
     }
@@ -157,6 +158,12 @@ impl Service {
 
     pub fn host(&self) -> &dyn Host {
         self.host.as_ref()
+    }
+
+    /// How long the DHCP Server listens for a Foreign DHCP server before
+    /// starting (2 seconds). Tests shorten it.
+    pub fn set_dhcp_probe_wait(&self, wait: std::time::Duration) {
+        self.dhcp.set_probe_wait(wait);
     }
 
     /// The event sender, for tasks that outlive a request (servers).

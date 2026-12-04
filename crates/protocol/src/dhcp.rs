@@ -36,4 +36,8 @@ pub struct DhcpState {
     pub address: Option<Ipv4Addr>,
     /// Leases granted and not yet run out.
     pub active_leases: u32,
+    /// A Foreign DHCP server that answered the check before the last start,
+    /// so the server did not start. Cleared when it starts or stops.
+    #[serde(default)]
+    pub foreign_server: Option<Ipv4Addr>,
 }

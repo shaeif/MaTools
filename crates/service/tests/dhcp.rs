@@ -66,6 +66,13 @@ fn settings() -> DhcpSettings {
     }
 }
 
+/// A service whose check for a Foreign DHCP server gives up quickly.
+fn new_service(host: Arc<FakeHost>) -> Arc<Service> {
+    let service = Service::new(host);
+    service.set_dhcp_probe_wait(Duration::from_millis(30));
+    service
+}
+
 async fn dhcp(service: &Service, request: Request) -> Result<DhcpState, ErrorReply> {
     match service.handle(request).await? {
         Reply::DhcpState(state) => Ok(state),
@@ -76,7 +83,7 @@ async fn dhcp(service: &Service, request: Request) -> Result<DhcpState, ErrorRep
 /// A service with the settings saved and the server started.
 async fn running() -> (Arc<FakeHost>, Arc<Service>) {
     let host = host();
-    let service = Service::new(host.clone());
+    let service = new_service(host.clone());
     dhcp(&service, Request::DhcpSaveSettings(settings()))
         .await
         .unwrap();
@@ -224,7 +231,7 @@ async fn leases_survive_a_service_restart() {
     dhcp(&service, Request::DhcpStop).await.unwrap();
     drop(service);
 
-    let restarted = Service::new(host.clone());
+    let restarted = new_service(host.clone());
     assert_eq!(
         dhcp(&restarted, Request::DhcpState)
             .await
@@ -244,7 +251,7 @@ async fn leases_survive_a_service_restart() {
 #[tokio::test]
 async fn starting_and_stopping_manage_the_firewall_rule() {
     let host = host();
-    let service = Service::new(host.clone());
+    let service = new_service(host.clone());
     dhcp(&service, Request::DhcpSaveSettings(settings()))
         .await
         .unwrap();
@@ -282,7 +289,7 @@ async fn starting_and_stopping_manage_the_firewall_rule() {
 #[tokio::test]
 async fn will_not_serve_on_an_interface_that_uses_dhcp_itself() {
     let host = host();
-    let service = Service::new(host.clone());
+    let service = new_service(host.clone());
     let on_office = DhcpSettings {
         adapter_id: OFFICE.into(),
         pool_start: Ipv4Addr::new(192, 168, 1, 100),
@@ -302,7 +309,7 @@ async fn will_not_serve_on_an_interface_that_uses_dhcp_itself() {
 
 #[tokio::test]
 async fn needs_saved_settings_to_start() {
-    let service = Service::new(host());
+    let service = new_service(host());
 
     let error = dhcp(&service, Request::DhcpStart).await.unwrap_err();
 
@@ -312,7 +319,7 @@ async fn needs_saved_settings_to_start() {
 #[tokio::test]
 async fn a_pool_outside_the_interfaces_subnet_is_refused_at_start() {
     let host = host();
-    let service = Service::new(host);
+    let service = new_service(host);
     let elsewhere = DhcpSettings {
         pool_start: Ipv4Addr::new(10, 1, 1, 100),
         pool_end: Ipv4Addr::new(10, 1, 1, 200),
@@ -330,7 +337,7 @@ async fn a_pool_outside_the_interfaces_subnet_is_refused_at_start() {
 
 #[tokio::test]
 async fn settings_that_cannot_work_are_refused() {
-    let service = Service::new(host());
+    let service = new_service(host());
     let backwards = DhcpSettings {
         pool_start: Ipv4Addr::new(192, 168, 50, 200),
         pool_end: Ipv4Addr::new(192, 168, 50, 100),
@@ -396,7 +403,7 @@ async fn saving_another_interface_while_running_moves_the_server() {
 async fn a_port_another_program_holds_is_reported() {
     let host = host();
     host.set_udp_in_use(SocketAddr::from((SERVER, 67)));
-    let service = Service::new(host.clone());
+    let service = new_service(host.clone());
     dhcp(&service, Request::DhcpSaveSettings(settings()))
         .await
         .unwrap();
@@ -405,4 +412,151 @@ async fn a_port_another_program_holds_is_reported() {
 
     assert_eq!(error.code, "port_in_use");
     assert!(host.recorded_firewall_rule_additions().is_empty());
+}
+
+const FOREIGN: Ipv4Addr = Ipv4Addr::new(192, 168, 50, 254);
+
+/// Waits for the check's DISCOVER, broadcast from the interface's client
+/// port, and returns it.
+async fn probe_discover(host: &FakeHost) -> Packet {
+    for _ in 0..200 {
+        let sent = host.recorded_udp_sent();
+        if let Some(datagram) = sent
+            .iter()
+            .find(|d| d.from == SocketAddr::from((SERVER, 68)))
+        {
+            assert_eq!(datagram.to, SocketAddr::from(([255, 255, 255, 255], 67)));
+            return Packet::parse(&datagram.data).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("no DISCOVER was broadcast");
+}
+
+/// The OFFER a Foreign DHCP server sends in answer to `discover`.
+fn foreign_offer(discover: &Packet) -> Packet {
+    let mut offer = discover.clone();
+    offer.op = 2;
+    offer.yiaddr = Ipv4Addr::new(192, 168, 50, 31);
+    offer.options = vec![
+        (option::MESSAGE_TYPE, vec![MessageType::Offer as u8]),
+        (option::SERVER_ID, FOREIGN.octets().to_vec()),
+    ];
+    offer
+}
+
+/// A service with the settings saved, waiting long enough for a test to
+/// answer its check.
+async fn saved_with_patient_check() -> (Arc<FakeHost>, Arc<Service>) {
+    let host = host();
+    let service = new_service(host.clone());
+    service.set_dhcp_probe_wait(Duration::from_secs(10));
+    dhcp(&service, Request::DhcpSaveSettings(settings()))
+        .await
+        .unwrap();
+    (host, service)
+}
+
+#[tokio::test]
+async fn a_foreign_offer_during_the_check_blocks_the_start_and_names_the_server() {
+    let (host, service) = saved_with_patient_check().await;
+    let mut events = service.subscribe();
+
+    let starting = tokio::spawn({
+        let service = service.clone();
+        async move { dhcp(&service, Request::DhcpStart).await }
+    });
+    let discover = probe_discover(&host).await;
+    assert_eq!(discover.message_type(), Some(MessageType::Discover));
+    assert!(host.deliver_udp(
+        SocketAddr::from((FOREIGN, 67)),
+        SocketAddr::from((SERVER, 68)),
+        &foreign_offer(&discover).encode(),
+    ));
+    let state = starting.await.unwrap().unwrap();
+
+    assert!(!state.running);
+    assert_eq!(state.foreign_server, Some(FOREIGN));
+    assert!(!host.udp_bound(SocketAddr::from((SERVER, 67))));
+    assert!(!host.udp_bound(SocketAddr::from((SERVER, 68))));
+    assert!(host.firewall_rules().is_empty());
+    let mut saw_event = false;
+    while let Ok(event) = events.try_recv() {
+        if let Event::DhcpChanged(changed) = event {
+            saw_event |= changed.foreign_server == Some(FOREIGN);
+        }
+    }
+    assert!(saw_event, "the widget hears what the check found");
+}
+
+#[tokio::test]
+async fn start_anyway_serves_despite_a_foreign_server() {
+    let (host, service) = saved_with_patient_check().await;
+    let starting = tokio::spawn({
+        let service = service.clone();
+        async move { dhcp(&service, Request::DhcpStart).await }
+    });
+    let check = probe_discover(&host).await;
+    host.deliver_udp(
+        SocketAddr::from((FOREIGN, 67)),
+        SocketAddr::from((SERVER, 68)),
+        &foreign_offer(&check).encode(),
+    );
+    starting.await.unwrap().unwrap();
+    let checks = host.recorded_udp_sent().len();
+
+    let state = dhcp(&service, Request::DhcpStartAnyway).await.unwrap();
+
+    assert!(state.running);
+    assert_eq!(state.foreign_server, None);
+    assert_eq!(host.recorded_udp_sent().len(), checks, "no second check");
+    let (offer, _) = exchange(&host, &discover(PC)).await;
+    assert_eq!(offer.message_type(), Some(MessageType::Offer));
+}
+
+#[tokio::test]
+async fn with_no_foreign_answer_the_server_starts_directly() {
+    let (host, service) = running().await;
+
+    let discover = probe_discover(&host).await;
+
+    assert_eq!(discover.mac(), "02-4D-41-54-4F-4C");
+    assert!(dhcp(&service, Request::DhcpState).await.unwrap().running);
+}
+
+#[tokio::test]
+async fn our_own_answer_is_not_a_foreign_server() {
+    let (host, service) = saved_with_patient_check().await;
+    service.set_dhcp_probe_wait(Duration::from_millis(200));
+    let starting = tokio::spawn({
+        let service = service.clone();
+        async move { dhcp(&service, Request::DhcpStart).await }
+    });
+    let discover = probe_discover(&host).await;
+    let mut own = foreign_offer(&discover);
+    own.options[1] = (option::SERVER_ID, SERVER.octets().to_vec());
+    host.deliver_udp(
+        SocketAddr::from((SERVER, 67)),
+        SocketAddr::from((SERVER, 68)),
+        &own.encode(),
+    );
+
+    let state = starting.await.unwrap().unwrap();
+
+    assert!(state.running);
+    assert_eq!(state.foreign_server, None);
+}
+
+#[tokio::test]
+async fn when_the_client_port_is_taken_the_check_is_skipped() {
+    let host = host();
+    host.set_udp_in_use(SocketAddr::from((SERVER, 68)));
+    let service = new_service(host.clone());
+    dhcp(&service, Request::DhcpSaveSettings(settings()))
+        .await
+        .unwrap();
+
+    let state = dhcp(&service, Request::DhcpStart).await.unwrap();
+
+    assert!(state.running);
 }
