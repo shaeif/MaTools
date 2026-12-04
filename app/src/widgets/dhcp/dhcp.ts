@@ -144,6 +144,8 @@ export interface DhcpState {
   active_leases: number;
   /** A Foreign DHCP server that answered the check, so the server didn't start. */
   foreign_server: string | null;
+  /** The device most recently given an address, while its lease lasts. */
+  last_client: LeaseInfo | null;
 }
 
 export const STATE = 'dhcp.state';

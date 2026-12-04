@@ -837,3 +837,36 @@ async fn reservations_that_cannot_work_are_refused() {
         assert_eq!(refused.code, "invalid_settings", "{reservations:?}");
     }
 }
+
+#[tokio::test]
+async fn the_state_names_the_last_client_given_an_address() {
+    let (host, service) = running().await;
+    assert_eq!(
+        dhcp(&service, Request::DhcpState)
+            .await
+            .unwrap()
+            .last_client,
+        None
+    );
+    let mut events = service.subscribe();
+
+    for mac in [PC, PRINTER] {
+        let (offer, _) = exchange(&host, &discover(mac)).await;
+        exchange(&host, &request(mac, offer.yiaddr)).await;
+    }
+
+    let last = dhcp(&service, Request::DhcpState)
+        .await
+        .unwrap()
+        .last_client
+        .unwrap();
+    assert_eq!(last.mac, "00-1B-A9-4C-5D-6E");
+    assert_eq!(last.address, Ipv4Addr::new(192, 168, 50, 101));
+    let mut announced = None;
+    while let Ok(event) = events.try_recv() {
+        if let Event::DhcpChanged(state) = event {
+            announced = state.last_client;
+        }
+    }
+    assert_eq!(announced, Some(last));
+}

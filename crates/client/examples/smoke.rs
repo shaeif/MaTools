@@ -63,6 +63,16 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
     let Reply::SyslogMessages(_) = reply else {
         return Err(format!("expected syslog messages, got {reply:?}").into());
     };
+    let reply = client.request(Request::DhcpState).await?;
+    let Reply::DhcpState(dhcp) = reply else {
+        return Err(format!("expected the DHCP state, got {reply:?}").into());
+    };
+    println!("DHCP Server running: {}", dhcp.running);
+    let reply = client.request(Request::DhcpLeases).await?;
+    let Reply::DhcpLeases(leases) = reply else {
+        return Err(format!("expected the DHCP leases, got {reply:?}").into());
+    };
+    println!("DHCP leases: {}", leases.leases.len());
     Ok(())
 }
 

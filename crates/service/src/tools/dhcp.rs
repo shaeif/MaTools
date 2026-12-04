@@ -17,7 +17,7 @@ use matools_host::Host;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
 use matools_netlogic::dhcp::options::{self, Kind};
-use matools_netlogic::dhcp::packet::{CLIENT_PORT, Packet, SERVER_PORT};
+use matools_netlogic::dhcp::packet::{CLIENT_PORT, MessageType, Packet, SERVER_PORT};
 use matools_netlogic::dhcp::probe;
 use matools_netlogic::dhcp::server::{Config, Lease, Reservation, Server};
 use matools_netlogic::subnet::{self, Subnet};
@@ -55,6 +55,8 @@ struct Shared {
     address: Option<Ipv4Addr>,
     /// The Foreign DHCP server the last check found.
     foreign: Option<Ipv4Addr>,
+    /// The MAC of the device most recently given an address.
+    last_client: Option<String>,
     /// How long the check listens; [`PROBE_WAIT`] unless a test shortens it.
     probe_wait: Option<Duration>,
 }
@@ -99,17 +101,26 @@ impl Shared {
 
     fn state(&mut self, host: &dyn Host, running: bool) -> DhcpState {
         let now = seconds(host);
-        let active_leases = self
-            .leases(host)
-            .iter()
-            .filter(|l| l.bound && l.expires > now)
-            .count() as u32;
+        let leases = self.leases(host);
+        let active = |l: &&Lease| l.bound && l.expires > now;
+        let active_leases = leases.iter().filter(active).count() as u32;
+        let reservations = self
+            .settings(host)
+            .map(|s| s.reservations)
+            .unwrap_or_default();
+        let last_client = self
+            .last_client
+            .as_ref()
+            .and_then(|mac| leases.iter().filter(active).find(|l| &l.mac == mac))
+            .or_else(|| leases.iter().filter(active).max_by_key(|l| l.expires))
+            .map(|l| lease_info(l, &reservations));
         DhcpState {
             running,
             settings: self.settings(host),
             address: if running { self.address } else { None },
             active_leases,
             foreign_server: if running { None } else { self.foreign },
+            last_client,
         }
     }
 }
@@ -163,20 +174,24 @@ pub(crate) fn leases(service: &Service) -> LeasesReply {
         .unwrap_or_default();
     let mut leases: Vec<LeaseInfo> = shared
         .leases(host)
-        .into_iter()
+        .iter()
         .filter(|l| l.bound && l.expires > now)
-        .map(|l| LeaseInfo {
-            reserved: reservations
-                .iter()
-                .any(|r| r.mac == l.mac && r.address == l.address),
-            mac: l.mac,
-            address: l.address,
-            hostname: l.hostname,
-            expires_at: l.expires * 1000,
-        })
+        .map(|l| lease_info(l, &reservations))
         .collect();
     leases.sort_by_key(|l| u32::from(l.address));
     LeasesReply { leases }
+}
+
+fn lease_info(lease: &Lease, reservations: &[SavedReservation]) -> LeaseInfo {
+    LeaseInfo {
+        mac: lease.mac.clone(),
+        address: lease.address,
+        hostname: lease.hostname.clone(),
+        expires_at: lease.expires * 1000,
+        reserved: reservations
+            .iter()
+            .any(|r| r.mac == lease.mac && r.address == lease.address),
+    }
 }
 
 pub(crate) async fn save_settings(
@@ -439,6 +454,12 @@ async fn serve(
             };
             let handled = engine.handle(&packet, now);
             let changed = handled.leases_changed.then(|| engine.leases().to_vec());
+            if handled.leases_changed
+                && handled.reply.as_ref().and_then(|r| r.packet.message_type())
+                    == Some(MessageType::Ack)
+            {
+                shared.last_client = Some(packet.mac());
+            }
             (handled.reply, changed)
         };
         if let Some(reply) = reply {

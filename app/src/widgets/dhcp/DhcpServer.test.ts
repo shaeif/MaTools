@@ -68,6 +68,7 @@ const fresh: DhcpState = {
   address: null,
   active_leases: 0,
   foreign_server: null,
+  last_client: null,
 };
 
 function serviceWith(state: DhcpState, leases: LeaseInfo[] = []) {
@@ -124,6 +125,7 @@ describe('DHCP Server', () => {
         address: '10.0.50.1',
         active_leases: 3,
         foreign_server: null,
+        last_client: null,
       }),
     );
 
@@ -193,6 +195,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 0,
       foreign_server: null,
+      last_client: null,
     });
     open(service);
     await waitFor(() => expect(field('Pool start').value).toBe('10.0.50.10'));
@@ -255,6 +258,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 0,
       foreign_server: null,
+      last_client: null,
     }));
     open(service);
     await waitFor(() => expect(serverSwitch()).toBeEnabled());
@@ -276,6 +280,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 0,
       foreign_server: null,
+      last_client: null,
     });
     open(service);
     await waitFor(() => expect(serverSwitch()).toBeEnabled());
@@ -294,6 +299,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 2,
       foreign_server: null,
+      last_client: null,
     });
     service.respond(STOP, { ...fresh, settings: savedLab });
     open(service);
@@ -312,12 +318,18 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 0,
       foreign_server: null,
+      last_client: null,
     };
     const service = serviceWith(running);
     open(service);
     expect(await screen.findByText('0 leases')).toBeInTheDocument();
 
-    service.emit(CHANGED, { ...running, active_leases: 1, foreign_server: null });
+    service.emit(CHANGED, {
+      ...running,
+      active_leases: 1,
+      foreign_server: null,
+      last_client: null,
+    });
 
     expect(await screen.findByText('1 lease')).toBeInTheDocument();
   });
@@ -367,6 +379,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 0,
       foreign_server: null,
+      last_client: null,
     });
     open(service);
 
@@ -506,6 +519,7 @@ describe('DHCP Server', () => {
       address: '10.0.50.1',
       active_leases: 1,
       foreign_server: null,
+      last_client: null,
     };
     const laptop = (partial: Partial<LeaseInfo> = {}): LeaseInfo => ({
       mac: '3C-7C-3F-11-22-33',
