@@ -278,6 +278,12 @@ pub(crate) async fn start(service: &Service, check: bool) -> Result<DhcpState, E
             code: "adapter_not_found".into(),
             detail: format!("no adapter {}", settings.adapter_id),
         })?;
+    if crate::tools::sharing::shares_to(service, &adapter.id).await {
+        return Err(ErrorReply {
+            code: "paused_for_sharing".into(),
+            detail: format!("Internet Sharing uses {}", adapter.name),
+        });
+    }
     if adapter.dhcp {
         return Err(ErrorReply {
             code: "interface_uses_dhcp".into(),

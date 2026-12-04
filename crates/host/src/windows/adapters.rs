@@ -181,12 +181,12 @@ impl Adapters for WindowsHost {
 }
 
 /// What the changes need to know about an adapter.
-struct Found {
-    index: u32,
+pub(super) struct Found {
+    pub(super) index: u32,
     dhcp: bool,
 }
 
-fn find(adapter_id: &str) -> io::Result<Found> {
+pub(super) fn find(adapter_id: &str) -> io::Result<Found> {
     let mut found = None;
     for_each_adapter(|raw| {
         // SAFETY: Windows fills AdapterName.

@@ -18,6 +18,7 @@ pub mod hosts_file;
 pub mod iperf;
 pub mod listeners;
 pub mod probes;
+pub mod sharing;
 pub mod sockets;
 pub mod storage;
 pub mod wifi;
@@ -37,6 +38,7 @@ pub use hosts_file::HostsFile;
 pub use iperf::Iperf;
 pub use listeners::Listeners;
 pub use probes::Probes;
+pub use sharing::Sharing;
 pub use sockets::Sockets;
 pub use storage::Storage;
 pub use wifi::Wifi;
@@ -55,6 +57,7 @@ pub trait Host:
     + Iperf
     + Listeners
     + Probes
+    + Sharing
     + Sockets
     + Storage
     + Wifi
@@ -74,6 +77,7 @@ impl<T> Host for T where
         + Iperf
         + Listeners
         + Probes
+        + Sharing
         + Sockets
         + Storage
         + Wifi

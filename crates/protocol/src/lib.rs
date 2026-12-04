@@ -20,6 +20,7 @@ pub mod ports;
 pub mod quick;
 pub mod scanner;
 pub mod service;
+pub mod sharing;
 pub mod speed;
 pub mod syslog;
 pub mod tftp;
@@ -262,6 +263,20 @@ pub enum Request {
     #[serde(rename = "speed.server_stop")]
     SpeedServerStop,
 
+    /// Whether Internet Sharing is on, between which adapters. Replies
+    /// [`Reply::SharingState`].
+    #[serde(rename = "sharing.state")]
+    SharingState,
+    /// Shares one adapter's internet with the devices on another, pausing
+    /// the DHCP Server if it serves that adapter. Replies
+    /// [`Reply::SharingState`].
+    #[serde(rename = "sharing.start")]
+    SharingStart(sharing::StartRequest),
+    /// Turns sharing off, gives the shared-to adapter its old settings back
+    /// and resumes a paused DHCP Server. Replies [`Reply::SharingState`].
+    #[serde(rename = "sharing.stop")]
+    SharingStop,
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -345,6 +360,9 @@ pub enum Reply {
     #[serde(rename = "speed.state")]
     SpeedState(speed::SpeedState),
 
+    #[serde(rename = "sharing.state")]
+    SharingState(sharing::SharingState),
+
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),
 }
@@ -425,6 +443,9 @@ pub enum Event {
     /// A Speed Test started, measured a second, or ended.
     #[serde(rename = "speed.changed")]
     SpeedChanged(speed::SpeedState),
+    /// Internet Sharing was turned on or off.
+    #[serde(rename = "sharing.changed")]
+    SharingChanged(sharing::SharingState),
 }
 
 /// Why a request could not be carried out.

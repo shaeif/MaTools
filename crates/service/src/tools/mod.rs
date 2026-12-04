@@ -15,6 +15,7 @@ pub mod ports;
 pub mod presets;
 pub mod quick;
 pub mod scanner;
+pub mod sharing;
 pub mod speed;
 pub mod syslog;
 pub mod tftp;
