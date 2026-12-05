@@ -45,6 +45,8 @@ pub enum RuleProtocol {
     Udp(u16),
     /// TCP to this local port.
     Tcp(u16),
+    /// TCP to a local port from the first to the last, both included.
+    TcpRange(u16, u16),
 }
 
 /// An inbound rule that allows traffic in.

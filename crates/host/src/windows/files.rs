@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::WindowsHost;
 use crate::Files;
-use crate::files::FileInfo;
-use crate::files::NewFile;
+use crate::files::{FileInfo, FolderEntry, NewFile};
 
 impl Files for WindowsHost {
     fn append_to_file(&self, folder: &Path, name: &str, data: &[u8]) -> io::Result<u64> {
@@ -97,6 +96,88 @@ impl Files for WindowsHost {
             overwrite,
         }))
     }
+
+    fn list_folder(&self, root: &Path, parts: &[String]) -> io::Result<Vec<FolderEntry>> {
+        let folder = parts
+            .iter()
+            .fold(root.to_path_buf(), |path, part| path.join(part));
+        let canonical = folder.canonicalize()?;
+        inside(root, &canonical)?;
+        if !canonical.is_dir() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(&canonical)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_temporary(&name) {
+                continue;
+            }
+            // Through links, as opening them does.
+            let Ok(metadata) = std::fs::metadata(entry.path()) else {
+                continue;
+            };
+            entries.push(FolderEntry {
+                name,
+                folder: metadata.is_dir(),
+                size: if metadata.is_dir() { 0 } else { metadata.len() },
+                modified: metadata.modified()?,
+            });
+        }
+        Ok(entries)
+    }
+
+    fn make_folder(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        // One folder at a time, each checked, as in `create_file`.
+        let mut folder = root.to_path_buf();
+        inside(root, &folder.canonicalize()?)?;
+        for part in parts {
+            folder.push(part);
+            if !folder.exists() {
+                std::fs::create_dir(&folder)?;
+            } else if !folder.is_dir() {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+            }
+            inside(root, &folder.canonicalize()?)?;
+        }
+        Ok(())
+    }
+
+    fn delete_file(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        let path = join(root, parts)?;
+        let canonical = path.canonicalize()?;
+        inside(root, &canonical)?;
+        if !canonical.is_file() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        std::fs::remove_file(&path)
+    }
+
+    fn rename(
+        &self,
+        root: &Path,
+        from: &[String],
+        to: &[String],
+        overwrite: bool,
+    ) -> io::Result<()> {
+        let source = join(root, from)?;
+        inside(root, &source.canonicalize()?)?;
+        let target = join(root, to)?;
+        let folder = target
+            .parent()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        inside(root, &folder.canonicalize()?)?;
+        if target.exists() && (!overwrite || target.is_dir() || source.is_dir()) {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        // Replaces a file already there, in one step.
+        std::fs::rename(&source, &target)
+    }
+}
+
+/// Whether `name` is a file still being written (see [`temporary`]).
+fn is_temporary(name: &str) -> bool {
+    name.starts_with('.') && name.ends_with(".part")
 }
 
 /// A new, empty file next to where `name` goes, named so it can't be
@@ -271,6 +352,80 @@ mod tests {
         assert!(host.folder_exists(&root));
         std::fs::remove_dir_all(&root).unwrap();
         assert!(!host.folder_exists(&root));
+    }
+
+    #[test]
+    fn lists_makes_renames_and_deletes_under_a_root() {
+        let root = std::env::temp_dir().join(format!("matools-browse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let host = WindowsHost::new();
+        let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        host.make_folder(&root, &parts(&["cfg", "old"])).unwrap();
+        host.make_folder(&root, &parts(&["cfg"])).unwrap();
+        std::fs::write(root.join("cfg").join("a.txt"), b"hello").unwrap();
+        std::fs::write(root.join("cfg").join(".b.txt.7.part"), b"half").unwrap();
+
+        let mut listed = host.list_folder(&root, &parts(&["cfg"])).unwrap();
+        listed.sort_by(|a, b| a.name.cmp(&b.name));
+        let names: Vec<_> = listed
+            .iter()
+            .map(|e| (e.name.as_str(), e.folder, e.size))
+            .collect();
+        assert_eq!(names, vec![("a.txt", false, 5), ("old", true, 0)]);
+        assert_eq!(host.list_folder(&root, &[]).unwrap().len(), 1);
+        assert_eq!(
+            host.list_folder(&root, &parts(&["missing"]))
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::NotFound)
+        );
+
+        std::fs::write(root.join("cfg").join("b.txt"), b"bee").unwrap();
+        assert_eq!(
+            host.rename(
+                &root,
+                &parts(&["cfg", "b.txt"]),
+                &parts(&["cfg", "a.txt"]),
+                false
+            )
+            .err()
+            .map(|e| e.kind()),
+            Some(io::ErrorKind::AlreadyExists)
+        );
+        host.rename(
+            &root,
+            &parts(&["cfg", "b.txt"]),
+            &parts(&["cfg", "a.txt"]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(root.join("cfg").join("a.txt")).unwrap(),
+            b"bee"
+        );
+        host.rename(
+            &root,
+            &parts(&["cfg", "a.txt"]),
+            &parts(&["moved.txt"]),
+            false,
+        )
+        .unwrap();
+        host.delete_file(&root, &parts(&["moved.txt"])).unwrap();
+        assert_eq!(
+            host.delete_file(&root, &parts(&["moved.txt"]))
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::NotFound)
+        );
+        assert_eq!(
+            host.delete_file(&root, &parts(&["cfg"]))
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::NotFound),
+            "folders aren't deleted"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

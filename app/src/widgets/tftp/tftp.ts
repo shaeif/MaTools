@@ -1,15 +1,31 @@
-// TFTP Server: its settings, state and transfers. Mirrors
-// crates/protocol/src/tftp.rs.
+// File Server (TFTP, FTP or SFTP): its settings, state and transfers.
+// Mirrors crates/protocol/src/tftp.rs. It began as the TFTP Server, so its
+// requests and events are still named tftp.
 
 import type { ServiceClient } from '../../lib/service/client';
 
 export const DEFAULT_ROOT = 'C:\\TFTP';
+
+export type FileProtocol = 'tftp' | 'ftp' | 'sftp';
+
+export const PROTOCOLS: FileProtocol[] = ['tftp', 'ftp', 'sftp'];
+
+/** Where clients connect. */
+export const PORTS: Record<FileProtocol, string> = {
+  tftp: 'UDP 69',
+  ftp: 'TCP 21',
+  sftp: 'TCP 22',
+};
 
 export interface TftpSettings {
   adapter_id: string;
   root: string;
   allow_uploads: boolean;
   allow_overwrite: boolean;
+  protocol: FileProtocol;
+  /** FTP and SFTP; empty lets anyone sign in. */
+  user_name: string;
+  password: string;
 }
 
 export type TransferDirection = 'download' | 'upload';
@@ -31,6 +47,8 @@ export interface TftpState {
   running: boolean;
   settings: TftpSettings | null;
   address: string | null;
+  /** SFTP: the server key's fingerprint, `SHA256:…`. */
+  host_key: string | null;
   /** Newest first. */
   transfers: Transfer[];
 }

@@ -1,5 +1,8 @@
-//! TFTP Server: serving files from a root folder on one interface (UDP 69).
-//! Mirrored by `app/src/widgets/tftp/tftp.ts`.
+//! File Server: serving files from a root folder on one interface, by TFTP,
+//! FTP or SFTP. Mirrored by `app/src/widgets/tftp/tftp.ts`.
+//!
+//! It began as the TFTP Server, so its requests, events and types are still
+//! named `tftp`.
 
 use std::net::Ipv4Addr;
 
@@ -7,6 +10,33 @@ use serde::{Deserialize, Serialize};
 
 /// The root folder suggested before anything is saved.
 pub const DEFAULT_ROOT: &str = r"C:\TFTP";
+
+/// How clients reach the File Server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileProtocol {
+    /// UDP 69, no sign-in.
+    #[default]
+    Tftp,
+    /// TCP 21, passive data on [`PASSIVE_PORTS`].
+    Ftp,
+    /// SSH on TCP 22.
+    Sftp,
+}
+
+impl FileProtocol {
+    /// The port clients connect to.
+    pub fn port(self) -> u16 {
+        match self {
+            FileProtocol::Tftp => 69,
+            FileProtocol::Ftp => 21,
+            FileProtocol::Sftp => 22,
+        }
+    }
+}
+
+/// The ports FTP clients are sent to for files and listings (passive mode).
+pub const PASSIVE_PORTS: (u16, u16) = (50_000, 50_099);
 
 /// What the server serves, and what it allows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,9 +48,19 @@ pub struct TftpSettings {
     /// Clients may upload files (off by default).
     #[serde(default)]
     pub allow_uploads: bool,
-    /// Uploads may replace existing files (off by default).
+    /// Uploads may replace existing files, and FTP and SFTP clients may
+    /// delete files (off by default).
     #[serde(default)]
     pub allow_overwrite: bool,
+    #[serde(default)]
+    pub protocol: FileProtocol,
+    /// FTP and SFTP: the user name clients sign in with. Empty lets anyone
+    /// in, with any name and password (FTP's "anonymous").
+    #[serde(default)]
+    pub user_name: String,
+    /// FTP and SFTP: the password that goes with [`TftpSettings::user_name`].
+    #[serde(default)]
+    pub password: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +109,10 @@ pub struct TftpState {
     pub settings: Option<TftpSettings>,
     /// This PC's address the server answers on, while running.
     pub address: Option<Ipv4Addr>,
+    /// SFTP: the fingerprint of the server's key (`SHA256:…`), which
+    /// clients show the first time they connect. Once made it stays.
+    #[serde(default)]
+    pub host_key: Option<String>,
     /// Recent transfers, newest first.
     pub transfers: Vec<Transfer>,
 }

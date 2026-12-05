@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The large TFTP Server widget: the interface and root folder, whether
-  // uploads and replacing files are allowed, start/stop, and the transfers
-  // as they happen. Every change is saved at once; the server runs in the
-  // MaTools Service and keeps going while this widget is closed.
+  // The large File Server widget: the interface, TFTP, FTP or SFTP, the root
+  // folder, the sign-in (FTP and SFTP), whether uploads and replacing files
+  // are allowed, start/stop, and the transfers as they happen. Every change
+  // is saved at once; the server runs in the MaTools Service and keeps going
+  // while this widget is closed.
   import { onMount } from 'svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
@@ -13,6 +14,8 @@
   import { askToShow } from '../dhcp/dhcp';
   import {
     DEFAULT_ROOT,
+    PORTS,
+    PROTOCOLS,
     formatBytes,
     onTftpChanged,
     onTransfer,
@@ -37,6 +40,8 @@
   let busy = $state(false);
   let error: string | undefined = $state();
   let rootDraft: string | undefined = $state();
+  let userDraft: string | undefined = $state();
+  let passwordDraft: string | undefined = $state();
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(server?.running ?? false);
@@ -47,13 +52,26 @@
     const adapter =
       adapters.find((a) => a.connected && a.addresses.length > 0) ?? adapters[0];
     return adapter
-      ? { adapter_id: adapter.id, root: DEFAULT_ROOT, allow_uploads: false, allow_overwrite: false }
+      ? {
+          adapter_id: adapter.id,
+          root: DEFAULT_ROOT,
+          allow_uploads: false,
+          allow_overwrite: false,
+          protocol: 'tftp',
+          user_name: '',
+          password: '',
+        }
       : undefined;
   });
+  const protocol = $derived(settings?.protocol ?? 'tftp');
+  const signsIn = $derived(protocol !== 'tftp');
 
   function failed(reason: unknown) {
     const code = reason instanceof ServiceError ? reason.code : 'other';
-    error = t.errors[code] ?? t.errors.other;
+    error =
+      code === 'port_in_use'
+        ? t.portInUse(t.protocols[protocol], PORTS[protocol])
+        : (t.errors[code] ?? t.errors.other);
   }
 
   async function run(change: () => Promise<TftpState>) {
@@ -74,6 +92,8 @@
     run(async () => {
       const state = await saveSettings(client, next);
       rootDraft = undefined;
+      userDraft = undefined;
+      passwordDraft = undefined;
       return state;
     });
   }
@@ -84,6 +104,17 @@
       return;
     }
     change({ root: rootDraft });
+  }
+
+  function commitSignIn() {
+    const user_name = userDraft ?? settings?.user_name ?? '';
+    const password = passwordDraft ?? settings?.password ?? '';
+    if (user_name === settings?.user_name && password === settings?.password) {
+      userDraft = undefined;
+      passwordDraft = undefined;
+      return;
+    }
+    change({ user_name: user_name.trim(), password });
   }
 
   async function browse() {
@@ -183,12 +214,71 @@
     </div>
     <p class="status">
       <span class="dot" class:on={running} aria-hidden="true"></span>
-      <span>{running && server?.address ? t.serving(server.address) : t.stopped}</span>
+      <span
+        >{running && server?.address
+          ? t.serving(t.protocols[protocol], server.address, PORTS[protocol])
+          : t.stopped}</span
+      >
     </p>
+    {#if protocol === 'sftp' && server?.host_key}
+      <p class="key mono" title={server.host_key}>{t.hostKey(server.host_key)}</p>
+    {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
   </div>
+
+  <div class="block">
+    <span id="{id}-protocol" class="caption">{t.protocol}</span>
+    <div class="segments" role="radiogroup" aria-labelledby="{id}-protocol">
+      {#each PROTOCOLS as choice (choice)}
+        <label class="segment" class:on={protocol === choice}>
+          <input
+            type="radio"
+            name="{id}-protocol"
+            value={choice}
+            checked={protocol === choice}
+            disabled={!canChange || !settings}
+            onchange={() => change({ protocol: choice })}
+          />
+          <span>{t.protocols[choice]}</span>
+        </label>
+      {/each}
+    </div>
+  </div>
+
+  {#if signsIn}
+    <div class="block">
+      <span class="caption">{t.signIn}</span>
+      <div class="row">
+        <input
+          class="grow"
+          aria-label={t.userName}
+          placeholder={t.userName}
+          autocomplete="off"
+          spellcheck="false"
+          value={userDraft ?? settings?.user_name ?? ''}
+          disabled={!canChange}
+          oninput={(event) => (userDraft = event.currentTarget.value)}
+          onblur={commitSignIn}
+          onkeydown={(event) => event.key === 'Enter' && commitSignIn()}
+        />
+        <input
+          class="grow"
+          type="password"
+          aria-label={t.password}
+          placeholder={t.password}
+          autocomplete="new-password"
+          value={passwordDraft ?? settings?.password ?? ''}
+          disabled={!canChange}
+          oninput={(event) => (passwordDraft = event.currentTarget.value)}
+          onblur={commitSignIn}
+          onkeydown={(event) => event.key === 'Enter' && commitSignIn()}
+        />
+      </div>
+      <p class="hint">{t.anyone}</p>
+    </div>
+  {/if}
 
   <div class="block">
     <label for="{id}-root" class="caption">{t.root}</label>
@@ -211,7 +301,9 @@
         onclick={() => settings && window.openFolder(settings.root).catch(() => {})}
         >{t.openFolder}</button
       >
-      <button class="link" onclick={networkBoot}>{t.networkBoot}</button>
+      {#if protocol === 'tftp'}
+        <button class="link" onclick={networkBoot}>{t.networkBoot}</button>
+      {/if}
     </div>
     <label class="check">
       <input
@@ -319,7 +411,8 @@
     pointer-events: none;
   }
   select,
-  input:not([type]) {
+  input:not([type]),
+  input[type='password'] {
     width: 100%;
     height: 30px;
     box-sizing: border-box;
@@ -335,8 +428,63 @@
     appearance: none;
     padding: 0 28px 0 8px;
   }
-  input:not([type]) {
+  input:not([type]),
+  input[type='password'] {
     padding: 0 8px;
+  }
+  .segments {
+    display: flex;
+    height: 30px;
+    box-sizing: border-box;
+    border: 1px solid var(--ctrl-border);
+    border-bottom-color: var(--ctrl-line);
+    border-radius: 4px;
+    background: var(--ctrl);
+    overflow: hidden;
+  }
+  .segment {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12.5px;
+    cursor: pointer;
+    border-left: 1px solid var(--ctrl-border);
+  }
+  .segment:first-child {
+    border-left: 0;
+  }
+  .segment input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .segment.on {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  .segment:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .segment:has(input:disabled) {
+    cursor: default;
+    opacity: 0.6;
+  }
+  .hint,
+  .key {
+    margin: 0;
+    font-size: 11px;
+    color: var(--sub);
+  }
+  .key {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .mono {
     font-family: 'JetBrains Mono', Consolas, monospace !important;
