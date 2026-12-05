@@ -318,6 +318,8 @@ export const en = {
       interface_uses_dhcp: 'This interface gets its IP from DHCP. Give it a static IP first.',
       pool_outside_interface: 'The pool is not in this interface’s subnet.',
       port_in_use: 'Another program is using UDP 67 (a DHCP server or Internet Sharing).',
+      paused_for_sharing:
+        'Internet Sharing is on for this interface and hands out its addresses. Turn it off first.',
       adapter_not_found: 'That adapter is gone.',
       no_settings: 'Save the settings first.',
       firewall_failed: 'Windows Firewall did not accept the DHCP Server rule.',
