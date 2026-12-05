@@ -62,6 +62,10 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_hosts_file');
   }
 
+  openServiceLog(): Promise<void> {
+    return invoke('open_service_log');
+  }
+
   openNpcapDownload(): Promise<void> {
     return invoke('open_npcap_download');
   }

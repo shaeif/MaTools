@@ -315,7 +315,7 @@ async fn mndp_is_let_in_through_the_firewall_on_the_adapter_only_while_listening
     let rule = host.recorded_firewall_rule_additions().pop().unwrap();
     assert_eq!(rule.name, "MaTools – Neighbor Discovery");
     assert_eq!(rule.protocol, RuleProtocol::Udp(5678));
-    assert_eq!(rule.local_address, Some(Ipv4Addr::new(192, 168, 50, 23)));
+    assert_eq!(rule.interface.as_deref(), Some("Ethernet"));
 
     neighbors(&service, Request::NeighborsStop).await.unwrap();
 

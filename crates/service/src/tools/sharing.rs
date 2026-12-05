@@ -1,8 +1,11 @@
 //! Internet Sharing: turns Windows' Internet Connection Sharing on and off
 //! between two adapters.
 //!
-//! Windows gives the shared-to adapter 192.168.137.1 and runs its own DHCP
-//! there. So, before sharing, the service notes that adapter's IPv4 settings
+//! Windows gives the shared-to adapter an address on a /24 and runs its own
+//! DHCP there. The service asks for the adapter's own fixed address, so its
+//! devices keep their subnet; an adapter on DHCP (or with an address Windows
+//! can't share on) gets Windows' 192.168.137.1. Before sharing, the service
+//! notes that adapter's IPv4 settings
 //! and pauses the DHCP Server if it serves that adapter; after sharing, it
 //! gives the adapter its settings back and starts the DHCP Server again with
 //! its saved settings and leases. The note is kept in the `sharing`
@@ -14,6 +17,8 @@ use std::sync::Arc;
 
 use matools_host::Host;
 use matools_host::adapters::{AddressSettings, DnsSettings, Ipv4Interface, Ipv4Settings};
+use matools_host::sharing::SHARED_ADDRESS;
+use matools_netlogic::subnet;
 use matools_protocol::ip_config::Adapter;
 use matools_protocol::service::Server as ServerName;
 use matools_protocol::sharing::{SharingState, StartRequest};
@@ -61,6 +66,16 @@ impl Before {
         }
     }
 
+    /// The address to share on: the adapter's fixed address if Windows can
+    /// use it (ICS takes it as a /24, so .0 and .255 can't be), else
+    /// Windows' own.
+    fn shared_address(&self) -> Ipv4Addr {
+        match self.address {
+            Some((address, _)) if !self.dhcp && shareable(address) => address,
+            _ => SHARED_ADDRESS,
+        }
+    }
+
     fn settings(&self) -> Ipv4Settings {
         Ipv4Settings {
             address: match self.address {
@@ -77,6 +92,12 @@ impl Before {
             },
         }
     }
+}
+
+fn shareable(address: Ipv4Addr) -> bool {
+    subnet::is_host_address(address)
+        && !address.is_link_local()
+        && (1..=254).contains(&address.octets()[3])
 }
 
 fn load(host: &dyn Host) -> Note {
@@ -178,9 +199,13 @@ pub(crate) async fn start(
     save(service.host(), &note);
 
     let to_id = to.id.clone();
+    let address = note
+        .before
+        .as_ref()
+        .map_or(SHARED_ADDRESS, Before::shared_address);
     let shared = blocking(service.host_handle(), {
         let from = from.clone();
-        move |host| host.share(&from, &to_id)
+        move |host| host.share(&from, &to_id, address)
     })
     .await;
     if let Err(error) = shared {
@@ -194,7 +219,7 @@ pub(crate) async fn start(
         save(service.host(), &Note::default());
         return Err(failed("sharing_failed", error));
     }
-    tracing::info!(%from, to = %to.id, "Internet Sharing on");
+    tracing::info!(%from, to = %to.id, %address, "Internet Sharing on");
     publish(service).await
 }
 

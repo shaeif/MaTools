@@ -114,16 +114,27 @@ describe('Internet Sharing', () => {
     const note = await screen.findByRole('note');
     await waitFor(() =>
       expect(note).toHaveTextContent(
-        'Windows sets Ethernet 2 to 192.168.137.1 and runs its own DHCP. Your DHCP Server on Ethernet 2 is paused while sharing is on.',
+        'Windows sets Ethernet 2 to 192.168.50.1 and runs its own DHCP. Your DHCP Server on Ethernet 2 is paused while sharing is on.',
       ),
     );
+  });
+
+  it("says an adapter on DHCP gets Windows' own address", async () => {
+    const { user } = open(off, '{elsewhere}');
+    await screen.findByRole('note');
+
+    await user.selectOptions(screen.getByLabelText('To devices on'), LAB);
+    await user.selectOptions(screen.getByLabelText('Share internet from'), LAB);
+    await user.selectOptions(screen.getByLabelText('To devices on'), WIFI);
+
+    expect(screen.getByRole('note')).toHaveTextContent('Windows sets Wi-Fi to 192.168.137.1');
   });
 
   it('does not mention the DHCP Server when it serves another adapter', async () => {
     open(off, '{elsewhere}');
 
     const note = await screen.findByRole('note');
-    await waitFor(() => expect(note).toHaveTextContent('Windows sets Ethernet 2 to 192.168.137.1'));
+    await waitFor(() => expect(note).toHaveTextContent('Windows sets Ethernet 2 to 192.168.50.1'));
     expect(note).not.toHaveTextContent('DHCP Server');
   });
 

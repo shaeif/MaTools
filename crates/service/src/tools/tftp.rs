@@ -215,7 +215,7 @@ pub(crate) async fn start(service: &Service) -> Result<TftpState, ErrorReply> {
         ServerName::Tftp,
         Opening {
             protocols: vec![RuleProtocol::Udp(tftp::PORT)],
-            address: Some(address),
+            interface: Some(adapter.name.clone()),
         },
         serving,
     )

@@ -97,7 +97,7 @@ pub(crate) async fn open_port(
             PortProtocol::Udp => RuleProtocol::Udp(opened.port),
         },
         profiles: NetworkProfiles::ALL,
-        local_address: None,
+        interface: None,
     };
     let now = blocking(move || {
         let host = host.as_ref();

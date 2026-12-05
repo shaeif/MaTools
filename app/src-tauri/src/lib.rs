@@ -70,6 +70,7 @@ pub fn run() {
             commands::pick_folder,
             commands::open_folder,
             commands::open_hosts_file,
+            commands::open_service_log,
             commands::open_npcap_download,
             commands::open_project_page,
             commands::save_file,

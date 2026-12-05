@@ -1,6 +1,6 @@
 //! The servers the service runs (Syslog, DHCP, TFTP, iperf3, Neighbor
 //! Discovery): starting and stopping them, and the inbound firewall rule each
-//! one has while it runs, limited to the address it serves on.
+//! one has while it runs, limited to the adapter it serves on.
 //!
 //! A server is a future that runs until it is stopped. It keeps running when
 //! every widget is closed; stopping it, or the future failing, removes its
@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io;
-use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
 use matools_host::Host;
@@ -49,12 +48,16 @@ fn description(server: Server) -> &'static str {
     }
 }
 
-/// What a server lets in through the firewall: protocols and ports, to one
-/// address of this PC (or all of them).
+/// What a server lets in through the firewall: protocols and ports, on one
+/// network adapter (by its Windows name) or on all of them.
+///
+/// By adapter rather than by the address served on: devices also send to
+/// 255.255.255.255 (a DHCP Discover, an MNDP announcement), and a rule for
+/// one address would drop those.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Opening {
     pub protocols: Vec<RuleProtocol>,
-    pub address: Option<Ipv4Addr>,
+    pub interface: Option<String>,
 }
 
 /// The servers running now.
@@ -100,7 +103,7 @@ pub(crate) async fn start(
             description: description(server).into(),
             protocol,
             profiles: NetworkProfiles::ALL,
-            local_address: opening.address,
+            interface: opening.interface.clone(),
         })
         .collect();
     blocking(host.clone(), move |host| {
@@ -149,7 +152,7 @@ pub(crate) async fn start(
     });
     running.insert(server, Running { run, task });
     drop(running);
-    tracing::info!(?server, address = ?opening.address, "server started");
+    tracing::info!(?server, interface = ?opening.interface, "server started");
     service.publish(changed(server, true));
     Ok(())
 }

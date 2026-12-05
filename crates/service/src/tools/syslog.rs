@@ -165,7 +165,7 @@ pub(crate) async fn start(
         Server::Syslog,
         Opening {
             protocols: vec![RuleProtocol::Udp(PORT)],
-            address: Some(address),
+            interface: Some(adapter.name.clone()),
         },
         receiving,
     )
