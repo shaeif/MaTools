@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use matools_desktop::layout::{self, Rect};
-use matools_desktop::{Accent, Area, OpenWidget, Position, SettingsFile, TOOLBOX, ThemeChoice};
+use matools_desktop::{
+    Accent, Area, Extent, OpenWidget, Position, SettingsFile, TOOLBOX, ThemeChoice,
+};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
@@ -167,12 +169,14 @@ pub fn open(app: &AppHandle, widget: &OpenWidget) -> tauri::Result<()> {
         .title("MaTools")
         .decorations(false)
         .shadow(true)
-        .resizable(false)
+        // Drag an edge or corner to make it bigger than its size's own shape
+        // (the smallest it goes; see `widget_show`).
+        .resizable(true)
         .maximizable(false)
         .minimizable(false)
         .skip_taskbar(true)
         .always_on_top(widget.pinned)
-        .inner_size(376.0, 552.0)
+        .inner_size(376.0, 608.0)
         .visible(false)
         .build()?;
     if let Some(position) = widget.position
@@ -427,6 +431,22 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             *desktop.last_move.lock().unwrap_or_else(|e| e.into_inner()) =
                 Some((window.label().to_owned(), Instant::now()));
         }
+        // Only once shown: a new window is first sized while hidden.
+        WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+            let (Ok(true), Ok(scale)) = (window.is_visible(), window.scale_factor()) else {
+                return;
+            };
+            let size = size.to_logical::<f64>(scale);
+            desktop.settings().widget_stretched(
+                window.label(),
+                Extent {
+                    width: size.width.round() as u32,
+                    height: size.height.round() as u32,
+                },
+            );
+            // Saved shortly after, like a move, not on every step of a drag.
+            desktop.moved.store(true, Ordering::SeqCst);
+        }
         WindowEvent::CloseRequested { .. } if !desktop.quitting.load(Ordering::SeqCst) => {
             desktop.change(|settings| settings.widget_closed(window.label()));
         }
@@ -446,10 +466,30 @@ pub fn widget_state(window: WebviewWindow, desktop: tauri::State<'_, Desktop>) -
     }
 }
 
+/// Shows the widget at its size's shape (`width` × `height`, also the
+/// smallest it can be dragged to), or at the bigger size the user dragged it
+/// to before.
 #[tauri::command]
-pub fn widget_show(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+pub fn widget_show(
+    window: WebviewWindow,
+    desktop: tauri::State<'_, Desktop>,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let dragged = desktop
+        .settings()
+        .widget(window.label())
+        .and_then(|w| w.extent);
+    let (shown_width, shown_height) = match dragged {
+        Some(extent) => (
+            f64::from(extent.width).max(width),
+            f64::from(extent.height).max(height),
+        ),
+        None => (width, height),
+    };
     window
-        .set_size(LogicalSize::new(width, height))
+        .set_min_size(Some(LogicalSize::new(width, height)))
+        .and_then(|()| window.set_size(LogicalSize::new(shown_width, shown_height)))
         .and_then(|()| place(&window))
         .and_then(|()| window.show())
         .map_err(|e| e.to_string())

@@ -97,8 +97,17 @@ impl Service {
         })
     }
 
-    /// Carries out one request.
+    /// Carries out one request, and logs it: what was asked, how it ended
+    /// and how long it took.
     pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
+        let method = request.method();
+        let started = std::time::Instant::now();
+        let reply = self.answer(request).await;
+        log_request(&method, started.elapsed(), &reply);
+        reply
+    }
+
+    async fn answer(&self, request: Request) -> Result<Reply, ErrorReply> {
         match request {
             Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
             Request::RunningServers => Ok(Reply::RunningServers(
@@ -325,5 +334,42 @@ impl Service {
     /// The host, to move into blocking calls (`spawn_blocking`).
     pub(crate) fn host_handle(&self) -> Arc<dyn Host> {
         self.host.clone()
+    }
+}
+
+/// Requests the widgets send over and over to show what is going on (and
+/// which change nothing): logged only at `trace`, so the log keeps to what
+/// was done.
+const READS: [&str; 13] = [
+    "status",
+    "servers",
+    "state",
+    "adapters",
+    "presets",
+    "ping",
+    "messages",
+    "leases",
+    "listening",
+    "sample",
+    "result",
+    "check_address",
+    "public_ip",
+];
+
+fn log_request(method: &str, took: std::time::Duration, reply: &Result<Reply, ErrorReply>) {
+    let ms = took.as_millis() as u64;
+    let read = method
+        .rsplit_once('.')
+        .is_some_and(|(_, action)| READS.contains(&action));
+    match reply {
+        Err(error) => tracing::warn!(
+            method,
+            ms,
+            code = %error.code,
+            detail = %error.detail,
+            "request failed"
+        ),
+        Ok(_) if read => tracing::trace!(method, ms, "request done"),
+        Ok(_) => tracing::info!(method, ms, "request done"),
     }
 }

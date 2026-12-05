@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use matools_desktop::{Position, SettingsFile, ThemeChoice};
+use matools_desktop::{Extent, Position, SettingsFile, ThemeChoice};
 
 /// A settings file path in a fresh folder of its own.
 fn fresh_path(name: &str) -> PathBuf {
@@ -49,6 +49,42 @@ fn open_widgets_with_their_place_size_and_pin_are_remembered() {
     assert_eq!(widgets[1].position, None);
     assert!(!widgets[1].pinned);
     assert_ne!(ping, dhcp);
+}
+
+#[test]
+fn a_widget_dragged_to_a_size_of_its_own_keeps_it() {
+    let path = fresh_path("stretched");
+    let mut file = SettingsFile::load(path.clone());
+    let toolbox = file.widget_opened("toolbox", "large");
+    let ping = file.widget_opened("ping", "large");
+    file.widget_stretched(
+        &toolbox,
+        Extent {
+            width: 376,
+            height: 640,
+        },
+    );
+    file.widget_stretched(
+        &ping,
+        Extent {
+            width: 500,
+            height: 520,
+        },
+    );
+    file.save().unwrap();
+
+    let mut reloaded = SettingsFile::load(path);
+
+    assert_eq!(
+        reloaded.widget(&toolbox).unwrap().extent,
+        Some(Extent {
+            width: 376,
+            height: 640
+        })
+    );
+    // Choosing small, medium or large starts from that size's own shape.
+    reloaded.widget_resized(&ping, "small");
+    assert_eq!(reloaded.widget(&ping).unwrap().extent, None);
 }
 
 #[test]

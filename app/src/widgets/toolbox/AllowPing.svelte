@@ -124,6 +124,8 @@
 
 <style>
   .ping {
+    /* At the foot of the Toolbox, below any spare room. */
+    margin-top: auto;
     border-top: 1px solid var(--ctrl-border);
     padding-top: 12px;
     display: flex;

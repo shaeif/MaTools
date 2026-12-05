@@ -56,6 +56,16 @@ describe('About MaTools', () => {
     expect(window.serviceLogOpens).toBe(1);
   });
 
+  it('opens the folders with every log and crash report', async () => {
+    const user = userEvent.setup();
+    const window = open();
+
+    await user.click(screen.getByRole('button', { name: /^Service logs folder/ }));
+    await user.click(screen.getByRole('button', { name: /^App logs folder/ }));
+
+    expect(window.recordedLogFolders).toEqual(['service', 'app']);
+  });
+
   it('credits the open-source parts it ships with', () => {
     open();
 

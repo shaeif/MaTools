@@ -2126,7 +2126,7 @@ dependencies = [
 
 [[package]]
 name = "matools-app"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "matools-client",
  "matools-desktop",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "matools-client"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "matools-protocol",
  "serde_json",
@@ -2156,7 +2156,7 @@ dependencies = [
 
 [[package]]
 name = "matools-desktop"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -2167,16 +2167,17 @@ dependencies = [
 
 [[package]]
 name = "matools-host"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "matools-netlogic",
  "tokio",
+ "tracing",
  "windows",
 ]
 
 [[package]]
 name = "matools-logging"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "tracing",
  "tracing-appender",
@@ -2185,14 +2186,14 @@ dependencies = [
 
 [[package]]
 name = "matools-netlogic"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "matools-protocol"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -2200,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "matools-service"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "matools-client",
  "matools-host",

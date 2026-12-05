@@ -71,6 +71,8 @@ pub fn run() {
             commands::open_folder,
             commands::open_hosts_file,
             commands::open_service_log,
+            commands::log_ui_error,
+            commands::open_log_folder,
             commands::open_npcap_download,
             commands::open_project_page,
             commands::save_file,
