@@ -152,7 +152,7 @@ async fn a_device_that_gives_no_name_is_shown_by_its_address() {
 }
 
 #[tokio::test]
-async fn starting_adds_the_syslog_rule_limited_to_the_adapters_address() {
+async fn starting_adds_the_syslog_rule_limited_to_the_adapter() {
     let (host, service) = service();
     let mut events = service.subscribe();
 
@@ -165,7 +165,7 @@ async fn starting_adds_the_syslog_rule_limited_to_the_adapters_address() {
     assert_eq!(added.len(), 1);
     assert_eq!(added[0].name, "MaTools – Syslog");
     assert_eq!(added[0].protocol, RuleProtocol::Udp(514));
-    assert_eq!(added[0].local_address, Some(ETHERNET_ADDRESS));
+    assert_eq!(added[0].interface.as_deref(), Some("Ethernet"));
     assert!(host.udp_bound(to(ETHERNET_ADDRESS)));
     assert_eq!(
         events.try_recv().unwrap(),
@@ -268,7 +268,7 @@ async fn starting_on_another_adapter_moves_the_receiver_and_its_rule() {
         .count();
     assert_eq!(syslog_rules, 1);
     let last = host.recorded_firewall_rule_additions().pop().unwrap();
-    assert_eq!(last.local_address, Some(LAB_ADDRESS));
+    assert_eq!(last.interface.as_deref(), Some("Lab"));
 }
 
 #[tokio::test]

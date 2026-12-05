@@ -132,6 +132,27 @@ mod tests {
     }
 
     #[test]
+    fn the_service_log_opened_is_the_newest_one() {
+        let folder = std::env::temp_dir().join(format!("matools-logs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in [
+            "service.2026-12-04.log",
+            "service.2026-12-05.log",
+            "app.2026-12-06.log",
+            "service.2026-12-03.log",
+            "notes.txt",
+        ] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+
+        let newest = newest_service_log(&folder);
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        assert_eq!(newest, Some(folder.join("service.2026-12-05.log")));
+        assert_eq!(newest_service_log(&folder), None);
+    }
+
+    #[test]
     fn hands_the_widget_only_the_reply_data() {
         let reply = Reply::RunningServers(RunningServersReply {
             running: vec![Server::Tftp],
@@ -251,6 +272,37 @@ pub fn open_project_page(page: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+/// Opens the MaTools Service's newest log in Notepad, or its log folder if
+/// it has none yet. Signed-in users can read the log; the service writes it.
+#[tauri::command]
+pub fn open_service_log() -> Result<(), String> {
+    let folder = matools_logging::log_dir(matools_logging::Program::Service);
+    let (program, path) = match newest_service_log(&folder) {
+        Some(log) => ("notepad.exe", log),
+        None if folder.is_dir() => ("explorer.exe", folder),
+        None => return Err("the MaTools Service has no logs yet".into()),
+    };
+    std::process::Command::new(program)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// The newest `service.YYYY-MM-DD.log` in `folder`: the names sort by date.
+fn newest_service_log(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("service.") && name.ends_with(".log"))
+        })
+        .max()
 }
 
 /// Shows a folder in File Explorer. Only existing folders are opened.

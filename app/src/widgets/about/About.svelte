@@ -16,8 +16,19 @@
     'licence',
   ];
 
+  let logProblem = $state<string | undefined>();
+
   function open(page: ProjectPage) {
     window.openProjectPage(page);
+  }
+
+  async function openServiceLog() {
+    logProblem = undefined;
+    try {
+      await window.openServiceLog();
+    } catch {
+      logProblem = t.noServiceLog;
+    }
   }
 </script>
 
@@ -56,6 +67,30 @@
     </li>
   {/each}
 </ul>
+
+<ul class="pages" aria-label={t.logs}>
+  <li>
+    <button onclick={openServiceLog} title={t.serviceLogHint}>
+      <span class="link">{t.serviceLog}</span>
+      <span class="where">{t.serviceLogWhere}</span>
+      <svg
+        aria-hidden="true"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg
+      >
+    </button>
+  </li>
+</ul>
+{#if logProblem}
+  <p class="problem" role="alert">{logProblem}</p>
+{/if}
 
 <div class="parts">
   <strong>{t.partsTitle}</strong>
@@ -162,5 +197,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  .problem {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--warn-text);
   }
 </style>

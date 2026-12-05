@@ -11,11 +11,11 @@
   import { dhcpState, type DhcpState } from '../dhcp/dhcp';
   import {
     REFRESH_MS,
-    SHARED_ADDRESS,
     firstPair,
     onChanged,
     sharingState,
     startSharing,
+    sharedAddress,
     stopSharing,
     type SharingState,
   } from './sharing';
@@ -41,7 +41,9 @@
   const to = $derived(
     (on ? sharing?.to : chosenTo) ?? (guess.to !== from ? guess.to : guess.from),
   );
-  const toName = $derived(adapters.find((a) => a.id === to)?.name ?? '');
+  const toAdapter = $derived(adapters.find((a) => a.id === to));
+  const toName = $derived(toAdapter?.name ?? '');
+  const address = $derived((on ? sharing?.address : null) ?? sharedAddress(toAdapter));
   const dhcpHere = $derived(
     dhcp?.settings?.adapter_id === to && (dhcp?.running || sharing?.dhcp_paused),
   );
@@ -171,7 +173,7 @@
   {#if toName}
     <div class="note" role="note">
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg>
-      <span>{t.windowsSets(toName, SHARED_ADDRESS)}{dhcpHere ? ` ${t.dhcpPaused(toName)}` : ''}</span>
+      <span>{t.windowsSets(toName, address)}{dhcpHere ? ` ${t.dhcpPaused(toName)}` : ''}</span>
     </div>
   {/if}
 

@@ -5,7 +5,7 @@ use std::net::Ipv4Addr;
 use super::FakeHost;
 use crate::Sharing;
 use crate::adapters::Ipv4Interface;
-use crate::sharing::{SHARED_ADDRESS, SharingStatus};
+use crate::sharing::SharingStatus;
 
 /// The fake's Internet Sharing and the neighbors each adapter heard.
 #[derive(Debug, Default)]
@@ -19,7 +19,7 @@ impl Sharing for FakeHost {
         Ok(self.state().ics.status.clone())
     }
 
-    fn share(&self, from: &str, to: &str) -> io::Result<()> {
+    fn share(&self, from: &str, to: &str, address: Ipv4Addr) -> io::Result<()> {
         self.fails("share")?;
         let mut state = self.state();
         for id in [from, to] {
@@ -30,11 +30,11 @@ impl Sharing for FakeHost {
                 ));
             }
         }
-        // Like Windows: the shared-to adapter gets 192.168.137.1.
+        // Like Windows: the shared-to adapter gets the address, on a /24.
         let adapter = state.adapters.iter_mut().find(|a| a.id == to).unwrap();
         adapter.dhcp = false;
         adapter.addresses = vec![Ipv4Interface {
-            address: SHARED_ADDRESS,
+            address,
             prefix: 24,
         }];
         adapter.gateway = None;
@@ -47,7 +47,7 @@ impl Sharing for FakeHost {
 
     fn stop_sharing(&self) -> io::Result<()> {
         self.fails("stop_sharing")?;
-        // Like Windows, the shared-to adapter keeps 192.168.137.1.
+        // Like Windows, the shared-to adapter keeps the shared address.
         self.state().ics.status = SharingStatus::default();
         Ok(())
     }

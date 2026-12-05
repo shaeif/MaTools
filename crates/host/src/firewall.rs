@@ -4,7 +4,6 @@
 //! names every rule it creates "MaTools – …".
 
 use std::io;
-use std::net::Ipv4Addr;
 
 /// The Network profiles a rule applies to (Windows' Domain, Private and
 /// Public network types).
@@ -56,9 +55,10 @@ pub struct InboundRule {
     pub description: String,
     pub protocol: RuleProtocol,
     pub profiles: NetworkProfiles,
-    /// Only traffic to this address of the PC, i.e. one interface; `None`
-    /// for every address.
-    pub local_address: Option<Ipv4Addr>,
+    /// Only traffic arriving on this network adapter (its Windows name, e.g.
+    /// "Ethernet"), to any of its addresses, broadcasts included; `None` for
+    /// every adapter.
+    pub interface: Option<String>,
 }
 
 pub trait Firewall {

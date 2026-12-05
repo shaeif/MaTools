@@ -14,8 +14,9 @@ use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 use windows::Win32::System::Ole::IEnumVARIANT;
+use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, REG_SZ, RegSetKeyValueW};
 use windows::Win32::System::Variant::{VARIANT, VT_DISPATCH, VT_UNKNOWN, VariantClear};
-use windows::core::{IUnknown, Interface};
+use windows::core::{HSTRING, IUnknown, Interface};
 
 use super::WindowsHost;
 use crate::Sharing;
@@ -27,8 +28,9 @@ impl Sharing for WindowsHost {
         status().map_err(io_error)
     }
 
-    fn share(&self, from: &str, to: &str) -> io::Result<()> {
+    fn share(&self, from: &str, to: &str, address: Ipv4Addr) -> io::Result<()> {
         let _com = Com::init();
+        scope_address(address)?;
         share(from, to)
     }
 
@@ -89,6 +91,32 @@ fn status() -> windows::core::Result<SharingStatus> {
         }
     }
     Ok(status)
+}
+
+/// Tells ICS which address to give the shared-to adapter: it reads
+/// `ScopeAddress` (and falls back to `ScopeAddressBackup`) when sharing
+/// starts.
+fn scope_address(address: Ipv4Addr) -> io::Result<()> {
+    let key = HSTRING::from(r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters");
+    let text: Vec<u16> = address.to_string().encode_utf16().chain([0]).collect();
+    for name in ["ScopeAddress", "ScopeAddressBackup"] {
+        // SAFETY: `text` is a NUL-terminated UTF-16 string that outlives the
+        // call, and its size is given in bytes.
+        let result = unsafe {
+            RegSetKeyValueW(
+                HKEY_LOCAL_MACHINE,
+                &key,
+                &HSTRING::from(name),
+                REG_SZ.0,
+                Some(text.as_ptr().cast()),
+                (text.len() * size_of::<u16>()) as u32,
+            )
+        };
+        if result.is_err() {
+            return Err(io::Error::from_raw_os_error(result.0 as i32));
+        }
+    }
+    Ok(())
 }
 
 fn share(from: &str, to: &str) -> io::Result<()> {

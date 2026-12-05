@@ -272,7 +272,7 @@ async fn starting_and_stopping_manage_the_firewall_rule() {
     assert_eq!(added.len(), 1);
     assert_eq!(added[0].name, "MaTools – DHCP Server");
     assert_eq!(added[0].protocol, RuleProtocol::Udp(67));
-    assert_eq!(added[0].local_address, Some(SERVER));
+    assert_eq!(added[0].interface.as_deref(), Some("Ethernet 2"));
     assert!(host.udp_bound(SocketAddr::from((SERVER, 67))));
     assert_eq!(
         events.try_recv().unwrap(),
@@ -403,7 +403,7 @@ async fn saving_another_interface_while_running_moves_the_server() {
     assert!(!host.udp_bound(SocketAddr::from((SERVER, 67))));
     assert_eq!(offer.yiaddr, Ipv4Addr::new(10, 9, 0, 50));
     let last = host.recorded_firewall_rule_additions().pop().unwrap();
-    assert_eq!(last.local_address, Some(SECOND_SERVER));
+    assert_eq!(last.interface.as_deref(), Some("Ethernet 3"));
 }
 
 #[tokio::test]

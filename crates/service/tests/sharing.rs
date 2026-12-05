@@ -102,7 +102,7 @@ async fn sharing_turns_on_and_off_between_the_chosen_adapters() {
     assert!(on.on);
     assert_eq!(on.from.as_deref(), Some(WIFI));
     assert_eq!(on.to.as_deref(), Some(LAB));
-    assert_eq!(on.address, Some(SHARED_ADDRESS));
+    assert_eq!(on.address, Some(LAB_ADDRESS));
     assert_eq!(
         host.sharing_status().unwrap(),
         SharingStatus {
@@ -117,6 +117,53 @@ async fn sharing_turns_on_and_off_between_the_chosen_adapters() {
     assert!(!off.on);
     assert_eq!(off.from, None);
     assert_eq!(host.sharing_status().unwrap(), SharingStatus::default());
+}
+
+#[tokio::test]
+async fn a_fixed_address_on_the_shared_adapter_is_kept_while_sharing() {
+    let host = host();
+    let service = new_service(host.clone());
+
+    sharing(&service, share(WIFI, LAB)).await.unwrap();
+
+    let lab = host
+        .adapters_now()
+        .into_iter()
+        .find(|a| a.id == LAB)
+        .unwrap();
+    assert_eq!(
+        lab.addresses,
+        [Ipv4Interface {
+            address: LAB_ADDRESS,
+            prefix: 24
+        }]
+    );
+}
+
+#[tokio::test]
+async fn an_adapter_on_dhcp_gets_windows_own_address_while_sharing() {
+    let host = host();
+    let service = new_service(host.clone());
+
+    let on = sharing(&service, share(LAB, WIFI)).await.unwrap();
+
+    assert_eq!(on.address, Some(SHARED_ADDRESS));
+}
+
+#[tokio::test]
+async fn a_fixed_address_windows_cannot_share_on_gets_windows_own_address() {
+    let host = host();
+    let mut wide = adapter(LAB, "Ethernet 2", Ipv4Addr::new(172, 16, 0, 255), false);
+    wide.addresses[0].prefix = 16;
+    host.set_adapters(vec![
+        adapter(WIFI, "Wi-Fi", Ipv4Addr::new(10, 0, 0, 42), true),
+        wide,
+    ]);
+    let service = new_service(host.clone());
+
+    let on = sharing(&service, share(WIFI, LAB)).await.unwrap();
+
+    assert_eq!(on.address, Some(SHARED_ADDRESS));
 }
 
 #[tokio::test]
