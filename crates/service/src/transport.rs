@@ -70,7 +70,8 @@ async fn serve_connection<S>(
 ) where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
-    tracing::debug!("app connected");
+    // Trace: the widgets ask on a new connection every few seconds.
+    tracing::trace!("app connected");
     let (reader, mut writer) = tokio::io::split(stream);
     let mut lines = BufReader::new(reader).lines();
     loop {
@@ -101,7 +102,7 @@ async fn serve_connection<S>(
             break;
         }
     }
-    tracing::debug!("app disconnected");
+    tracing::trace!("app disconnected");
 }
 
 async fn answer(service: &Service, line: &str) -> ReplyEnvelope {
