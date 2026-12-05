@@ -237,15 +237,13 @@ pub(crate) async fn stop(service: &Service) -> Result<SharingState, ErrorReply> 
 /// Server, if sharing changed them.
 async fn undo(service: &Service) {
     let note = load(service.host());
-    if let (Some(to), Some(before)) = (note.to.clone(), note.before.clone()) {
-        let settings = before.settings();
-        if let Err(error) = blocking(service.host_handle(), move |host| {
-            host.set_ipv4(&to, &settings)
-        })
-        .await
-        {
-            tracing::warn!(%error, "could not give the adapter its settings back");
-        }
+    let giving_back = note.clone();
+    if let Err(error) = blocking(service.host_handle(), move |host| {
+        give_back(host, &giving_back)
+    })
+    .await
+    {
+        tracing::warn!(%error, "could not give the adapter its settings back");
     }
     save(service.host(), &Note::default());
     if note.dhcp_paused {
@@ -254,6 +252,31 @@ async fn undo(service: &Service) {
             tracing::warn!(?error, "could not start the DHCP Server again");
         }
     }
+}
+
+/// Gives the shared-to adapter the settings noted before sharing.
+fn give_back(host: &dyn Host, note: &Note) -> io::Result<()> {
+    match (&note.to, &note.before) {
+        (Some(to), Some(before)) => host.set_ipv4(to, &before.settings()),
+        _ => Ok(()),
+    }
+}
+
+/// Uninstalling, with the service stopped: ends the sharing MaTools turned
+/// on and gives the adapter its settings back, so nothing stays behind
+/// without its note. Sharing turned on outside MaTools has no note and is
+/// left alone.
+pub(crate) fn end_for_uninstall(host: &dyn Host) -> io::Result<()> {
+    let note = load(host);
+    if note.to.is_none() {
+        return Ok(());
+    }
+    host.stop_sharing()?;
+    tracing::info!("Internet Sharing off");
+    give_back(host, &note)?;
+    tracing::info!(adapter = ?note.to, "the adapter has its settings back");
+    save(host, &Note::default());
+    Ok(())
 }
 
 /// Whether sharing uses this adapter now (the DHCP Server waits).

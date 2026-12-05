@@ -229,8 +229,9 @@ fn remember_servers_at(endpoint: &str) {
     }
 }
 
-/// Stops and removes the MaTools Service, then removes every firewall rule
-/// named "MaTools – …". Not being registered is fine.
+/// Stops and removes the MaTools Service, ends the Internet Sharing it turned
+/// on (giving the adapter its settings back), then removes every firewall
+/// rule named "MaTools – …". Not being registered is fine.
 pub fn uninstall(host: Arc<dyn Host>) -> Result<(), Box<dyn Error>> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
     let access = ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE;
@@ -238,6 +239,11 @@ pub fn uninstall(host: Arc<dyn Host>) -> Result<(), Box<dyn Error>> {
         stop_and_wait(&service)?;
         service.delete()?;
         tracing::info!("service removed");
+    }
+    // Not a reason to stop uninstalling: the rules still go.
+    if let Err(error) = crate::uninstall::end_sharing(host.as_ref()) {
+        tracing::warn!(%error, "could not end Internet Sharing");
+        eprintln!("matools-service: could not end Internet Sharing: {error}");
     }
     crate::uninstall::remove_firewall_rules(host.as_ref())?;
     Ok(())

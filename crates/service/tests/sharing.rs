@@ -290,3 +290,38 @@ async fn what_cannot_be_shared_is_refused() {
         assert_eq!(sharing(&service, request).await.unwrap_err().code, code);
     }
 }
+
+#[tokio::test]
+async fn uninstalling_ends_sharing_and_gives_the_adapter_its_settings_back() {
+    let host = host();
+    let service = new_service(host.clone());
+    sharing(&service, share(WIFI, LAB)).await.unwrap();
+    drop(service); // The uninstaller stops the service first.
+
+    matools_service::uninstall::end_sharing(host.as_ref()).expect("sharing ended");
+
+    assert_eq!(host.sharing_status().unwrap(), SharingStatus::default());
+    let lab = host
+        .adapters_now()
+        .into_iter()
+        .find(|a| a.id == LAB)
+        .unwrap();
+    assert!(!lab.dhcp);
+    assert_eq!(lab.addresses[0].address, LAB_ADDRESS);
+    assert_eq!(lab.dns, [Ipv4Addr::new(1, 1, 1, 1)]);
+}
+
+#[tokio::test]
+async fn uninstalling_leaves_sharing_that_matools_did_not_turn_on() {
+    let host = host();
+    let windows_own = SharingStatus {
+        from: Some(WIFI.to_ascii_lowercase()),
+        to: Some(LAB.to_ascii_lowercase()),
+    };
+    host.set_sharing(windows_own.clone());
+
+    matools_service::uninstall::end_sharing(host.as_ref()).expect("nothing to end");
+
+    assert_eq!(host.sharing_status().unwrap(), windows_own);
+    assert!(host.recorded_ipv4_changes().is_empty());
+}
