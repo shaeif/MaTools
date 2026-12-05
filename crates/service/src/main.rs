@@ -55,9 +55,15 @@ fn main() -> ExitCode {
 
 fn run_in_console() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(matools_service::run(host(), DEFAULT_ENDPOINT, async {
-        let _ = tokio::signal::ctrl_c().await;
-    }))?;
+    // Development: any program may connect.
+    runtime.block_on(matools_service::run(
+        host(),
+        DEFAULT_ENDPOINT,
+        None,
+        async {
+            let _ = tokio::signal::ctrl_c().await;
+        },
+    ))?;
     Ok(())
 }
 

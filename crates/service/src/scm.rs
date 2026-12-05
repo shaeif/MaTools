@@ -82,7 +82,9 @@ fn run_service() -> Result<(), Box<dyn Error>> {
         Duration::default(),
     )?;
     let runtime = tokio::runtime::Runtime::new()?;
-    let result = runtime.block_on(crate::run(host, DEFAULT_ENDPOINT, async {
+    // Only the MaTools programs installed with the service may use it.
+    let apps = crate::transport::installed_apps()?;
+    let result = runtime.block_on(crate::run(host, DEFAULT_ENDPOINT, Some(apps), async {
         let _ = stop_rx.await;
     }));
     report(

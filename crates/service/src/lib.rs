@@ -23,25 +23,62 @@ use std::io;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use matools_host::Host;
+use matools_host::files::FilesAs;
+use matools_host::{Host, User};
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use tokio::sync::broadcast;
 
-/// Runs the service on `endpoint` until `stop` completes.
+/// Runs the service on `endpoint` until `stop` completes, for the programs
+/// `apps` (any if None).
 pub async fn run(
     host: Arc<dyn Host>,
     endpoint: &str,
+    apps: Option<Vec<std::path::PathBuf>>,
     stop: impl Future<Output = ()>,
 ) -> io::Result<()> {
     let service = Service::new(host);
     service.start_up();
-    let listener = transport::Listener::bind(endpoint)?;
+    let mut listener = transport::Listener::bind(endpoint)?;
+    if let Some(apps) = apps {
+        listener = listener.only_apps(apps);
+    }
     // Servers running before an update come back once the service is up.
     tokio::spawn({
         let service = service.clone();
         async move { service.resume_servers().await }
     });
     transport::serve(service, listener, stop).await
+}
+
+/// Who a request came from. It decides whose rights the service has when it
+/// works with files in a folder the request chose (the File Server's root,
+/// where Syslog saves).
+#[derive(Debug, Clone)]
+pub enum Caller {
+    /// The service itself: requests made in its own process (tests, servers
+    /// started again after an update without their user). Its own rights.
+    Service,
+    /// An app on the pipe: with the rights of its signed-in user.
+    User(User),
+    /// An app whose user couldn't be found: may not work with files.
+    Unknown,
+}
+
+impl Caller {
+    /// Files as this caller, or why not.
+    pub(crate) fn files(&self, service: &Service) -> Result<Arc<FilesAs>, ErrorReply> {
+        let user = match self {
+            Caller::Service => None,
+            Caller::User(user) => Some(user.clone()),
+            Caller::Unknown => {
+                return Err(ErrorReply {
+                    code: "unknown_user".into(),
+                    detail: "the service couldn't tell which Windows user asked".into(),
+                });
+            }
+        };
+        Ok(Arc::new(FilesAs::new(service.host_handle(), user)))
+    }
 }
 
 /// How many unread events a slow app may fall behind before it misses some.
@@ -97,17 +134,26 @@ impl Service {
         })
     }
 
+    /// Carries out one request from the service itself ([`Caller::Service`]).
+    pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
+        self.handle_from(&Caller::Service, request).await
+    }
+
     /// Carries out one request, and logs it: what was asked, how it ended
     /// and how long it took.
-    pub async fn handle(&self, request: Request) -> Result<Reply, ErrorReply> {
+    pub async fn handle_from(
+        &self,
+        caller: &Caller,
+        request: Request,
+    ) -> Result<Reply, ErrorReply> {
         let method = request.method();
         let started = std::time::Instant::now();
-        let reply = self.answer(request).await;
+        let reply = self.answer(caller, request).await;
         log_request(&method, started.elapsed(), &reply);
         reply
     }
 
-    async fn answer(&self, request: Request) -> Result<Reply, ErrorReply> {
+    async fn answer(&self, caller: &Caller, request: Request) -> Result<Reply, ErrorReply> {
         match request {
             Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
             Request::RunningServers => Ok(Reply::RunningServers(
@@ -170,12 +216,12 @@ impl Service {
                 .await
                 .map(Reply::FirewallPing),
             Request::SyslogState => Ok(Reply::SyslogState(tools::syslog::state(self))),
-            Request::SyslogStart(request) => tools::syslog::start(self, request)
+            Request::SyslogStart(request) => tools::syslog::start(self, caller, request)
                 .await
                 .map(Reply::SyslogState),
             Request::SyslogStop => Ok(Reply::SyslogState(tools::syslog::stop(self).await)),
             Request::SyslogSetSaving(saving) => {
-                tools::syslog::set_saving(self, saving).map(Reply::SyslogState)
+                tools::syslog::set_saving(self, caller, saving).map(Reply::SyslogState)
             }
             Request::SyslogMessages => Ok(Reply::SyslogMessages(tools::syslog::messages(self))),
             Request::DhcpState => Ok(Reply::DhcpState(tools::dhcp::state(self))),
@@ -187,10 +233,12 @@ impl Service {
             Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
             Request::DhcpLeases => Ok(Reply::DhcpLeases(tools::dhcp::leases(self))),
             Request::TftpState => Ok(Reply::TftpState(tools::tftp::state(self))),
-            Request::TftpSaveSettings(settings) => tools::tftp::save_settings(self, settings)
-                .await
-                .map(Reply::TftpState),
-            Request::TftpStart => tools::tftp::start(self).await.map(Reply::TftpState),
+            Request::TftpSaveSettings(settings) => {
+                tools::tftp::save_settings(self, caller, settings)
+                    .await
+                    .map(Reply::TftpState)
+            }
+            Request::TftpStart => tools::tftp::start(self, caller).await.map(Reply::TftpState),
             Request::TftpStop => Ok(Reply::TftpState(tools::tftp::stop(self).await)),
             Request::ScannerState => Ok(Reply::ScannerState(tools::scanner::state(self))),
             Request::ScannerStart(settings) => tools::scanner::start(self, settings)

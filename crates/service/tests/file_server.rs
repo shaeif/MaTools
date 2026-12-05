@@ -6,6 +6,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use matools_host::User;
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
@@ -13,7 +14,7 @@ use matools_protocol::tftp::{
     FileProtocol, TftpSettings, TftpState, TransferDirection, TransferStatus,
 };
 use matools_protocol::{ErrorReply, Reply, Request};
-use matools_service::Service;
+use matools_service::{Caller, Service};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
 const LAB: &str = "{22222222-2222-2222-2222-222222222222}";
@@ -600,4 +601,118 @@ async fn the_sftp_key_is_made_once_and_kept() {
         files(&again, Request::TftpState).await.unwrap().host_key,
         Some(first)
     );
+}
+
+// ---- Whose rights ----
+
+const ALICE: &str = "S-1-5-21-1000-2000-3000-1001";
+
+async fn files_for(
+    service: &Service,
+    caller: &Caller,
+    request: Request,
+) -> Result<TftpState, ErrorReply> {
+    match service.handle_from(caller, request).await? {
+        Reply::TftpState(state) => Ok(state),
+        other => panic!("expected the File Server state, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn clients_reach_only_what_the_user_who_started_it_could() {
+    let host = host();
+    host.set_file(ROOT, "boot.bin", b"boot", FakeHost::start_time());
+    host.set_file(
+        format!(r"{ROOT}\private"),
+        "keys.txt",
+        b"secret",
+        FakeHost::start_time(),
+    );
+    host.set_folder_off_limits(ALICE, format!(r"{ROOT}\private"));
+    let service = Service::new(host.clone());
+    let alice = Caller::User(User::named(ALICE));
+    files_for(
+        &service,
+        &alice,
+        Request::TftpSaveSettings(settings(FileProtocol::Ftp)),
+    )
+    .await
+    .unwrap();
+    files_for(&service, &alice, Request::TftpStart)
+        .await
+        .unwrap();
+    let mut ftp = Ftp::connect(&host).await;
+    ftp.sign_in("anonymous", "me@").await;
+    assert!(ftp.send("TYPE I").await.starts_with("200 "));
+
+    let (_, received, done) = ftp.fetch("RETR boot.bin").await;
+    let refused = ftp.send("RETR private/keys.txt").await;
+
+    assert_eq!(received, b"boot");
+    assert!(done.starts_with("226 "), "{done}");
+    assert!(refused.starts_with("550 "), "{refused}");
+}
+
+#[tokio::test]
+async fn a_root_the_user_cannot_open_is_refused() {
+    let host = host();
+    host.set_folder_off_limits(ALICE, ROOT);
+    let service = Service::new(host.clone());
+    let alice = Caller::User(User::named(ALICE));
+    files_for(
+        &service,
+        &alice,
+        Request::TftpSaveSettings(settings(FileProtocol::Ftp)),
+    )
+    .await
+    .unwrap();
+
+    let refused = files_for(&service, &alice, Request::TftpStart)
+        .await
+        .unwrap_err();
+
+    assert_eq!(refused.code, "root_denied");
+    assert!(!host.tcp_listening(SocketAddr::from((SERVER, 21))));
+}
+
+#[tokio::test]
+async fn windows_own_folders_can_never_be_the_root() {
+    let service = Service::new(host());
+
+    for root in [
+        r"C:\Windows\Temp",
+        r"C:\",
+        r"c:\program files",
+        r"C:\ProgramData\MaTools",
+    ] {
+        let refused = files(
+            &service,
+            Request::TftpSaveSettings(TftpSettings {
+                root: root.into(),
+                ..settings(FileProtocol::Tftp)
+            }),
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(refused.code, "system_folder", "{root}");
+    }
+}
+
+#[tokio::test]
+async fn an_app_whose_user_is_unknown_cannot_start_it() {
+    let host = host();
+    let service = Service::new(host.clone());
+    files(
+        &service,
+        Request::TftpSaveSettings(settings(FileProtocol::Ftp)),
+    )
+    .await
+    .unwrap();
+
+    let refused = files_for(&service, &Caller::Unknown, Request::TftpStart)
+        .await
+        .unwrap_err();
+
+    assert_eq!(refused.code, "unknown_user");
 }

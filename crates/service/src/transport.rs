@@ -3,9 +3,15 @@
 //!
 //! Each line an app writes is a [`RequestEnvelope`]; each line written back
 //! is a [`ServiceMessage`]. Requests on one connection are answered in order.
+//!
+//! Who is asking: on Windows each request runs for the signed-in user of the
+//! connected app ([`Caller::User`]), taken from the pipe once it has sent
+//! something. The installed service also accepts only the MaTools programs
+//! next to it ([`Listener::only_apps`]); other programs are disconnected.
 
 use std::future::Future;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +22,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader
 use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 
-use crate::Service;
+use crate::{Caller, Service};
 
 /// How long open connections get to pass on the stopping event.
 const STOP_GRACE: Duration = Duration::from_secs(2);
@@ -24,15 +30,46 @@ const STOP_GRACE: Duration = Duration::from_secs(2);
 /// The bound local endpoint, waiting for apps to connect.
 pub struct Listener {
     inner: platform::Listener,
+    /// The programs that may connect, if limited.
+    apps: Option<Vec<PathBuf>>,
 }
 
 impl Listener {
-    /// Claims `endpoint` (normally [`matools_protocol::DEFAULT_ENDPOINT`]).
+    /// Claims `endpoint` (normally [`matools_protocol::DEFAULT_ENDPOINT`]),
+    /// for any program on this PC.
     pub fn bind(endpoint: &str) -> io::Result<Self> {
         Ok(Listener {
             inner: platform::Listener::bind(endpoint)?,
+            apps: None,
         })
     }
+
+    /// Accepts only these programs (full paths); others are disconnected
+    /// before they can ask anything.
+    pub fn only_apps(self, apps: Vec<PathBuf>) -> Self {
+        Listener {
+            apps: Some(apps),
+            ..self
+        }
+    }
+
+    fn allows(&self, program: &Path) -> bool {
+        let comparable = |path: &Path| path.to_string_lossy().to_lowercase();
+        self.apps.as_ref().is_none_or(|apps| {
+            apps.iter()
+                .any(|app| comparable(app) == comparable(program))
+        })
+    }
+}
+
+/// The MaTools programs installed next to this service: the desktop app,
+/// and the service's own command line (the setup program runs it).
+pub fn installed_apps() -> io::Result<Vec<PathBuf>> {
+    let service = std::env::current_exe()?;
+    let folder = service
+        .parent()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+    Ok(vec![folder.join("matools.exe"), service])
 }
 
 /// Serves every app that connects until `stop` completes, then tells them the
@@ -50,9 +87,23 @@ pub async fn serve(
             () = &mut stop => break,
             accepted = listener.inner.accept() => match accepted {
                 Ok(stream) => {
+                    if listener.apps.is_some() {
+                        match platform::program(&stream) {
+                            Ok(program) if listener.allows(&program) => {}
+                            Ok(program) => {
+                                tracing::warn!(program = %program.display(), "refused a program that isn't MaTools");
+                                continue;
+                            }
+                            Err(error) => {
+                                tracing::warn!(%error, "refused a program that couldn't be named");
+                                continue;
+                            }
+                        }
+                    }
+                    let caller = platform::caller(&stream);
                     // Subscribe before spawning so no event is missed.
                     let events = service.subscribe();
-                    connections.spawn(serve_connection(service.clone(), stream, events));
+                    connections.spawn(serve_connection(service.clone(), stream, caller, events));
                 }
                 Err(error) => tracing::warn!(%error, "failed to accept a connection"),
             },
@@ -63,9 +114,13 @@ pub async fn serve(
     Ok(())
 }
 
+/// Who is asking on a connection, found once the app has sent something.
+type FindCaller = Box<dyn FnOnce() -> Caller + Send>;
+
 async fn serve_connection<S>(
     service: Arc<Service>,
     stream: S,
+    find_caller: FindCaller,
     mut events: broadcast::Receiver<Event>,
 ) where
     S: AsyncRead + AsyncWrite + Send + 'static,
@@ -74,10 +129,17 @@ async fn serve_connection<S>(
     tracing::trace!("app connected");
     let (reader, mut writer) = tokio::io::split(stream);
     let mut lines = BufReader::new(reader).lines();
+    let mut find_caller = Some(find_caller);
+    let mut caller = Caller::Unknown;
     loop {
         let message = tokio::select! {
             line = lines.next_line() => match line {
-                Ok(Some(line)) => ServiceMessage::Reply(answer(&service, &line).await),
+                Ok(Some(line)) => {
+                    if let Some(find) = find_caller.take() {
+                        caller = find();
+                    }
+                    ServiceMessage::Reply(answer(&service, &caller, &line).await)
+                }
                 Ok(None) => break,
                 Err(error) => {
                     tracing::debug!(%error, "connection read failed");
@@ -105,11 +167,11 @@ async fn serve_connection<S>(
     tracing::trace!("app disconnected");
 }
 
-async fn answer(service: &Service, line: &str) -> ReplyEnvelope {
+async fn answer(service: &Service, caller: &Caller, line: &str) -> ReplyEnvelope {
     match decode_line::<RequestEnvelope>(line) {
         Ok(envelope) => ReplyEnvelope {
             id: envelope.id,
-            result: service.handle(envelope.request).await,
+            result: service.handle_from(caller, envelope.request).await,
         },
         Err(error) => {
             tracing::warn!(%error, "unreadable request");
@@ -142,6 +204,18 @@ mod platform {
     use std::path::PathBuf;
 
     use tokio::net::{UnixListener, UnixStream};
+
+    use super::FindCaller;
+    use crate::Caller;
+
+    /// Outside Windows (development against the fake host): the service.
+    pub fn caller(_stream: &UnixStream) -> FindCaller {
+        Box::new(|| Caller::Service)
+    }
+
+    pub fn program(_stream: &UnixStream) -> io::Result<PathBuf> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
 
     pub struct Listener {
         listener: UnixListener,
@@ -180,6 +254,9 @@ mod platform {
     use std::ffi::c_void;
     use std::io;
 
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+    use std::path::PathBuf;
+
     use tokio::net::windows::named_pipe::{NamedPipeServer, PipeMode, ServerOptions};
     use windows_sys::Win32::Foundation::{FALSE, LocalFree};
     use windows_sys::Win32::Security::Authorization::{
@@ -192,6 +269,31 @@ mod platform {
     /// not include creating pipe instances, so other programs cannot pose as
     /// the service.
     const PIPE_SDDL: &str = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;AU)";
+
+    use super::FindCaller;
+    use crate::Caller;
+
+    /// The connected app's user, once it has written to the pipe (Windows
+    /// only lets the service act as the client after that).
+    pub fn caller(stream: &NamedPipeServer) -> FindCaller {
+        // As a number, to move into the closure; the pipe outlives it (both
+        // live in the connection's task).
+        let pipe = stream.as_raw_handle() as usize;
+        Box::new(
+            move || match matools_host::windows::users::pipe_client(pipe as RawHandle) {
+                Ok(user) => Caller::User(user),
+                Err(error) => {
+                    tracing::warn!(%error, "couldn't tell which user the app runs as");
+                    Caller::Unknown
+                }
+            },
+        )
+    }
+
+    /// The program at the other end.
+    pub fn program(stream: &NamedPipeServer) -> io::Result<PathBuf> {
+        matools_host::windows::users::pipe_client_program(stream.as_raw_handle())
+    }
 
     pub struct Listener {
         name: String,

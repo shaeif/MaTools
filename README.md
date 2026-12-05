@@ -22,7 +22,8 @@ Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
 
 **Updating:** run the newer setup program. It installs over the old version and keeps your
 settings, presets, DHCP leases and File Server keys. Servers that were running start again
-by themselves.
+by themselves; the File Server and Syslog saving only if the Windows user who started them is
+signed in.
 
 **Uninstalling:** Settings → Apps → MaTools. This removes the service, every firewall rule
 MaTools added, and turns off Internet Sharing that MaTools turned on (giving the adapter its
@@ -101,8 +102,14 @@ flowchart LR
   file transfer, a syslog message) on to the widgets.
 - **They talk over a local named pipe** (`\\.\pipe\matools-service`), with JSON messages:
   requests ("start the DHCP Server on this adapter"), replies, and events. The pipe refuses
-  connections from other PCs. When the app and service are from different versions, the widgets
-  say so and block changes until both match.
+  connections from other PCs, and the installed service answers only the MaTools programs in
+  its own folder: any other program is disconnected. When the app and service are from
+  different versions, the widgets say so and block changes until both match.
+- **Files with your rights, not the service's.** The service runs as LocalSystem, but when the
+  File Server serves a folder or Syslog saves to one, it works with those files as the Windows
+  user who started it. Clients can't reach anything that user couldn't open themselves, links
+  included. Windows' own folders (Windows, Program Files, ProgramData) are never served or
+  written to.
 - **Firewall rules are tidy.** Each server opens only its own ports, only on the adapter it
   serves, and only while it runs. The rules are named "MaTools – …", so they're easy to find
   in Windows Defender Firewall.

@@ -209,7 +209,8 @@ export const en = {
       nowWriting: 'Now writing',
       nothingYet: 'Nothing saved yet',
       openFolder: 'Open folder',
-      failed: 'MaTools Service could not write to this folder.',
+      failed:
+        'Messages can’t be saved here. Check you can write to this folder, or stop and start the receiver.',
     },
     count: (messages: number, devices: number) =>
       `${messages.toLocaleString('en-US')} ${messages === 1 ? 'message' : 'messages'} · ${devices} ${devices === 1 ? 'device' : 'devices'}`,
@@ -229,6 +230,9 @@ export const en = {
       adapter_not_found: 'That adapter is gone.',
       firewall_failed: 'Windows Firewall did not accept the Syslog rule.',
       invalid_folder: 'Type a full folder path, like C:\\Logs\\Syslog.',
+      system_folder: 'Choose a folder outside Windows, Program Files and ProgramData.',
+      unknown_user:
+        'MaTools couldn’t tell which Windows user you are. Restart MaTools and try again.',
       other: 'The syslog receiver could not start. Details are in the MaTools Service log.',
     } as Record<string, string>,
   },
@@ -372,6 +376,10 @@ export const en = {
       no_address: 'This interface has no IPv4 address.',
       root_not_found: 'The root folder doesn’t exist. Create it or choose another.',
       invalid_folder: 'Type the root folder as a full path, like C:\\TFTP.',
+      system_folder: 'Choose a root folder outside Windows, Program Files and ProgramData.',
+      root_denied: 'You don’t have permission to open the root folder. Choose one you can open.',
+      unknown_user:
+        'MaTools couldn’t tell which Windows user you are. Restart MaTools and try again.',
       firewall_failed: 'Windows Firewall did not accept the File Server rule.',
       save_failed: 'MaTools Service could not save the settings.',
       other: 'The File Server could not do that. Details are in the MaTools Service log.',

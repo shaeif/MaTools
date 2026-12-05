@@ -3,6 +3,9 @@
 //! later sees what came in while it was closed. Messages can also be saved
 //! to files in a chosen folder, with a new file every day, hour or 10 MB,
 //! and files older than a chosen number of days deleted.
+//!
+//! Saving runs as the user who last set it up or started the receiver
+//! ([`crate::Caller`]), and never in Windows' own folders.
 
 use std::collections::VecDeque;
 use std::io;
@@ -11,9 +14,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
 
-use matools_host::Host;
+use matools_host::files::FilesAs;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
+use matools_host::{Files, Host};
 use matools_netlogic::syslog::{self as parse, Severity as ParsedSeverity};
 use matools_netlogic::syslog_files::{self as files, LocalTime, Rotation};
 use matools_protocol::service::Server;
@@ -24,7 +28,8 @@ use matools_protocol::syslog::{
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
 
-use crate::Service;
+use crate::{Caller, Service};
+
 use crate::servers::{self, Events, Opening};
 
 /// How many messages are kept for widgets that open later.
@@ -52,6 +57,11 @@ struct Shared {
     /// The file being written and its size.
     writing: Option<(String, u64)>,
     save_failed: bool,
+    /// Whose rights saving has: the last app to set up saving or start the
+    /// receiver. None: nobody yet, so nothing is saved.
+    saving_as: Option<Arc<FilesAs>>,
+    /// The folder last found not to be one of Windows' own.
+    checked_folder: Option<String>,
 }
 
 /// The `syslog` document: the settings kept between runs.
@@ -118,6 +128,7 @@ pub(crate) fn state(service: &Service) -> SyslogState {
 
 pub(crate) async fn start(
     service: &Service,
+    caller: &Caller,
     request: StartRequest,
 ) -> Result<SyslogState, ErrorReply> {
     let adapter = crate::tools::ip_config::adapters(service)
@@ -139,6 +150,11 @@ pub(crate) async fn start(
         })?;
 
     servers::stop(service, Server::Syslog).await;
+    // An app whose user is unknown still gets messages, but saving keeps
+    // the rights it had.
+    if let Ok(files) = caller.files(service) {
+        service.syslog.lock().saving_as = Some(files);
+    }
     let socket = service
         .host()
         .bind_udp(SocketAddr::from((address, PORT)))
@@ -188,6 +204,7 @@ pub(crate) async fn stop(service: &Service) -> SyslogState {
 
 pub(crate) fn set_saving(
     service: &Service,
+    caller: &Caller,
     saving: SaveSettings,
 ) -> Result<SyslogState, ErrorReply> {
     let saving = SaveSettings {
@@ -206,9 +223,15 @@ pub(crate) fn set_saving(
             detail: "files are kept for at least a day".into(),
         });
     }
+    let files = caller.files(service)?;
+    if saving.enabled && files.system_folder(Path::new(&saving.folder)) {
+        return Err(system_folder(&saving.folder));
+    }
     {
         let host = service.host();
         let mut shared = service.syslog.lock();
+        shared.saving_as = Some(files);
+        shared.checked_folder = None;
         let before = shared.settings(host).saving.clone();
         if before.folder != saving.folder || before.new_file != saving.new_file {
             shared.writing = None;
@@ -220,6 +243,14 @@ pub(crate) fn set_saving(
         delete_expired(host, &mut shared);
     }
     Ok(state(service))
+}
+
+/// The SID of the user Syslog saves as (None: the service's own rights, or
+/// nobody yet), to save as them again after an update.
+pub(crate) fn saving_as(service: &Service) -> Option<String> {
+    let shared = service.syslog.lock();
+    let files = shared.saving_as.as_ref()?;
+    files.user().map(|user| user.sid().to_string())
 }
 
 pub(crate) fn messages(service: &Service) -> MessagesReply {
@@ -267,6 +298,36 @@ async fn receive(
     }
 }
 
+/// The error for a folder in Windows' own folders.
+fn system_folder(folder: &str) -> ErrorReply {
+    ErrorReply {
+        code: "system_folder".into(),
+        detail: format!("{folder} is in or holds Windows' own folders"),
+    }
+}
+
+/// Whose rights to save with, once the folder is known not to be one of
+/// Windows' own. Reports (once) why not.
+fn saving_files(shared: &mut Shared, folder: &str) -> Option<Arc<FilesAs>> {
+    let refused = |shared: &mut Shared, reason: &str| {
+        if !shared.save_failed {
+            tracing::warn!(%folder, reason, "not saving syslog messages");
+        }
+        shared.save_failed = true;
+        None
+    };
+    let Some(files) = shared.saving_as.clone() else {
+        return refused(shared, "no app has set up saving since the service started");
+    };
+    if shared.checked_folder.as_deref() != Some(folder) {
+        if files.system_folder(Path::new(folder)) {
+            return refused(shared, "the folder is in or holds Windows' own folders");
+        }
+        shared.checked_folder = Some(folder.to_string());
+    }
+    Some(files)
+}
+
 /// Writes a message to the current file, if saving is on, starting a new
 /// file (and deleting expired ones) when it's time.
 fn save(host: &dyn Host, shared: &mut Shared, message: &SyslogMessage) {
@@ -274,6 +335,9 @@ fn save(host: &dyn Host, shared: &mut Shared, message: &SyslogMessage) {
     if !saving.enabled {
         return;
     }
+    let Some(files) = saving_files(shared, &saving.folder) else {
+        return;
+    };
     let offset = host.utc_offset_seconds();
     let received = LocalTime::at(
         UNIX_EPOCH + Duration::from_millis(message.received_at),
@@ -289,7 +353,7 @@ fn save(host: &dyn Host, shared: &mut Shared, message: &SyslogMessage) {
         severity_name(message.severity),
         &message.text,
     );
-    match host.append_to_file(Path::new(&saving.folder), &name, line.as_bytes()) {
+    match files.append_to_file(Path::new(&saving.folder), &name, line.as_bytes()) {
         Ok(size) => {
             shared.writing = Some((name, size));
             shared.save_failed = false;
@@ -312,8 +376,11 @@ fn delete_expired(host: &dyn Host, shared: &mut Shared) {
     let (true, Some(keep_days)) = (saving.enabled, saving.keep_days) else {
         return;
     };
+    let Some(files_as) = saving_files(shared, &saving.folder) else {
+        return;
+    };
     let folder = Path::new(&saving.folder);
-    let listed = match host.list_files(folder) {
+    let listed = match files_as.list_files(folder) {
         Ok(listed) => listed,
         Err(error) => {
             tracing::warn!(%error, folder = %saving.folder, "could not list the syslog folder");
@@ -323,7 +390,7 @@ fn delete_expired(host: &dyn Host, shared: &mut Shared) {
     let listed: Vec<_> = listed.into_iter().map(|f| (f.name, f.modified)).collect();
     let current = shared.writing.as_ref().map(|(name, _)| name.as_str());
     for name in files::expired(&listed, keep_days, host.now(), current) {
-        match host.remove_file(folder, name) {
+        match files_as.remove_file(folder, name) {
             Ok(()) => tracing::info!(file = name, "deleted an old syslog file"),
             Err(error) => {
                 tracing::warn!(%error, file = name, "could not delete an old syslog file")

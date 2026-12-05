@@ -254,6 +254,33 @@ describe('File Server', () => {
     ).toBeInTheDocument();
   });
 
+  it('says when the root folder is one the user may not open or a system folder', async () => {
+    const service = serviceWith(stopped);
+    service.respond(START, () => {
+      throw new ServiceError('root_denied');
+    });
+    service.respond(SAVE_SETTINGS, () => {
+      throw new ServiceError('system_folder');
+    });
+    open(service);
+    await waitFor(() => expect(serverSwitch()).toBeEnabled());
+
+    await userEvent.click(serverSwitch());
+    expect(
+      await screen.findByText(
+        'You don’t have permission to open the root folder. Choose one you can open.',
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.clear(root());
+    await userEvent.type(root(), 'C:\\Windows{Enter}');
+    expect(
+      await screen.findByText(
+        'Choose a root folder outside Windows, Program Files and ProgramData.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('opens the DHCP Server on its Options tab for network boot', async () => {
     const window = new FakeWidgetWindow();
     open(serviceWith(stopped), window);

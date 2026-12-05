@@ -5,9 +5,9 @@
 //!
 //! No TLS: `AUTH` is refused, so clients fall back to plain FTP.
 
+use matools_host::Files;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -243,8 +243,8 @@ impl Session {
                 self.reply(&format!("257 {path} is the current folder"))
                     .await?;
             }
-            "CWD" | "XCWD" => self.change_folder(&settings, argument).await?,
-            "CDUP" | "XCUP" => self.change_folder(&settings, "..").await?,
+            "CWD" | "XCWD" => self.change_folder(argument).await?,
+            "CDUP" | "XCUP" => self.change_folder("..").await?,
             "TYPE" => {
                 let kind = argument.trim().to_ascii_uppercase();
                 if ["A", "A N", "I", "L 8"].contains(&kind.as_str()) {
@@ -291,22 +291,22 @@ impl Session {
                 }
                 Err(_) => self.reply("501 Not a number").await?,
             },
-            "LIST" | "NLST" | "MLSD" => self.list(&settings, &command.verb, argument).await?,
-            "MLST" => self.list_one(&settings, argument).await?,
-            "SIZE" => match self.entry(&settings, argument) {
+            "LIST" | "NLST" | "MLSD" => self.list(&command.verb, argument).await?,
+            "MLST" => self.list_one(argument).await?,
+            "SIZE" => match self.entry(argument) {
                 Some(entry) if !entry.folder => {
                     self.reply(&format!("213 {}", entry.size)).await?;
                 }
                 _ => self.reply("550 No such file").await?,
             },
-            "MDTM" => match self.entry(&settings, argument) {
+            "MDTM" => match self.entry(argument) {
                 Some(entry) if !entry.folder => {
                     self.reply(&format!("213 {}", ftp::timestamp(entry.modified)))
                         .await?;
                 }
                 _ => self.reply("550 No such file").await?,
             },
-            "RETR" => self.send_file(&settings, argument).await?,
+            "RETR" => self.send_file(argument).await?,
             "STOR" => self.receive_file(&settings, argument).await?,
             "MKD" | "XMKD" => self.make_folder(&settings, argument).await?,
             "DELE" => self.delete(&settings, argument).await?,
@@ -326,12 +326,12 @@ impl Session {
         ftp::resolve(&self.folder, path.trim_end_matches(['\r', '\n']))
     }
 
-    async fn change_folder(&mut self, settings: &TftpSettings, path: &str) -> io::Result<()> {
+    async fn change_folder(&mut self, path: &str) -> io::Result<()> {
         let folder = self.resolve(path);
         let exists = folder.as_ref().is_some_and(|parts| {
             self.serving
-                .host
-                .list_folder(Path::new(&settings.root), parts)
+                .files
+                .list_folder(&self.serving.root, parts)
                 .is_ok()
         });
         match folder {
@@ -345,9 +345,9 @@ impl Session {
     }
 
     /// The file or folder at `path`, if there is one.
-    fn entry(&self, settings: &TftpSettings, path: &str) -> Option<Entry> {
+    fn entry(&self, path: &str) -> Option<Entry> {
         let parts = self.resolve(path)?;
-        let root = Path::new(&settings.root);
+        let root = &self.serving.root;
         let Some((name, folder)) = parts.split_last() else {
             return Some(Entry {
                 name: "/".into(),
@@ -357,7 +357,7 @@ impl Session {
             });
         };
         self.serving
-            .host
+            .files
             .list_folder(root, folder)
             .ok()?
             .into_iter()
@@ -438,12 +438,7 @@ impl Session {
         }
     }
 
-    async fn list(
-        &mut self,
-        settings: &TftpSettings,
-        verb: &str,
-        argument: &str,
-    ) -> io::Result<()> {
+    async fn list(&mut self, verb: &str, argument: &str) -> io::Result<()> {
         // `LIST -la` and `LIST -a cfg`: the options mean nothing here.
         let path = argument
             .split(' ')
@@ -453,11 +448,11 @@ impl Session {
         let Some(parts) = self.resolve(&path) else {
             return self.reply("550 No such folder").await;
         };
-        let root = Path::new(&settings.root);
-        let mut entries: Vec<Entry> = match self.serving.host.list_folder(root, &parts) {
+        let root = &self.serving.root;
+        let mut entries: Vec<Entry> = match self.serving.files.list_folder(root, &parts) {
             Ok(entries) => entries.into_iter().map(entry).collect(),
             // `LIST file` shows just that file.
-            Err(_) if verb == "LIST" => match self.entry(settings, &path) {
+            Err(_) if verb == "LIST" => match self.entry(&path) {
                 Some(one) if !one.folder => vec![one],
                 _ => return self.reply("550 No such folder").await,
             },
@@ -488,13 +483,13 @@ impl Session {
         }
     }
 
-    async fn list_one(&mut self, settings: &TftpSettings, argument: &str) -> io::Result<()> {
+    async fn list_one(&mut self, argument: &str) -> io::Result<()> {
         let path = if argument.trim().is_empty() {
             "."
         } else {
             argument
         };
-        match self.entry(settings, path) {
+        match self.entry(path) {
             Some(found) => {
                 let shown = ftp::display(&self.resolve(path).unwrap_or_default());
                 self.reply(&format!(
@@ -507,13 +502,13 @@ impl Session {
         }
     }
 
-    async fn send_file(&mut self, settings: &TftpSettings, argument: &str) -> io::Result<()> {
+    async fn send_file(&mut self, argument: &str) -> io::Result<()> {
         let restart = std::mem::take(&mut self.restart);
         let Some(parts) = self.resolve(argument).filter(|p| !p.is_empty()) else {
             return self.reply("550 That file name isn't allowed").await;
         };
-        let root = Path::new(&settings.root);
-        let (mut reader, size) = match self.serving.host.open_file(root, &parts) {
+        let root = &self.serving.root;
+        let (mut reader, size) = match self.serving.files.open_file(root, &parts) {
             Ok(opened) => opened,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return self.reply("550 No such file").await;
@@ -559,18 +554,19 @@ impl Session {
         let Some(parts) = self.resolve(argument).filter(|p| !p.is_empty()) else {
             return self.reply("553 That file name isn't allowed").await;
         };
-        let root = Path::new(&settings.root);
-        let mut writer = match self
-            .serving
-            .host
-            .create_file(root, &parts, settings.allow_overwrite)
-        {
-            Ok(writer) => writer,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                return self.reply("550 The file already exists").await;
-            }
-            Err(_) => return self.reply("550 The file can't be written").await,
-        };
+        let root = &self.serving.root;
+        let mut writer =
+            match self
+                .serving
+                .files
+                .create_file(root, &parts, settings.allow_overwrite)
+            {
+                Ok(writer) => writer,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    return self.reply("550 The file already exists").await;
+                }
+                Err(_) => return self.reply("550 The file can't be written").await,
+            };
         let mut record =
             self.serving
                 .new_transfer(self.client, parts.join("/"), TransferDirection::Upload);
@@ -609,11 +605,7 @@ impl Session {
         let Some(parts) = self.resolve(argument).filter(|p| !p.is_empty()) else {
             return self.reply("553 That folder name isn't allowed").await;
         };
-        match self
-            .serving
-            .host
-            .make_folder(Path::new(&settings.root), &parts)
-        {
+        match self.serving.files.make_folder(&self.serving.root, &parts) {
             Ok(()) => {
                 let path = ftp::quoted(&ftp::display(&parts));
                 self.reply(&format!("257 {path} created")).await
@@ -631,11 +623,7 @@ impl Session {
         let Some(parts) = self.resolve(argument).filter(|p| !p.is_empty()) else {
             return self.reply("550 No such file").await;
         };
-        match self
-            .serving
-            .host
-            .delete_file(Path::new(&settings.root), &parts)
-        {
+        match self.serving.files.delete_file(&self.serving.root, &parts) {
             Ok(()) => {
                 tracing::info!(client = %self.client, file = %parts.join("/"), "FTP delete");
                 self.reply("250 Deleted").await
@@ -652,7 +640,7 @@ impl Session {
             return self.reply("550 Uploads are turned off").await;
         }
         match self.resolve(argument).filter(|p| !p.is_empty()) {
-            Some(parts) if self.entry(settings, argument).is_some() => {
+            Some(parts) if self.entry(argument).is_some() => {
                 self.rename_from = Some(parts);
                 self.reply("350 Send RNTO with the new name").await
             }
@@ -672,12 +660,11 @@ impl Session {
         let Some(to) = self.resolve(argument).filter(|p| !p.is_empty()) else {
             return self.reply("553 That name isn't allowed").await;
         };
-        match self.serving.host.rename(
-            Path::new(&settings.root),
-            &from,
-            &to,
-            settings.allow_overwrite,
-        ) {
+        match self
+            .serving
+            .files
+            .rename(&self.serving.root, &from, &to, settings.allow_overwrite)
+        {
             Ok(()) => self.reply("250 Renamed").await,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 self.reply("550 Something already has that name").await

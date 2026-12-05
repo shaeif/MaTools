@@ -14,6 +14,7 @@ mod probes;
 mod sharing;
 mod sockets;
 mod storage;
+pub mod users;
 mod wifi;
 
 /// The PC the service is running on.

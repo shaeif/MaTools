@@ -1,7 +1,8 @@
 //! Smoke test against an installed MaTools Service: connects over the real
 //! local endpoint and reads state, changing nothing. Exits non-zero if
 //! anything is wrong. CI runs it after installing the setup program
-//! (`.github/scripts/smoke-test.ps1`).
+//! (`.github/scripts/smoke-test.ps1`), in place of `matools.exe`: the
+//! installed service talks only to the MaTools programs in its folder.
 //!
 //! Every tool that adds a read-only request (listing adapters, ...) adds a
 //! call here.

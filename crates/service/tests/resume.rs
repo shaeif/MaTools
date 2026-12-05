@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
+use matools_host::{Storage, User};
 use matools_protocol::service::Server;
+use matools_protocol::tftp::{FileProtocol, TftpSettings};
 use matools_protocol::{Reply, Request, neighbors, syslog};
-use matools_service::Service;
+use matools_service::{Caller, Service};
 
 const LAB: &str = "{22222222-2222-2222-2222-222222222222}";
 
@@ -141,6 +143,98 @@ async fn an_ordinary_start_starts_no_servers() {
     old.handle(Request::NeighborsStop).await.unwrap();
 
     let new = Service::new(host);
+    new.resume_servers().await;
+
+    assert!(running(&new).await.is_empty());
+}
+
+// ---- The File Server comes back as its user ----
+
+const ALICE: &str = "S-1-5-21-1000-2000-3000-1001";
+const ROOT: &str = r"C:\Files";
+
+/// The old service, with the File Server started by Alice, remembered for
+/// the update and stopped.
+async fn file_server_remembered(host: &Arc<FakeHost>) {
+    host.add_folder(ROOT);
+    let old = Service::new(host.clone());
+    let alice = Caller::User(User::named(ALICE));
+    let settings = TftpSettings {
+        adapter_id: LAB.into(),
+        root: ROOT.into(),
+        allow_uploads: false,
+        allow_overwrite: false,
+        protocol: FileProtocol::Tftp,
+        user_name: String::new(),
+        password: String::new(),
+    };
+    old.handle_from(&alice, Request::TftpSaveSettings(settings))
+        .await
+        .unwrap();
+    old.handle_from(&alice, Request::TftpStart).await.unwrap();
+    old.handle(Request::RememberServers).await.unwrap();
+    old.handle(Request::TftpStop).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_server_comes_back_as_its_user_when_they_are_signed_in() {
+    let host = host();
+    host.sign_in(ALICE);
+    file_server_remembered(&host).await;
+    let new = Service::new(host.clone());
+    new.resume_servers().await;
+
+    assert_eq!(running(&new).await, [Server::Tftp]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_server_stays_off_when_its_user_is_not_signed_in() {
+    let host = host();
+    file_server_remembered(&host).await;
+    let new = Service::new(host.clone());
+    new.resume_servers().await;
+
+    assert!(running(&new).await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_server_comes_back_with_its_users_rights() {
+    let host = host();
+    host.sign_in(ALICE);
+    file_server_remembered(&host).await;
+    host.set_folder_off_limits(ALICE, ROOT);
+    let new = Service::new(host.clone());
+    new.resume_servers().await;
+
+    assert!(
+        running(&new).await.is_empty(),
+        "Alice can't open the root now"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_server_remembered_by_an_older_service_stays_off() {
+    let host = host();
+    host.add_folder(ROOT);
+    let old = Service::new(host.clone());
+    old.handle(Request::TftpSaveSettings(TftpSettings {
+        adapter_id: LAB.into(),
+        root: ROOT.into(),
+        allow_uploads: false,
+        allow_overwrite: false,
+        protocol: FileProtocol::Tftp,
+        user_name: String::new(),
+        password: String::new(),
+    }))
+    .await
+    .unwrap();
+    // 0.2.9 and earlier remembered no users.
+    host.save(
+        "resume",
+        r#"{"version":1,"saved_at_ms":1767225600000,"servers":["tftp"]}"#,
+    )
+    .unwrap();
+    let new = Service::new(host.clone());
     new.resume_servers().await;
 
     assert!(running(&new).await.is_empty());

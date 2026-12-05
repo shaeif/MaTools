@@ -6,13 +6,14 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use matools_host::User;
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_protocol::syslog::{
     NewFile, SaveSettings, StartRequest, SyslogMessage, SyslogState, WritingFile,
 };
 use matools_protocol::{ErrorReply, Reply, Request};
-use matools_service::Service;
+use matools_service::{Caller, Service};
 
 const ETHERNET: &str = "{11111111-1111-1111-1111-111111111111}";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 23);
@@ -300,4 +301,57 @@ async fn the_saving_settings_are_remembered_after_a_restart() {
     assert_eq!(state.saving.keep_days, Some(7));
     assert!(state.saving.enabled);
     assert_eq!(state.adapter_id.as_deref(), Some(ETHERNET));
+}
+
+// ---- Whose rights ----
+
+const ALICE: &str = "S-1-5-21-1000-2000-3000-1001";
+
+#[tokio::test]
+async fn messages_are_saved_with_the_rights_of_the_user_who_set_up_saving() {
+    let (host, service) = service();
+    host.set_folder_off_limits(ALICE, FOLDER);
+    let alice = Caller::User(User::named(ALICE));
+    service
+        .handle_from(&alice, saving(NewFile::EveryDay, None))
+        .await
+        .unwrap();
+    service
+        .handle_from(
+            &alice,
+            Request::SyslogStart(StartRequest {
+                adapter_id: ETHERNET.into(),
+            }),
+        )
+        .await
+        .unwrap();
+
+    send(&host, &service, b"<14>link up").await;
+
+    assert!(host.file_names(FOLDER).is_empty());
+    assert!(
+        syslog(&service, Request::SyslogState)
+            .await
+            .unwrap()
+            .save_failed
+    );
+}
+
+#[tokio::test]
+async fn messages_are_never_saved_in_windows_own_folders() {
+    let (_host, service) = service();
+
+    let refused = syslog(
+        &service,
+        Request::SyslogSetSaving(SaveSettings {
+            enabled: true,
+            folder: r"C:\Windows\Logs".into(),
+            new_file: NewFile::EveryDay,
+            keep_days: None,
+        }),
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(refused.code, "system_folder");
 }

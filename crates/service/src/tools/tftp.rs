@@ -7,6 +7,11 @@
 //! and so is replacing a file; file names are checked to stay inside the
 //! root folder.
 //!
+//! Files are reached as the user of the app that started the server
+//! ([`crate::Caller`]), so clients get no further than that user could. The
+//! root can't be in, or hold, Windows' own folders, and is resolved when the
+//! server starts: a root later replaced by a link is refused.
+//!
 //! TFTP: each transfer runs on its own socket (a new port, as RFC 1350
 //! asks).
 
@@ -16,13 +21,14 @@ mod sftp;
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
 
-use matools_host::Host;
+use matools_host::files::FilesAs;
 use matools_host::firewall::RuleProtocol;
 use matools_host::sockets::UdpSocket;
+use matools_host::{Files, Host};
 use matools_netlogic::tftp::{self, Direction, Packet, error};
 use matools_protocol::service::Server as ServerName;
 use matools_protocol::tftp::{
@@ -33,8 +39,8 @@ use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 
-use crate::Service;
 use crate::servers::{self, Events, Opening};
+use crate::{Caller, Service};
 
 const SETTINGS_DOCUMENT: &str = "tftp";
 /// Transfers kept for the widget.
@@ -57,6 +63,9 @@ struct Shared {
     address: Option<Ipv4Addr>,
     /// The SFTP key's fingerprint, once read or made.
     host_key: Option<String>,
+    /// While running: the SID of the user whose rights files are reached
+    /// with (None: the service's own).
+    serving_as: Option<String>,
     /// Newest first.
     transfers: VecDeque<Transfer>,
     last_id: u64,
@@ -147,6 +156,7 @@ pub(crate) fn state(service: &Service) -> TftpState {
 
 pub(crate) async fn save_settings(
     service: &Service,
+    caller: &Caller,
     settings: TftpSettings,
 ) -> Result<TftpState, ErrorReply> {
     let root = settings.root.trim().to_string();
@@ -155,6 +165,9 @@ pub(crate) async fn save_settings(
             code: "invalid_folder".into(),
             detail: format!("{root} is not a full path"),
         });
+    }
+    if service.host().system_folder(Path::new(&root)) {
+        return Err(system_folder(&root));
     }
     let settings = TftpSettings { root, ..settings };
     let document = serde_json::to_string_pretty(&SettingsDocument {
@@ -185,17 +198,29 @@ pub(crate) async fn save_settings(
         "File Server settings saved"
     );
     // Transfers and sign-ins read the settings as they happen, so only
-    // another interface or protocol needs a restart.
+    // another interface, protocol or root needs a restart (the root is
+    // checked and resolved at the start).
     if service.servers.is_running(ServerName::Tftp)
-        && previous
-            .is_none_or(|p| p.adapter_id != settings.adapter_id || p.protocol != settings.protocol)
+        && previous.is_none_or(|p| {
+            p.adapter_id != settings.adapter_id
+                || p.protocol != settings.protocol
+                || p.root != settings.root
+        })
     {
         stop(service).await;
-        return start(service).await;
+        return start(service, caller).await;
     }
     let now = state(service);
     service.publish(Event::TftpChanged(now.clone()));
     Ok(now)
+}
+
+/// The error for a root in, or holding, Windows' own folders.
+fn system_folder(root: &str) -> ErrorReply {
+    ErrorReply {
+        code: "system_folder".into(),
+        detail: format!("{root} is in or holds Windows' own folders"),
+    }
 }
 
 /// `C:\…` or `\\server\share\…`, also when checked on another platform.
@@ -205,7 +230,7 @@ fn looks_absolute(path: &str) -> bool {
         || path.starts_with(r"\\")
 }
 
-pub(crate) async fn start(service: &Service) -> Result<TftpState, ErrorReply> {
+pub(crate) async fn start(service: &Service, caller: &Caller) -> Result<TftpState, ErrorReply> {
     let settings = service
         .tftp
         .lock()
@@ -231,18 +256,31 @@ pub(crate) async fn start(service: &Service) -> Result<TftpState, ErrorReply> {
             code: "no_address".into(),
             detail: format!("{} has no IPv4 address", adapter.name),
         })?;
-    if !service.host().folder_exists(Path::new(&settings.root)) {
-        return Err(ErrorReply {
-            code: "root_not_found".into(),
-            detail: format!("{} doesn't exist", settings.root),
-        });
+    let files = caller.files(service)?;
+    if files.system_folder(Path::new(&settings.root)) {
+        return Err(system_folder(&settings.root));
     }
+    let root = files
+        .resolve_folder(Path::new(&settings.root))
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::PermissionDenied => ErrorReply {
+                code: "root_denied".into(),
+                detail: format!("{}: {error}", settings.root),
+            },
+            _ => ErrorReply {
+                code: "root_not_found".into(),
+                detail: format!("{} doesn't exist", settings.root),
+            },
+        })?;
 
     servers::stop(service, ServerName::Tftp).await;
+    let serving_as = files.user().map(|user| user.sid().to_string());
     let serving = Serving {
         host: service.host_handle(),
         events: service.events_handle(),
         state: service.tftp.clone(),
+        files,
+        root,
     };
     let protocol = settings.protocol;
     let port = protocol.port();
@@ -304,8 +342,12 @@ pub(crate) async fn start(service: &Service) -> Result<TftpState, ErrorReply> {
             )
         }
     };
-    service.tftp.lock().address = Some(address);
-    tracing::info!(?protocol, %address, port, "File Server starting");
+    {
+        let mut shared = service.tftp.lock();
+        shared.address = Some(address);
+        shared.serving_as = serving_as.clone();
+    }
+    tracing::info!(?protocol, %address, port, as_user = ?serving_as, "File Server starting");
     if let Err(error) = servers::start(
         service,
         ServerName::Tftp,
@@ -330,6 +372,7 @@ pub(crate) async fn stop(service: &Service) -> TftpState {
     {
         let mut shared = service.tftp.lock();
         shared.address = None;
+        shared.serving_as = None;
         // Transfers ended with the server.
         for transfer in shared.transfers.iter_mut() {
             if transfer.status == TransferStatus::Active {
@@ -343,12 +386,22 @@ pub(crate) async fn stop(service: &Service) -> TftpState {
     now
 }
 
+/// While running: the SID of the user whose rights the File Server has
+/// (None: the service's own), to start it again as them after an update.
+pub(crate) fn serving_as(service: &Service) -> Option<String> {
+    service.tftp.lock().serving_as.clone()
+}
+
 /// What a running server's connections and transfers share.
 #[derive(Clone)]
 struct Serving {
     host: Arc<dyn Host>,
     events: Events,
     state: State,
+    /// Files as the user who started the server.
+    files: Arc<FilesAs>,
+    /// The root folder, resolved when the server started.
+    root: PathBuf,
 }
 
 impl Serving {
@@ -594,16 +647,15 @@ async fn send_file(
 ) -> Result<(), Failure> {
     let parts = tftp::safe_path(file)
         .map_err(|_| Failure::send(error::ACCESS_VIOLATION, "That file name isn't allowed"))?;
-    let root = Path::new(&context.settings.root);
-    let (mut reader, size) =
-        context
-            .serving
-            .host
-            .open_file(root, &parts)
-            .map_err(|e| match e.kind() {
-                io::ErrorKind::NotFound => Failure::send(error::FILE_NOT_FOUND, "File not found"),
-                _ => Failure::send(error::ACCESS_VIOLATION, "The file can't be read"),
-            })?;
+    let root = &context.serving.root;
+    let (mut reader, size) = context
+        .serving
+        .files
+        .open_file(root, &parts)
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => Failure::send(error::FILE_NOT_FOUND, "File not found"),
+            _ => Failure::send(error::ACCESS_VIOLATION, "The file can't be read"),
+        })?;
     record.size = Some(size);
     context.report(record);
 
@@ -675,10 +727,10 @@ async fn receive_file(
     }
     let parts = tftp::safe_path(file)
         .map_err(|_| Failure::send(error::ACCESS_VIOLATION, "That file name isn't allowed"))?;
-    let root = Path::new(&context.settings.root);
+    let root = &context.serving.root;
     let mut writer = context
         .serving
-        .host
+        .files
         .create_file(root, &parts, context.settings.allow_overwrite)
         .map_err(|e| match e.kind() {
             io::ErrorKind::AlreadyExists => {
