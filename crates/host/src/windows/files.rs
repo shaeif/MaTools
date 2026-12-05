@@ -48,6 +48,22 @@ impl Files for WindowsHost {
         folder.is_dir()
     }
 
+    fn resolve_folder(&self, folder: &Path) -> io::Result<PathBuf> {
+        let resolved = folder.canonicalize()?;
+        if !resolved.is_dir() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        Ok(resolved)
+    }
+
+    fn system_folder(&self, folder: &Path) -> bool {
+        let folder = comparable(&resolved_as_far_as_possible(folder));
+        system_folders().iter().any(|system| {
+            let system = comparable(&resolved_as_far_as_possible(system));
+            overlaps(&folder, &system)
+        })
+    }
+
     fn open_file(
         &self,
         root: &Path,
@@ -254,13 +270,83 @@ fn join(root: &Path, parts: &[String]) -> io::Result<std::path::PathBuf> {
         .fold(root.to_path_buf(), |path, part| path.join(part)))
 }
 
-/// Fails unless `path` (canonical) is in `root`.
+/// Fails unless `path` (canonical) is in `root`. A root resolved earlier
+/// ([`Files::resolve_folder`]) must still resolve to itself: one that has
+/// since been replaced by a link is refused.
 fn inside(root: &Path, path: &Path) -> io::Result<()> {
-    if path.starts_with(root.canonicalize()?) {
-        Ok(())
-    } else {
-        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    let resolved = root.canonicalize()?;
+    let pinned = root.as_os_str().to_string_lossy().starts_with(r"\\?\");
+    if (pinned && resolved != root) || !path.starts_with(&resolved) {
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied));
     }
+    Ok(())
+}
+
+/// Windows' own folders: Windows, Program Files (both) and ProgramData.
+fn system_folders() -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "ProgramData",
+    ]
+    .iter()
+    .filter_map(std::env::var_os)
+    .map(PathBuf::from)
+    .collect();
+    folders.extend(
+        [
+            r"C:\Windows",
+            r"C:\Program Files",
+            r"C:\Program Files (x86)",
+            r"C:\ProgramData",
+        ]
+        .map(PathBuf::from),
+    );
+    folders
+}
+
+/// `path` with links followed as far as it exists; the rest as written.
+fn resolved_as_far_as_possible(path: &Path) -> PathBuf {
+    let mut existing = path.to_path_buf();
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(resolved) = existing.canonicalize() {
+            return rest
+                .iter()
+                .rev()
+                .fold(resolved, |path: PathBuf, part| path.join(part));
+        }
+        match (existing.file_name(), existing.parent()) {
+            (Some(name), Some(parent)) => {
+                rest.push(name.to_os_string());
+                existing = parent.to_path_buf();
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
+/// Lower case, without `\\?\` and a trailing `\`, for comparing.
+fn comparable(path: &Path) -> String {
+    let text = path.to_string_lossy().to_lowercase();
+    let text = match text.strip_prefix(r"\\?\unc\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_string(),
+    };
+    text.trim_end_matches('\\').to_string()
+}
+
+/// Whether one of two comparable paths is the other or inside it.
+fn overlaps(a: &str, b: &str) -> bool {
+    let inside = |path: &str, folder: &str| {
+        path == folder
+            || path
+                .strip_prefix(folder)
+                .is_some_and(|rest| rest.starts_with('\\'))
+    };
+    inside(a, b) || inside(b, a)
 }
 
 #[cfg(test)]
@@ -426,6 +512,81 @@ mod tests {
             "folders aren't deleted"
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn windows_own_folders_and_what_holds_them_are_system_folders() {
+        let host = WindowsHost::new();
+        let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let drive = windows.ancestors().last().unwrap().to_path_buf();
+
+        assert!(host.system_folder(&windows));
+        assert!(host.system_folder(&windows.join("System32")));
+        assert!(host.system_folder(&windows.join("not-there").join("deeper")));
+        assert!(host.system_folder(&drive), "{drive:?} holds Windows");
+        assert!(host.system_folder(Path::new(r"c:\program files\")));
+        assert!(host.system_folder(Path::new(r"C:\ProgramData\MaTools")));
+        assert!(!host.system_folder(Path::new(r"C:\TFTP")));
+        assert!(!host.system_folder(Path::new(r"C:\Windows-files")));
+        assert!(!host.system_folder(&std::env::temp_dir()));
+    }
+
+    #[test]
+    fn a_junction_to_a_system_folder_is_a_system_folder() {
+        let base = std::env::temp_dir().join(format!("matools-sys-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let link = base.join("win");
+        let made = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(&link)
+            .arg(std::env::var_os("SystemRoot").unwrap())
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "mklink /J failed");
+        let host = WindowsHost::new();
+
+        let system = host.system_folder(&link.join("System32"));
+
+        std::fs::remove_dir(&link).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+        assert!(system);
+    }
+
+    #[test]
+    fn a_resolved_root_replaced_by_a_junction_is_refused() {
+        let base = std::env::temp_dir().join(format!("matools-pin-{}", std::process::id()));
+        let root = base.join("root");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("a.txt"), b"secret").unwrap();
+        let host = WindowsHost::new();
+        let pinned = host.resolve_folder(&root).unwrap();
+        let parts = vec!["a.txt".to_string()];
+        std::fs::write(root.join("a.txt"), b"mine").unwrap();
+        assert!(host.open_file(&pinned, &parts).is_ok());
+
+        std::fs::remove_dir_all(&root).unwrap();
+        let made = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(&root)
+            .arg(&elsewhere)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "mklink /J failed");
+        let opened = host.open_file(&pinned, &parts).err().map(|e| e.kind());
+
+        std::fs::remove_dir(&root).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+        assert_eq!(opened, Some(io::ErrorKind::PermissionDenied));
+        assert_eq!(
+            host.resolve_folder(&base).err().map(|e| e.kind()),
+            Some(io::ErrorKind::NotFound)
+        );
     }
 
     #[test]

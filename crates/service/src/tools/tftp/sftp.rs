@@ -8,10 +8,10 @@
 //! CBC ciphers) are offered last, for switches and routers that know
 //! nothing newer.
 
+use matools_host::Files;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -356,8 +356,8 @@ impl Sftp {
     }
 
     /// The file or folder at `parts`.
-    fn entry(&self, settings: &TftpSettings, parts: &[String]) -> Result<FolderEntry, StatusReply> {
-        let root = Path::new(&settings.root);
+    fn entry(&self, parts: &[String]) -> Result<FolderEntry, StatusReply> {
+        let root = &self.serving.root;
         let Some((name, folder)) = parts.split_last() else {
             return Ok(FolderEntry {
                 name: "/".into(),
@@ -367,7 +367,7 @@ impl Sftp {
             });
         };
         self.serving
-            .host
+            .files
             .list_folder(root, folder)
             .map_err(|e| from_io(&e))?
             .into_iter()
@@ -376,24 +376,20 @@ impl Sftp {
     }
 
     fn stat(&self, id: u32, path: &SftpString) -> Result<Attrs, StatusReply> {
-        let settings = self.settings()?;
+        self.settings()?;
         let parts = Self::resolve(path)?;
-        let entry = self.entry(&settings, &parts)?;
+        let entry = self.entry(&parts)?;
         Ok(Attrs {
             id,
             attrs: attributes(&entry),
         })
     }
 
-    fn open_for_reading(
-        &mut self,
-        settings: &TftpSettings,
-        parts: Vec<String>,
-    ) -> Result<SftpHandle, StatusReply> {
-        let root = Path::new(&settings.root);
+    fn open_for_reading(&mut self, parts: Vec<String>) -> Result<SftpHandle, StatusReply> {
+        let root = &self.serving.root;
         let (reader, size) = self
             .serving
-            .host
+            .files
             .open_file(root, &parts)
             .map_err(|e| from_io(&e))?;
         let mut record =
@@ -429,10 +425,10 @@ impl Sftp {
             ));
         }
         let overwrite = settings.allow_overwrite && !flags.contains(OpenFlags::EXCLUDE);
-        let root = Path::new(&settings.root);
+        let root = &self.serving.root;
         let writer = self
             .serving
-            .host
+            .files
             .create_file(root, &parts, overwrite)
             .map_err(|e| match e.kind() {
                 io::ErrorKind::AlreadyExists => {
@@ -519,12 +515,12 @@ impl russh_sftp::server::Handler for Sftp {
     }
 
     async fn opendir(&mut self, id: u32, path: SftpString) -> Result<Handle, Self::Error> {
-        let settings = self.settings()?;
+        self.settings()?;
         let parts = Self::resolve(&path)?;
         let mut entries = self
             .serving
-            .host
-            .list_folder(Path::new(&settings.root), &parts)
+            .files
+            .list_folder(&self.serving.root, &parts)
             .map_err(|e| from_io(&e))?;
         entries.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.cmp(&b.name)));
         let handle = self.handle(Open::Listing(Some(entries)));
@@ -579,7 +575,7 @@ impl russh_sftp::server::Handler for Sftp {
             if pflags.intersects(OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE) {
                 self.open_for_writing(&settings, parts, pflags)?
             } else {
-                self.open_for_reading(&settings, parts)?
+                self.open_for_reading(parts)?
             };
         Ok(Handle { id, handle })
     }
@@ -591,8 +587,9 @@ impl russh_sftp::server::Handler for Sftp {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
-        let settings = self.settings()?;
-        let host = self.serving.host.clone();
+        self.settings()?;
+        let files = self.serving.files.clone();
+        let root = self.serving.root.clone();
         let Some(Open::Reading {
             parts,
             reader,
@@ -605,9 +602,7 @@ impl russh_sftp::server::Handler for Sftp {
         };
         // Clients read in order; going back opens the file again.
         if offset < *position {
-            let (again, _) = host
-                .open_file(Path::new(&settings.root), parts)
-                .map_err(|e| from_io(&e))?;
+            let (again, _) = files.open_file(&root, parts).map_err(|e| from_io(&e))?;
             *reader = again;
             *position = 0;
         }
@@ -716,8 +711,8 @@ impl russh_sftp::server::Handler for Sftp {
         }
         let parts = Self::resolve(&path)?;
         self.serving
-            .host
-            .make_folder(Path::new(&settings.root), &parts)
+            .files
+            .make_folder(&self.serving.root, &parts)
             .map_err(|e| from_io(&e))?;
         Ok(ok(id))
     }
@@ -732,8 +727,8 @@ impl russh_sftp::server::Handler for Sftp {
         }
         let parts = Self::resolve(&filename)?;
         self.serving
-            .host
-            .delete_file(Path::new(&settings.root), &parts)
+            .files
+            .delete_file(&self.serving.root, &parts)
             .map_err(|e| from_io(&e))?;
         tracing::info!(client = %self.client, file = %parts.join("/"), "SFTP delete");
         Ok(ok(id))
@@ -755,13 +750,8 @@ impl russh_sftp::server::Handler for Sftp {
         let from = Self::resolve(&oldpath)?;
         let to = Self::resolve(&newpath)?;
         self.serving
-            .host
-            .rename(
-                Path::new(&settings.root),
-                &from,
-                &to,
-                settings.allow_overwrite,
-            )
+            .files
+            .rename(&self.serving.root, &from, &to, settings.allow_overwrite)
             .map_err(|e| from_io(&e))?;
         Ok(ok(id))
     }
