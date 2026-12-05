@@ -248,8 +248,29 @@ async fn undo(service: &Service) {
     save(service.host(), &Note::default());
     if note.dhcp_paused {
         tracing::info!("resuming the DHCP Server after Internet Sharing");
-        if let Err(error) = crate::tools::dhcp::start(service, false).await {
-            tracing::warn!(?error, "could not start the DHCP Server again");
+        resume_dhcp(service).await;
+    }
+}
+
+/// How long the DHCP Server waits for the adapter's address to come back.
+const RESUME_TRIES: u32 = 20;
+const RESUME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Starts the DHCP Server again. Windows first checks the address given
+/// back is not a duplicate (about a second), and until then it can't be
+/// used: try again for a while.
+async fn resume_dhcp(service: &Service) {
+    for tries in 1..=RESUME_TRIES {
+        match crate::tools::dhcp::start(service, false).await {
+            Ok(_) => {
+                tracing::info!(tries, "the DHCP Server is serving again");
+                return;
+            }
+            Err(error) if tries < RESUME_TRIES => {
+                tracing::debug!(?error, tries, "the address is not back yet");
+                tokio::time::sleep(RESUME_INTERVAL).await;
+            }
+            Err(error) => tracing::warn!(?error, "could not start the DHCP Server again"),
         }
     }
 }

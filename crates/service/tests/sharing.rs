@@ -325,3 +325,21 @@ async fn uninstalling_leaves_sharing_that_matools_did_not_turn_on() {
     assert_eq!(host.sharing_status().unwrap(), windows_own);
     assert!(host.recorded_ipv4_changes().is_empty());
 }
+
+#[tokio::test]
+async fn the_dhcp_server_resumes_once_windows_has_brought_the_address_back() {
+    let host = host();
+    let service = new_service(host.clone());
+    dhcp(&service, Request::DhcpSaveSettings(dhcp_settings())).await;
+    assert!(dhcp(&service, Request::DhcpStart).await.running);
+    sharing(&service, share(WIFI, LAB)).await.unwrap();
+    // Windows checks the address given back is not a duplicate before it
+    // can be used: the first tries to open the DHCP port fail.
+    host.set_address_not_ready(LAB_ADDRESS, 2);
+
+    sharing(&service, Request::SharingStop).await.unwrap();
+
+    let resumed = dhcp(&service, Request::DhcpState).await;
+    assert!(resumed.running);
+    assert_eq!(resumed.address, Some(LAB_ADDRESS));
+}

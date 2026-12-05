@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
@@ -21,6 +21,9 @@ pub(super) struct Udp {
     last_ephemeral: u16,
     /// Devices that answer what is sent to them, by address.
     answers: HashMap<SocketAddr, Responder>,
+    /// Addresses Windows has not brought up yet: binding to one fails this
+    /// many more times.
+    not_ready: HashMap<Ipv4Addr, u32>,
 }
 
 /// Makes a device's answer from what was sent to it.
@@ -55,6 +58,16 @@ impl Sockets for FakeHost {
                     break;
                 }
             }
+        }
+        if let std::net::IpAddr::V4(ip) = local.ip()
+            && let Some(left) = udp.not_ready.get_mut(&ip)
+            && *left > 0
+        {
+            *left -= 1;
+            return Err(io::Error::new(
+                io::ErrorKind::AddrNotAvailable,
+                format!("{ip} is not valid in its context yet"),
+            ));
         }
         if udp.in_use.contains(&local) || udp.bound.contains_key(&local) {
             return Err(io::Error::new(
@@ -161,6 +174,16 @@ impl FakeHost {
     }
 
     /// Another program holds this address and port, so binding it fails.
+    /// Like an address Windows has just been given (still checking it is
+    /// not a duplicate): the next `binds` binds to it fail.
+    pub fn set_address_not_ready(&self, address: Ipv4Addr, binds: u32) {
+        self.udp
+            .lock()
+            .expect("fake udp")
+            .not_ready
+            .insert(address, binds);
+    }
+
     pub fn set_udp_in_use(&self, local: SocketAddr) {
         self.udp.lock().expect("fake udp").in_use.push(local);
     }
