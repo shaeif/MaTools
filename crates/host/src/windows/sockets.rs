@@ -1,9 +1,9 @@
 use std::io;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use super::WindowsHost;
 use crate::Sockets;
-use crate::sockets::{BoxFuture, UdpSocket};
+use crate::sockets::{BoxFuture, TcpListener, TcpStream, UdpSocket};
 
 impl Sockets for WindowsHost {
     fn bind_udp(&self, local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
@@ -12,6 +12,46 @@ impl Sockets for WindowsHost {
         // DHCP replies go to 255.255.255.255.
         socket.set_broadcast(true)?;
         Ok(Box::new(TokioUdp(tokio::net::UdpSocket::from_std(socket)?)))
+    }
+
+    fn bind_tcp(&self, local: SocketAddr) -> io::Result<Box<dyn TcpListener>> {
+        // std's bind leaves SO_REUSEADDR off on Windows, so another program
+        // can't take the port while it is listened on.
+        let listener = std::net::TcpListener::bind(local)?;
+        listener.set_nonblocking(true)?;
+        Ok(Box::new(TokioTcpListener(
+            tokio::net::TcpListener::from_std(listener)?,
+        )))
+    }
+
+    fn open_tcp(
+        &self,
+        from: Ipv4Addr,
+        to: SocketAddr,
+    ) -> BoxFuture<'static, io::Result<Box<dyn TcpStream>>> {
+        Box::pin(async move {
+            let socket = tokio::net::TcpSocket::new_v4()?;
+            socket.bind(SocketAddr::from((from, 0)))?;
+            let stream = socket.connect(to).await?;
+            stream.set_nodelay(true)?;
+            Ok(Box::new(stream) as Box<dyn TcpStream>)
+        })
+    }
+}
+
+struct TokioTcpListener(tokio::net::TcpListener);
+
+impl TcpListener for TokioTcpListener {
+    fn accept(&self) -> BoxFuture<'_, io::Result<(Box<dyn TcpStream>, SocketAddr)>> {
+        Box::pin(async move {
+            let (stream, from) = self.0.accept().await?;
+            stream.set_nodelay(true)?;
+            Ok((Box::new(stream) as Box<dyn TcpStream>, from))
+        })
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
     }
 }
 
@@ -71,6 +111,33 @@ mod tests {
 
         assert_eq!(&buffer[..length], b"<13>hello");
         assert_eq!(from, sender.local_addr().unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_tcp_connection_is_accepted_and_carries_data_both_ways() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let host = WindowsHost::new();
+        let listener = host
+            .bind_tcp(SocketAddr::from(([127, 0, 0, 1], 0)))
+            .unwrap();
+        let to = listener.local_addr().unwrap();
+
+        let (connected, accepted) =
+            tokio::join!(host.open_tcp(Ipv4Addr::LOCALHOST, to), listener.accept());
+        let mut client = connected.unwrap();
+        let (mut server, from) = accepted.unwrap();
+        client.write_all(b"USER a\r\n").await.unwrap();
+        let mut line = [0u8; 8];
+        server.read_exact(&mut line).await.unwrap();
+        server.write_all(b"331").await.unwrap();
+        let mut reply = [0u8; 3];
+        client.read_exact(&mut reply).await.unwrap();
+
+        assert_eq!(&line, b"USER a\r\n");
+        assert_eq!(&reply, b"331");
+        assert_eq!(from.ip(), std::net::IpAddr::from(Ipv4Addr::LOCALHOST));
+        let taken = host.bind_tcp(to).err().map(|e| e.kind());
+        assert_eq!(taken, Some(io::ErrorKind::AddrInUse));
     }
 
     #[tokio::test]

@@ -7,7 +7,9 @@ no telemetry, and it sends nothing to the MaTools project or its authors.
 
 - Widget settings, in `%APPDATA%\io.github.shaeif.matools`.
 - What the MaTools Service keeps (saved Presets, DHCP leases and reservations,
-  server settings, traffic totals), in `%ProgramData%\MaTools\data`.
+  server settings, traffic totals), in `%ProgramData%\MaTools\data`. That
+  includes the File Server's FTP/SFTP user name and password, if you set
+  one, and its SFTP key.
 - Log files, in `%ProgramData%\MaTools\logs` and `%LOCALAPPDATA%\MaTools\logs`.
 - Syslog messages, only when you choose to save them, in the folder you pick.
 
@@ -21,8 +23,10 @@ your network. Each of these happens only when you use the tool:
 
 - **IP Scanner, Ping & Trace, Port Check, Wake-on-LAN:** the addresses you
   enter or scan.
-- **DHCP Server, TFTP Server, Syslog, Speed Test server:** answer devices on
-  the network adapter you choose, while you have them turned on.
+- **DHCP Server, File Server (TFTP, FTP, SFTP), Syslog, Speed Test server:**
+  answer devices on the network adapter you choose, while you have them
+  turned on. FTP sends its password and files unencrypted, as FTP does; SFTP
+  encrypts both.
 - **DNS Lookup:** the DNS servers you pick.
 - **Speed Test:** the iperf3 server you enter.
 - **Traffic, "Public IP":** when you click it, one DNS question to OpenDNS

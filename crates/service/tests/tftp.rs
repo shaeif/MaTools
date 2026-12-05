@@ -12,7 +12,9 @@ use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
 use matools_host::firewall::RuleProtocol;
 use matools_netlogic::tftp::{Direction, Packet, error};
-use matools_protocol::tftp::{TftpSettings, TftpState, TransferDirection, TransferStatus};
+use matools_protocol::tftp::{
+    FileProtocol, TftpSettings, TftpState, TransferDirection, TransferStatus,
+};
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use matools_service::Service;
 
@@ -53,6 +55,9 @@ fn settings() -> TftpSettings {
         root: ROOT.into(),
         allow_uploads: false,
         allow_overwrite: false,
+        protocol: FileProtocol::Tftp,
+        user_name: String::new(),
+        password: String::new(),
     }
 }
 
@@ -400,7 +405,7 @@ async fn starting_and_stopping_manage_the_firewall_rule() {
 
     let added = host.recorded_firewall_rule_additions();
     let rule = added.last().unwrap();
-    assert_eq!(rule.name, "MaTools – TFTP Server");
+    assert_eq!(rule.name, "MaTools – File Server");
     assert_eq!(rule.protocol, RuleProtocol::Udp(69));
     assert_eq!(rule.interface.as_deref(), Some("Ethernet 2"));
     assert!(host.udp_bound(SocketAddr::from((SERVER, 69))));
@@ -411,7 +416,7 @@ async fn starting_and_stopping_manage_the_firewall_rule() {
     assert!(
         !host
             .firewall_rules()
-            .contains(&"MaTools – TFTP Server".to_string())
+            .contains(&"MaTools – File Server".to_string())
     );
     assert!(!host.udp_bound(SocketAddr::from((SERVER, 69))));
 }

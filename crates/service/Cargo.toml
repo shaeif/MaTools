@@ -18,6 +18,19 @@ tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+# The File Server's SFTP: SSH (with ring for its cryptography, already used
+# by the desktop app) and the SFTP subsystem.
+russh = { version = "0.66", default-features = false, features = [
+    "ring",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "hash-sha1",
+    "kex-dh",
+    "key-rsa",
+] }
+russh-sftp = "4"
+rand = "0.10"
 
 [target.'cfg(not(windows))'.dependencies]
 # Outside Windows the binary is a development build that runs against the fake host.

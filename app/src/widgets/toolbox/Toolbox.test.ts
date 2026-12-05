@@ -55,7 +55,7 @@ describe('Toolbox', () => {
       'IP Scanner',
       'Ping & Trace',
       'Port Check',
-      'TFTP Server',
+      'File Server',
       'Syslog',
       'Quick Actions',
       'Wake-on-LAN',
