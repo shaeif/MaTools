@@ -42,9 +42,10 @@
     DetailPrint "Stopping the MaTools Service"
     nsExec::ExecToLog '"$INSTDIR\matools-service.exe" stop'
   ${Else}
-    ; A real uninstall: stop and remove the service, then remove every
-    ; firewall rule named "MaTools – …".
-    DetailPrint "Removing the MaTools Service and its firewall rules"
+    ; A real uninstall: stop and remove the service, end the Internet
+    ; Sharing MaTools turned on (the adapter gets its settings back), then
+    ; remove every firewall rule named "MaTools – …".
+    DetailPrint "Removing the MaTools Service, its Internet Sharing and firewall rules"
     nsExec::ExecToLog '"$INSTDIR\matools-service.exe" uninstall'
     ; "Start MaTools when I sign in", set by the app for the signed-in
     ; user (the one uninstalling).
