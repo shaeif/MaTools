@@ -58,6 +58,16 @@ impl Adapters for WindowsHost {
                     &format!("mask={mask}"),
                     &format!("gateway={gateway}"),
                 ])?;
+                // With no cable in, netsh saves the address but can leave
+                // DHCP on, so the adapter ends up with both.
+                if find(adapter_id)?.dhcp {
+                    dhcp_off(found.index)?;
+                    if find(adapter_id)?.dhcp {
+                        return Err(io::Error::other(
+                            "Windows kept DHCP on for this adapter after the static address was saved",
+                        ));
+                    }
+                }
             }
         }
         match &settings.dns {
@@ -288,6 +298,28 @@ fn netsh(arguments: &[&str]) -> io::Result<()> {
         "netsh interface ipv4 {}: {}",
         arguments.join(" "),
         said.trim()
+    )))
+}
+
+/// Turns DHCP off on the adapter, now and after a restart. netsh has no
+/// command for only that, so this goes through PowerShell's NetTCPIP module.
+fn dhcp_off(index: u32) -> io::Result<()> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; \
+         foreach ($store in 'PersistentStore', 'ActiveStore') {{ \
+         Set-NetIPInterface -InterfaceIndex {index} -AddressFamily IPv4 -Dhcp Disabled -PolicyStore $store }}"
+    );
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "turning DHCP off failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
     )))
 }
 
