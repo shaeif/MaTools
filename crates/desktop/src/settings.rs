@@ -213,10 +213,14 @@ impl SettingsFile {
         }
     }
 
-    /// The user dragged the window's edge to this size.
-    pub fn widget_stretched(&mut self, id: &str, extent: Extent) {
+    /// The window is now `extent` big; `design` is its size's own shape. Only
+    /// a bigger size (one the user dragged its edge to) is kept, so a widget
+    /// never dragged follows its size's shape in later versions. (A pixel
+    /// over is rounding from the screen's scaling, not a drag.)
+    pub fn widget_stretched(&mut self, id: &str, extent: Extent, design: Extent) {
+        let dragged = extent.width > design.width + 1 || extent.height > design.height + 1;
         if let Some(widget) = self.widget_mut(id) {
-            widget.extent = Some(extent);
+            widget.extent = dragged.then_some(extent);
         }
     }
 

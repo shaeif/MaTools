@@ -6,6 +6,7 @@
 //! The commands here mirror the `WidgetWindow` interface in
 //! `app/src/lib/window/widget-window.ts`.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -41,6 +42,9 @@ pub struct Desktop {
     quitting: AtomicBool,
     /// The widget moved last, and when: snapped once it settles.
     last_move: Mutex<Option<(String, Instant)>>,
+    /// Each shown widget's size's own shape, by window label: only a bigger
+    /// size, dragged to by the user, is remembered.
+    designs: Mutex<HashMap<String, Extent>>,
 }
 
 /// Mirrors `Preferences` in `app/src/lib/window/widget-window.ts`.
@@ -67,6 +71,7 @@ impl Desktop {
             moved: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
             last_move: Mutex::new(None),
+            designs: Mutex::new(HashMap::new()),
         }
     }
 
@@ -436,6 +441,15 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let (Ok(true), Ok(scale)) = (window.is_visible(), window.scale_factor()) else {
                 return;
             };
+            let design = desktop
+                .designs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(window.label())
+                .copied();
+            let Some(design) = design else {
+                return;
+            };
             let size = size.to_logical::<f64>(scale);
             desktop.settings().widget_stretched(
                 window.label(),
@@ -443,6 +457,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                     width: size.width.round() as u32,
                     height: size.height.round() as u32,
                 },
+                design,
             );
             // Saved shortly after, like a move, not on every step of a drag.
             desktop.moved.store(true, Ordering::SeqCst);
@@ -487,6 +502,17 @@ pub fn widget_show(
         ),
         None => (width, height),
     };
+    desktop
+        .designs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(
+            window.label().to_owned(),
+            Extent {
+                width: width.round() as u32,
+                height: height.round() as u32,
+            },
+        );
     window
         .set_min_size(Some(LogicalSize::new(width, height)))
         .and_then(|()| window.set_size(LogicalSize::new(shown_width, shown_height)))
