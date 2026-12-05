@@ -17,6 +17,10 @@ pub(super) struct Store {
     folders: BTreeSet<PathBuf>,
     /// Folders that can't be written to.
     read_only_folders: Vec<PathBuf>,
+    /// Folders a user may not open, by their SID (see [`crate::User::act`]).
+    off_limits: Vec<(String, PathBuf)>,
+    /// Users signed in at the screen, by SID.
+    pub(super) signed_in: Vec<String>,
 }
 
 impl Store {
@@ -41,7 +45,23 @@ impl Store {
             .collect()
     }
 
+    /// Fails if the user the thread acts as may not open `path`.
+    fn reachable(&self, path: &Path) -> io::Result<()> {
+        let Some(sid) = crate::users::acting_user() else {
+            return Ok(());
+        };
+        if self
+            .off_limits
+            .iter()
+            .any(|(user, folder)| *user == sid && path.starts_with(folder))
+        {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(())
+    }
+
     fn writable(&self, folder: &Path) -> io::Result<()> {
+        self.reachable(folder)?;
         if self.read_only_folders.iter().any(|f| folder.starts_with(f)) {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
@@ -77,6 +97,7 @@ impl Files for FakeHost {
     }
 
     fn list_files(&self, folder: &Path) -> io::Result<Vec<FileInfo>> {
+        self.store().reachable(folder)?;
         Ok(self
             .store()
             .files
@@ -95,6 +116,7 @@ impl Files for FakeHost {
     }
 
     fn remove_file(&self, folder: &Path, name: &str) -> io::Result<()> {
+        self.store().writable(folder)?;
         if let Some(files) = self.store().files.get_mut(folder) {
             files.remove(name);
         }
@@ -102,7 +124,33 @@ impl Files for FakeHost {
     }
 
     fn folder_exists(&self, folder: &Path) -> bool {
-        self.store().folder_exists(folder)
+        let store = self.store();
+        store.reachable(folder).is_ok() && store.folder_exists(folder)
+    }
+
+    fn resolve_folder(&self, folder: &Path) -> io::Result<PathBuf> {
+        let store = self.store();
+        store.reachable(folder)?;
+        if !store.folder_exists(folder) {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        Ok(folder.to_path_buf())
+    }
+
+    fn system_folder(&self, folder: &Path) -> bool {
+        let folder = folder.to_string_lossy().to_lowercase();
+        let folder = folder.trim_end_matches('\\');
+        [r"c:\windows", r"c:\program files", r"c:\programdata"]
+            .iter()
+            .any(|system| {
+                let inside = |path: &str, of: &str| {
+                    path == of
+                        || path
+                            .strip_prefix(of)
+                            .is_some_and(|rest| rest.starts_with('\\') || rest.starts_with(" ("))
+                };
+                inside(folder, system) || inside(system, folder)
+            })
     }
 
     fn open_file(
@@ -111,6 +159,7 @@ impl Files for FakeHost {
         parts: &[String],
     ) -> io::Result<(Box<dyn io::Read + Send>, u64)> {
         let (folder, name) = split(root, parts)?;
+        self.store().reachable(&folder)?;
         let contents = self
             .store()
             .files
@@ -148,6 +197,7 @@ impl Files for FakeHost {
         let folder = parts.iter().fold(root.to_path_buf(), |p, f| p.join(f));
         let now = self.state().now;
         let store = self.store();
+        store.reachable(&folder)?;
         if !store.folder_exists(&folder) {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
@@ -212,6 +262,7 @@ impl Files for FakeHost {
         let (from_folder, from_name) = split(root, from)?;
         let (to_folder, to_name) = split(root, to)?;
         let mut store = self.store();
+        store.writable(&from_folder)?;
         store.writable(&to_folder)?;
         if !store.folder_exists(&to_folder) {
             return Err(io::Error::from(io::ErrorKind::NotFound));
@@ -334,8 +385,31 @@ impl FakeHost {
         self.store().folders.insert(folder.into());
     }
 
+    /// The user with this SID may not open this folder (or its subfolders),
+    /// as if its permissions left them out.
+    pub fn set_folder_off_limits(&self, sid: &str, folder: impl Into<PathBuf>) {
+        self.store()
+            .off_limits
+            .push((sid.to_string(), folder.into()));
+    }
+
+    /// The user with this SID is signed in at the PC's screen.
+    pub fn sign_in(&self, sid: &str) {
+        self.store().signed_in.push(sid.to_string());
+    }
+
     /// Writing to this folder (and its subfolders) fails from now on.
     pub fn set_folder_read_only(&self, folder: impl Into<PathBuf>) {
         self.store().read_only_folders.push(folder.into());
+    }
+}
+
+impl crate::Users for FakeHost {
+    fn signed_in_user(&self, sid: &str) -> Option<crate::User> {
+        self.store()
+            .signed_in
+            .iter()
+            .any(|signed_in| signed_in == sid)
+            .then(|| crate::User::named(sid))
     }
 }

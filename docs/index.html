@@ -87,7 +87,7 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">New in 0.2.9: File Server with TFTP, FTP and SFTP</a>
+      <a class="badge" href="#new">0.2.10: a security update, install it</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
       <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP or SFTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
@@ -106,8 +106,10 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.9 turns the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.10 is a security update: please install it. 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>Files with your rights</h3><p>The File Server and Syslog now reach files as the Windows user who started them, never with the service's own rights, and never in Windows' own folders. Before, any program on the PC could use the File Server to replace system files.</p></div>
+      <div class="tool"><h3>Only MaTools talks to the service</h3><p>The MaTools Service now answers only the MaTools programs installed with it. Other programs are disconnected.</p></div>
       <div class="tool"><h3>File Server: TFTP, FTP or SFTP</h3><p>Pick the protocol: TFTP on UDP 69, FTP on TCP 21 (passive and active) or SFTP on TCP 22 with the server key's fingerprint shown. Optional user name and password. Clients can't leave the root folder.</p></div>
       <div class="tool"><h3>Resize any widget</h3><p>Drag an edge or corner. MaTools remembers the size you drag to; picking a size from the widget's menu starts fresh.</p></div>
       <div class="tool"><h3>Logs and crash reports</h3><p>The service log records every change and why it failed. About MaTools opens it, and the logs folders, in one click.</p></div>
@@ -150,6 +152,7 @@
     <div class="cols">
       <div><h3>A background service</h3><p>The MaTools Service makes every privileged change and runs the servers, so they keep running with every widget closed.</p></div>
       <div><h3>Widgets as you</h3><p>The widgets run as the signed-in user and ask the service to act, so everyday use brings no permission prompts.</p></div>
+      <div><h3>Files with your rights</h3><p>The service answers only the MaTools programs installed with it, and reaches the File Server's and Syslog's files as the user who started them, never in Windows' own folders.</p></div>
       <div><h3>Tidy firewall rules</h3><p>Each server opens only its own port, and only while it runs. Uninstalling removes the service and every firewall rule MaTools added.</p></div>
     </div>
   </section>

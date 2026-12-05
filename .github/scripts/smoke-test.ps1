@@ -50,16 +50,36 @@ $shortcut = Get-ChildItem -Path $startMenu -Recurse -Filter 'MaTools.lnk' -Error
 if (-not $shortcut) { Fail "no MaTools entry in the Start menu ($startMenu)" }
 Write-Host "Start menu entry: $($shortcut[0].FullName)"
 
-Write-Host "== Connecting to the installed service"
+# The installed service talks only to the MaTools programs in its folder, so
+# the smoke client is put in place of matools.exe for a moment.
+function Invoke-SmokeAsApp {
+    $app = Join-Path $InstallDir 'matools.exe'
+    $kept = Join-Path $env:TEMP 'matools.exe.kept'
+    Copy-Item $app $kept -Force
+    try {
+        Copy-Item $SmokeClient $app -Force
+        # To the log, not into the return value.
+        & $app | Out-Host
+        $code = $LASTEXITCODE
+    } finally {
+        Copy-Item $kept $app -Force
+        Remove-Item $kept
+    }
+    return $code
+}
+
+Write-Host "== A program that isn't MaTools is refused"
 & $SmokeClient
-if ($LASTEXITCODE -ne 0) { Fail "the smoke client failed" }
+if ($LASTEXITCODE -eq 0) { Fail "the installed service answered a program that isn't MaTools" }
+
+Write-Host "== Connecting to the installed service as the MaTools app"
+if ((Invoke-SmokeAsApp) -ne 0) { Fail "the smoke client failed" }
 
 Write-Host "== Installing over the existing installation"
 $install = Start-Process -FilePath $Setup -ArgumentList '/S' -Wait -PassThru
 if ($install.ExitCode -ne 0) { Fail "second run of the setup program exited with $($install.ExitCode)" }
 Wait-ServiceRunning | Out-Null
-& $SmokeClient
-if ($LASTEXITCODE -ne 0) { Fail "the smoke client failed after installing again" }
+if ((Invoke-SmokeAsApp) -ne 0) { Fail "the smoke client failed after installing again" }
 
 Write-Host "== Uninstalling"
 # Rules that stand in for ones MaTools tools create, and one that is not ours.

@@ -22,6 +22,7 @@ pub mod probes;
 pub mod sharing;
 pub mod sockets;
 pub mod storage;
+pub mod users;
 pub mod wifi;
 
 #[cfg(feature = "fake")]
@@ -43,6 +44,7 @@ pub use probes::Probes;
 pub use sharing::Sharing;
 pub use sockets::Sockets;
 pub use storage::Storage;
+pub use users::{User, Users};
 pub use wifi::Wifi;
 
 /// Everything the service needs from the PC.
@@ -63,6 +65,7 @@ pub trait Host:
     + Sharing
     + Sockets
     + Storage
+    + Users
     + Wifi
     + Send
     + Sync
@@ -84,6 +87,7 @@ impl<T> Host for T where
         + Sharing
         + Sockets
         + Storage
+        + Users
         + Wifi
         + Send
         + Sync

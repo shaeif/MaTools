@@ -461,7 +461,7 @@ describe('Syslog saving to file', () => {
     open(serviceWith({ ...listening, saving: savingOn, save_failed: true }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'MaTools Service could not write to this folder.',
+      'Messages can’t be saved here. Check you can write to this folder, or stop and start the receiver.',
     );
   });
 });

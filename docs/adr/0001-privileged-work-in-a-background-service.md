@@ -8,5 +8,5 @@ Changing adapter addresses, editing firewall rules and serving DHCP, TFTP and sy
 
 ## Consequences
 
-- Any signed-in user of the PC, and any program running as that user, can ask the service to change the network. This is accepted because MaTools targets single-user technician PCs; restricting it to administrators was considered and declined.
+- Any signed-in user of the PC, and any program running as that user, can ask the service to change the network. This is accepted because MaTools targets single-user technician PCs; restricting it to administrators was considered and declined. It does not extend to files: the service reaches files only with the rights of the user who asked, and the installed service talks only to the MaTools programs (see 0004).
 - Installing an update shows Windows' permission prompt once, like the first installation: the setup program replaces the service's own files, so it needs administrator rights, and the Toolbox says so before installing. Having the service download and run the setup program itself would avoid the prompt, but it would make the service, running as LocalSystem, start programs fetched from the internet; that was declined.

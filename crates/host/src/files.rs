@@ -1,10 +1,17 @@
 //! Files in folders the technician chooses (saved syslog messages, the
 //! File Server's root folder).
 //! Paths are as typed on Windows, e.g. `C:\Logs\Syslog`.
+//!
+//! The service works in those folders as the user who chose them
+//! ([`FilesAs`]), and never in Windows' own folders ([`Files::system_folder`]).
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
+
+use crate::Host;
+use crate::users::User;
 
 /// A file in a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +47,17 @@ pub trait Files {
 
     /// Whether `folder` exists.
     fn folder_exists(&self, folder: &Path) -> bool;
+
+    /// The folder's full path with every link followed, to serve from.
+    /// Fails with [`io::ErrorKind::NotFound`] if there is no such folder.
+    /// Once resolved, a root that later turns into a link is refused by
+    /// the methods below.
+    fn resolve_folder(&self, folder: &Path) -> io::Result<PathBuf>;
+
+    /// Whether `folder` is, is in, or holds one of Windows' own folders
+    /// (Windows, Program Files, ProgramData), following links. The service
+    /// never serves or saves files there.
+    fn system_folder(&self, folder: &Path) -> bool;
 
     /// Opens the file at `parts` (folder names, then the file name, each
     /// already checked) under `root` for reading: the file and its size.
@@ -101,4 +119,158 @@ pub trait NewFile: io::Write + Send {
     /// [`io::ErrorKind::AlreadyExists`] if a file appeared there meanwhile
     /// and overwriting wasn't allowed.
     fn keep(self: Box<Self>) -> io::Result<()>;
+}
+
+/// [`Files`] as a user: each call runs as them ([`User::act`]), so it can
+/// only reach what they could. Without a user, as the service itself (only
+/// in tests, and for servers started in the service's own process).
+pub struct FilesAs {
+    host: Arc<dyn Host>,
+    user: Option<User>,
+}
+
+impl FilesAs {
+    pub fn new(host: Arc<dyn Host>, user: Option<User>) -> Self {
+        FilesAs { host, user }
+    }
+
+    pub fn user(&self) -> Option<&User> {
+        self.user.as_ref()
+    }
+
+    fn run<R>(&self, work: impl FnOnce(&dyn Host) -> io::Result<R>) -> io::Result<R> {
+        let host = self.host.as_ref();
+        match &self.user {
+            Some(user) => user.act(|| work(host))?,
+            None => work(host),
+        }
+    }
+}
+
+impl Files for FilesAs {
+    fn append_to_file(&self, folder: &Path, name: &str, data: &[u8]) -> io::Result<u64> {
+        self.run(|host| host.append_to_file(folder, name, data))
+    }
+
+    fn list_files(&self, folder: &Path) -> io::Result<Vec<FileInfo>> {
+        self.run(|host| host.list_files(folder))
+    }
+
+    fn remove_file(&self, folder: &Path, name: &str) -> io::Result<()> {
+        self.run(|host| host.remove_file(folder, name))
+    }
+
+    fn folder_exists(&self, folder: &Path) -> bool {
+        self.run(|host| Ok(host.folder_exists(folder)))
+            .unwrap_or(false)
+    }
+
+    fn resolve_folder(&self, folder: &Path) -> io::Result<PathBuf> {
+        self.run(|host| host.resolve_folder(folder))
+    }
+
+    fn system_folder(&self, folder: &Path) -> bool {
+        // As the service, so links the user can't follow are still seen.
+        self.host.system_folder(folder)
+    }
+
+    fn open_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+    ) -> io::Result<(Box<dyn io::Read + Send>, u64)> {
+        self.run(|host| host.open_file(root, parts))
+    }
+
+    fn create_file(
+        &self,
+        root: &Path,
+        parts: &[String],
+        overwrite: bool,
+    ) -> io::Result<Box<dyn NewFile>> {
+        let file = self.run(|host| host.create_file(root, parts, overwrite))?;
+        Ok(Box::new(NewFileAs {
+            file: Some(file),
+            user: self.user.clone(),
+        }))
+    }
+
+    fn list_folder(&self, root: &Path, parts: &[String]) -> io::Result<Vec<FolderEntry>> {
+        self.run(|host| host.list_folder(root, parts))
+    }
+
+    fn make_folder(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        self.run(|host| host.make_folder(root, parts))
+    }
+
+    fn delete_file(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        self.run(|host| host.delete_file(root, parts))
+    }
+
+    fn rename(
+        &self,
+        root: &Path,
+        from: &[String],
+        to: &[String],
+        overwrite: bool,
+    ) -> io::Result<()> {
+        self.run(|host| host.rename(root, from, to, overwrite))
+    }
+}
+
+/// A [`NewFile`] whose keeping (a rename) and throwing away (a delete) run
+/// as the same user as its making.
+struct NewFileAs {
+    file: Option<Box<dyn NewFile>>,
+    user: Option<User>,
+}
+
+impl NewFileAs {
+    fn file(&mut self) -> &mut Box<dyn NewFile> {
+        self.file.as_mut().expect("not kept yet")
+    }
+}
+
+impl io::Write for NewFileAs {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.file().write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file().flush()
+    }
+}
+
+impl NewFile for NewFileAs {
+    fn keep(mut self: Box<Self>) -> io::Result<()> {
+        let file = self.file.take().expect("not kept yet");
+        let Some(user) = &self.user else {
+            return file.keep();
+        };
+        let mut slot = Some(file);
+        let kept = user.act(|| slot.take().expect("once").keep());
+        if let Some(file) = slot {
+            // Couldn't act as the user: leave the file as it is rather than
+            // let the service throw it away.
+            std::mem::forget(file);
+        }
+        kept?
+    }
+}
+
+impl Drop for NewFileAs {
+    fn drop(&mut self) {
+        let Some(file) = self.file.take() else {
+            return;
+        };
+        let Some(user) = &self.user else {
+            return drop(file);
+        };
+        let mut slot = Some(file);
+        if user.act(|| drop(slot.take())).is_err() {
+            // Not as the service: leave the part-written file in place.
+            std::mem::forget(slot.take());
+            tracing::warn!("could not remove a part-written file as its user");
+        }
+    }
 }
