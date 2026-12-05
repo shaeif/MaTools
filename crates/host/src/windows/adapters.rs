@@ -20,10 +20,12 @@ use windows::Win32::NetworkManagement::IpHelper::{
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinSock::{
-    AF_INET, IN_ADDR, IN_ADDR_0, NlnsIncomplete, NlnsUnreachable, SOCKADDR_IN, SOCKADDR_INET,
-    SOCKET_ADDRESS,
+    AF_INET, IN_ADDR, IN_ADDR_0, IpPrefixOriginManual, NlnsIncomplete, NlnsUnreachable,
+    SOCKADDR_IN, SOCKADDR_INET, SOCKET_ADDRESS,
 };
-use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, REG_DWORD, RRF_RT_REG_SZ, RegGetValueW, RegSetKeyValueW,
+};
 use windows::core::{HSTRING, PWSTR};
 
 use super::WindowsHost;
@@ -43,8 +45,13 @@ impl Adapters for WindowsHost {
         let found = find(adapter_id)?;
         let name = format!("name={}", found.index);
         match settings.address {
-            // netsh fails if DHCP is already on.
-            AddressSettings::Dhcp if found.dhcp => {}
+            // netsh fails if DHCP is already on, and then leaves any static
+            // address in place: remove those so only DHCP's remain.
+            AddressSettings::Dhcp if found.dhcp => {
+                for address in manual_addresses(adapter_id)? {
+                    netsh(&["delete", "address", &name, &format!("address={address}")])?;
+                }
+            }
             AddressSettings::Dhcp => netsh(&["set", "address", &name, "source=dhcp"])?,
             AddressSettings::Static { address, gateway } => {
                 let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
@@ -58,11 +65,13 @@ impl Adapters for WindowsHost {
                     &format!("mask={mask}"),
                     &format!("gateway={gateway}"),
                 ])?;
-                // With no cable in, netsh saves the address but can leave
-                // DHCP on, so the adapter ends up with both.
+                // With no link, netsh saves the address but leaves DHCP on,
+                // so the adapter ends up with both. Set-NetIPInterface says
+                // it worked but changes nothing then; only TCP/IP's own
+                // setting does, which it picks up at once.
                 if find(adapter_id)?.dhcp {
-                    dhcp_off(found.index)?;
-                    if find(adapter_id)?.dhcp {
+                    dhcp_off(adapter_id)?;
+                    if !dhcp_went_off(adapter_id)? {
                         return Err(io::Error::other(
                             "Windows kept DHCP on for this adapter after the static address was saved",
                         ));
@@ -301,26 +310,61 @@ fn netsh(arguments: &[&str]) -> io::Result<()> {
     )))
 }
 
-/// Turns DHCP off on the adapter, now and after a restart. netsh has no
-/// command for only that, so this goes through PowerShell's NetTCPIP module.
-fn dhcp_off(index: u32) -> io::Result<()> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let script = format!(
-        "$ErrorActionPreference = 'Stop'; \
-         foreach ($store in 'PersistentStore', 'ActiveStore') {{ \
-         Set-NetIPInterface -InterfaceIndex {index} -AddressFamily IPv4 -Dhcp Disabled -PolicyStore $store }}"
-    );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()?;
-    if output.status.success() {
-        return Ok(());
+/// Turns DHCP off in the adapter's TCP/IP settings, where Windows keeps it
+/// for the adapter now and after a restart.
+fn dhcp_off(adapter_id: &str) -> io::Result<()> {
+    let off: u32 = 0;
+    // SAFETY: `off` is a DWORD of the size given.
+    let result = unsafe {
+        RegSetKeyValueW(
+            HKEY_LOCAL_MACHINE,
+            &interface_key(adapter_id),
+            &HSTRING::from("EnableDHCP"),
+            REG_DWORD.0,
+            Some((&raw const off).cast()),
+            size_of::<u32>() as u32,
+        )
+    };
+    win32(result.0)
+}
+
+/// Whether DHCP is off now, given TCP/IP a moment to notice the change.
+fn dhcp_went_off(adapter_id: &str) -> io::Result<bool> {
+    for _ in 0..20 {
+        if !find(adapter_id)?.dhcp {
+            return Ok(true);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    Err(io::Error::other(format!(
-        "turning DHCP off failed: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    )))
+    Ok(false)
+}
+
+/// The adapter's TCP/IP settings key, under HKEY_LOCAL_MACHINE.
+fn interface_key(adapter_id: &str) -> HSTRING {
+    HSTRING::from(format!(
+        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{adapter_id}"
+    ))
+}
+
+/// The addresses typed in for the adapter (not from DHCP or automatic).
+fn manual_addresses(adapter_id: &str) -> io::Result<Vec<Ipv4Addr>> {
+    let mut manual = Vec::new();
+    for_each_adapter(|raw| {
+        // SAFETY: Windows fills AdapterName and the address list.
+        let id = unsafe { raw.AdapterName.to_string() }.unwrap_or_default();
+        if !id.eq_ignore_ascii_case(adapter_id) {
+            return;
+        }
+        let mut unicast = raw.FirstUnicastAddress;
+        while !unicast.is_null() {
+            let entry = unsafe { &*unicast };
+            if entry.PrefixOrigin == IpPrefixOriginManual {
+                manual.extend(ipv4(&entry.Address));
+            }
+            unicast = entry.Next;
+        }
+    })?;
+    Ok(manual)
 }
 
 /// Fills a buffer with Windows' adapter list, growing it until it fits.
@@ -445,9 +489,7 @@ fn ipv4(address: &SOCKET_ADDRESS) -> Option<Ipv4Addr> {
 /// from DHCP. Windows keeps typed-in servers in the adapter's `NameServer`
 /// value; it is empty when they are automatic.
 fn has_typed_dns(adapter_id: &str) -> bool {
-    let key = HSTRING::from(format!(
-        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{adapter_id}"
-    ));
+    let key = interface_key(adapter_id);
     // A list of a few addresses; one that doesn't fit is certainly not empty.
     let mut data = [0u16; 512];
     let mut size = size_of_val(&data) as u32;
