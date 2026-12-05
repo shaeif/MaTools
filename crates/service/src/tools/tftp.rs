@@ -1,10 +1,17 @@
-//! TFTP Server: serves files from a root folder on one interface (UDP 69).
-//! Settings are saved in the `tftp` document.
+//! File Server: serves files from a root folder on one interface, by TFTP
+//! (UDP 69, here), FTP ([`ftp`]) or SFTP ([`sftp`]). Settings are saved in
+//! the `tftp` document (it began as the TFTP Server).
 //!
-//! Each transfer runs on its own socket (a new port, as RFC 1350 asks) in a
-//! task owned by the server, so stopping the server ends every transfer.
-//! Uploads are refused unless allowed, and so is replacing a file; file
-//! names are checked to stay inside the root folder.
+//! Every connection and transfer runs in a task owned by the server, so
+//! stopping the server ends them all. Uploads are refused unless allowed,
+//! and so is replacing a file; file names are checked to stay inside the
+//! root folder.
+//!
+//! TFTP: each transfer runs on its own socket (a new port, as RFC 1350
+//! asks).
+
+mod ftp;
+mod sftp;
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
@@ -19,7 +26,8 @@ use matools_host::sockets::UdpSocket;
 use matools_netlogic::tftp::{self, Direction, Packet, error};
 use matools_protocol::service::Server as ServerName;
 use matools_protocol::tftp::{
-    TftpSettings, TftpState, Transfer, TransferDirection, TransferStatus,
+    FileProtocol, PASSIVE_PORTS, TftpSettings, TftpState, Transfer, TransferDirection,
+    TransferStatus,
 };
 use matools_protocol::{ErrorReply, Event};
 use serde::{Deserialize, Serialize};
@@ -47,6 +55,8 @@ struct Shared {
     settings: Option<Option<TftpSettings>>,
     /// The address served on, while running.
     address: Option<Ipv4Addr>,
+    /// The SFTP key's fingerprint, once read or made.
+    host_key: Option<String>,
     /// Newest first.
     transfers: VecDeque<Transfer>,
     last_id: u64,
@@ -71,11 +81,44 @@ impl Shared {
     }
 
     fn state(&mut self, host: &dyn Host, running: bool) -> TftpState {
+        let settings = self.settings(host);
+        let sftp = settings
+            .as_ref()
+            .is_some_and(|s| s.protocol == FileProtocol::Sftp);
+        if sftp && self.host_key.is_none() {
+            self.host_key = sftp::saved_fingerprint(host);
+        }
         TftpState {
             running,
-            settings: self.settings(host),
             address: if running { self.address } else { None },
+            host_key: if sftp { self.host_key.clone() } else { None },
+            settings,
             transfers: self.transfers.iter().cloned().collect(),
+        }
+    }
+
+    /// A new transfer, not yet reported.
+    fn new_transfer(
+        &mut self,
+        host: &dyn Host,
+        client: Ipv4Addr,
+        file: String,
+        direction: TransferDirection,
+    ) -> Transfer {
+        self.last_id += 1;
+        Transfer {
+            id: self.last_id,
+            client,
+            file,
+            direction,
+            size: None,
+            transferred: 0,
+            status: TransferStatus::Active,
+            error: None,
+            started_at: host
+                .now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64),
         }
     }
 
@@ -132,11 +175,20 @@ pub(crate) async fn save_settings(
         shared.settings = Some(Some(settings.clone()));
         previous
     };
-    tracing::info!(?settings, "TFTP settings saved");
-    // Transfers read the settings as they start, so only another interface
-    // needs a restart.
+    tracing::info!(
+        adapter_id = %settings.adapter_id,
+        root = %settings.root,
+        protocol = ?settings.protocol,
+        allow_uploads = settings.allow_uploads,
+        allow_overwrite = settings.allow_overwrite,
+        user_name = %settings.user_name,
+        "File Server settings saved"
+    );
+    // Transfers and sign-ins read the settings as they happen, so only
+    // another interface or protocol needs a restart.
     if service.servers.is_running(ServerName::Tftp)
-        && previous.is_none_or(|p| p.adapter_id != settings.adapter_id)
+        && previous
+            .is_none_or(|p| p.adapter_id != settings.adapter_id || p.protocol != settings.protocol)
     {
         stop(service).await;
         return start(service).await;
@@ -187,37 +239,81 @@ pub(crate) async fn start(service: &Service) -> Result<TftpState, ErrorReply> {
     }
 
     servers::stop(service, ServerName::Tftp).await;
-    let socket = service
-        .host()
-        .bind_udp(SocketAddr::from((address, tftp::PORT)))
-        .map_err(|error| {
-            let code = if error.kind() == io::ErrorKind::AddrInUse {
+    let serving = Serving {
+        host: service.host_handle(),
+        events: service.events_handle(),
+        state: service.tftp.clone(),
+    };
+    let protocol = settings.protocol;
+    let port = protocol.port();
+    let in_use = |error: io::Error| {
+        tracing::warn!(%error, %address, port, "could not open the File Server port");
+        ErrorReply {
+            code: if error.kind() == io::ErrorKind::AddrInUse {
                 "port_in_use"
             } else {
                 "start_failed"
-            };
-            tracing::warn!(%error, %address, "could not open the TFTP port");
-            ErrorReply {
-                code: code.into(),
-                detail: error.to_string(),
             }
-        })?;
+            .into(),
+            detail: error.to_string(),
+        }
+    };
+    let host = service.host();
+    let (protocols, serve): (Vec<RuleProtocol>, servers::Serve) = match protocol {
+        FileProtocol::Tftp => {
+            let socket = host
+                .bind_udp(SocketAddr::from((address, port)))
+                .map_err(in_use)?;
+            (
+                vec![RuleProtocol::Udp(port)],
+                Box::pin(serve(socket, address, serving)),
+            )
+        }
+        FileProtocol::Ftp => {
+            let listener = host
+                .bind_tcp(SocketAddr::from((address, port)))
+                .map_err(in_use)?;
+            (
+                vec![
+                    RuleProtocol::Tcp(port),
+                    RuleProtocol::TcpRange(PASSIVE_PORTS.0, PASSIVE_PORTS.1),
+                ],
+                Box::pin(ftp::serve(listener, address, serving)),
+            )
+        }
+        FileProtocol::Sftp => {
+            // Making the keys the first time takes a moment (RSA).
+            let keys_host = service.host_handle();
+            let keys = tokio::task::spawn_blocking(move || sftp::host_keys(keys_host.as_ref()))
+                .await
+                .unwrap_or_else(|error| Err(io::Error::other(error)))
+                .map_err(|error| {
+                    tracing::warn!(%error, "could not read or make the SFTP key");
+                    ErrorReply {
+                        code: "start_failed".into(),
+                        detail: error.to_string(),
+                    }
+                })?;
+            service.tftp.lock().host_key = Some(sftp::fingerprint(&keys));
+            let listener = host
+                .bind_tcp(SocketAddr::from((address, port)))
+                .map_err(in_use)?;
+            (
+                vec![RuleProtocol::Tcp(port)],
+                Box::pin(sftp::serve(listener, keys, serving)),
+            )
+        }
+    };
     service.tftp.lock().address = Some(address);
-    let serving = serve(
-        socket,
-        address,
-        service.host_handle(),
-        service.events_handle(),
-        service.tftp.clone(),
-    );
+    tracing::info!(?protocol, %address, port, "File Server starting");
     if let Err(error) = servers::start(
         service,
         ServerName::Tftp,
         Opening {
-            protocols: vec![RuleProtocol::Udp(tftp::PORT)],
+            protocols,
             interface: Some(adapter.name.clone()),
         },
-        serving,
+        serve,
     )
     .await
     {
@@ -247,14 +343,61 @@ pub(crate) async fn stop(service: &Service) -> TftpState {
     now
 }
 
-/// Takes requests on port 69 and starts a transfer for each.
-async fn serve(
-    socket: Box<dyn UdpSocket>,
-    address: Ipv4Addr,
+/// What a running server's connections and transfers share.
+#[derive(Clone)]
+struct Serving {
     host: Arc<dyn Host>,
     events: Events,
     state: State,
-) -> io::Result<()> {
+}
+
+impl Serving {
+    /// The settings as they are now (they can change while serving).
+    fn settings(&self) -> Option<TftpSettings> {
+        self.state.lock().settings(self.host.as_ref())
+    }
+
+    fn new_transfer(
+        &self,
+        client: Ipv4Addr,
+        file: String,
+        direction: TransferDirection,
+    ) -> Transfer {
+        self.state
+            .lock()
+            .new_transfer(self.host.as_ref(), client, file, direction)
+    }
+
+    fn report(&self, transfer: &Transfer) {
+        self.state.lock().record(transfer);
+        let _ = self.events.send(Event::TftpTransfer(transfer.clone()));
+    }
+
+    /// Ends a transfer: done, or failed for `reason`.
+    fn finish(&self, transfer: &mut Transfer, outcome: Result<(), String>) {
+        match outcome {
+            Ok(()) => {
+                transfer.status = TransferStatus::Done;
+                tracing::info!(client = %transfer.client, file = %transfer.file, bytes = transfer.transferred, "File Server transfer done");
+            }
+            Err(reason) => {
+                tracing::info!(client = %transfer.client, file = %transfer.file, %reason, "File Server transfer failed");
+                transfer.status = TransferStatus::Failed;
+                transfer.error = Some(reason);
+            }
+        }
+        self.report(transfer);
+    }
+}
+
+/// Whether `user_name` and `password` may sign in to FTP or SFTP.
+fn signs_in(settings: &TftpSettings, user_name: &str, password: &str) -> bool {
+    settings.user_name.is_empty()
+        || (user_name == settings.user_name && password == settings.password)
+}
+
+/// TFTP: takes requests on port 69 and starts a transfer for each.
+async fn serve(socket: Box<dyn UdpSocket>, address: Ipv4Addr, serving: Serving) -> io::Result<()> {
     // Dropped (aborting every transfer) when the server stops.
     let mut transfers = JoinSet::new();
     let mut buffer = vec![0u8; 65_536];
@@ -271,14 +414,13 @@ async fn serve(
                 options,
                 ..
             }) => {
-                let settings = state.lock().settings(host.as_ref());
-                let Some(settings) = settings else { continue };
+                let Some(settings) = serving.settings() else {
+                    continue;
+                };
                 tracing::info!(%from, %file, ?direction, "TFTP request");
                 transfers.spawn(transfer(
                     Context {
-                        host: host.clone(),
-                        events: events.clone(),
-                        state: state.clone(),
+                        serving: serving.clone(),
                         settings,
                     },
                     address,
@@ -303,17 +445,15 @@ async fn serve(
     }
 }
 
+/// One TFTP transfer's view: the settings as it started.
 struct Context {
-    host: Arc<dyn Host>,
-    events: Events,
-    state: State,
+    serving: Serving,
     settings: TftpSettings,
 }
 
 impl Context {
     fn report(&self, transfer: &Transfer) {
-        self.state.lock().record(transfer);
-        let _ = self.events.send(Event::TftpTransfer(transfer.clone()));
+        self.serving.report(transfer);
     }
 }
 
@@ -350,30 +490,19 @@ async fn transfer(
     file: String,
     options: Vec<(String, String)>,
 ) {
-    let id = {
-        let mut shared = context.state.lock();
-        shared.last_id += 1;
-        shared.last_id
-    };
-    let mut record = Transfer {
-        id,
+    let mut record = context.serving.new_transfer(
         client,
-        file: file.clone(),
-        direction: match direction {
+        file.clone(),
+        match direction {
             Direction::Read => TransferDirection::Download,
             Direction::Write => TransferDirection::Upload,
         },
-        size: None,
-        transferred: 0,
-        status: TransferStatus::Active,
-        error: None,
-        started_at: context
-            .host
-            .now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64),
-    };
-    let socket = match context.host.bind_udp(SocketAddr::from((address, 0))) {
+    );
+    let socket = match context
+        .serving
+        .host
+        .bind_udp(SocketAddr::from((address, 0)))
+    {
         Ok(socket) => socket,
         Err(error) => {
             tracing::warn!(%error, "could not open a TFTP transfer port");
@@ -389,23 +518,16 @@ async fn transfer(
         Direction::Read => send_file(&context, link, &mut record, &file, &options).await,
         Direction::Write => receive_file(&context, link, &mut record, &file, &options).await,
     };
-    match result {
-        Ok(()) => {
-            record.status = TransferStatus::Done;
-            tracing::info!(%client, %file, bytes = record.transferred, "TFTP transfer done");
-        }
-        Err(failure) => {
-            if let Some(code) = failure.code {
-                let _ = socket
-                    .send_to(&error_packet(code, &failure.reason), peer)
-                    .await;
-            }
-            tracing::info!(%client, %file, reason = %failure.reason, "TFTP transfer failed");
-            record.status = TransferStatus::Failed;
-            record.error = Some(failure.reason);
-        }
+    if let Err(Failure {
+        code: Some(code),
+        reason,
+    }) = &result
+    {
+        let _ = socket.send_to(&error_packet(*code, reason), peer).await;
     }
-    context.report(&record);
+    context
+        .serving
+        .finish(&mut record, result.map_err(|failure| failure.reason));
 }
 
 /// The transfer's socket and the client's port.
@@ -473,13 +595,15 @@ async fn send_file(
     let parts = tftp::safe_path(file)
         .map_err(|_| Failure::send(error::ACCESS_VIOLATION, "That file name isn't allowed"))?;
     let root = Path::new(&context.settings.root);
-    let (mut reader, size) = context
-        .host
-        .open_file(root, &parts)
-        .map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound => Failure::send(error::FILE_NOT_FOUND, "File not found"),
-            _ => Failure::send(error::ACCESS_VIOLATION, "The file can't be read"),
-        })?;
+    let (mut reader, size) =
+        context
+            .serving
+            .host
+            .open_file(root, &parts)
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound => Failure::send(error::FILE_NOT_FOUND, "File not found"),
+                _ => Failure::send(error::ACCESS_VIOLATION, "The file can't be read"),
+            })?;
     record.size = Some(size);
     context.report(record);
 
@@ -553,6 +677,7 @@ async fn receive_file(
         .map_err(|_| Failure::send(error::ACCESS_VIOLATION, "That file name isn't allowed"))?;
     let root = Path::new(&context.settings.root);
     let mut writer = context
+        .serving
         .host
         .create_file(root, &parts, context.settings.allow_overwrite)
         .map_err(|e| match e.kind() {

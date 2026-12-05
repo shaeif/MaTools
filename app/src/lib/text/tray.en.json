@@ -12,7 +12,7 @@
   "quit": "Quit MaTools",
   "servers": {
     "dhcp": "DHCP",
-    "tftp": "TFTP",
+    "tftp": "File Server",
     "syslog": "Syslog",
     "neighbors": "Neighbors",
     "iperf": "Speed Test"

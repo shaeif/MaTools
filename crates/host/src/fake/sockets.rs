@@ -3,11 +3,16 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
+use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 
 use super::FakeHost;
 use crate::Sockets;
-use crate::sockets::{BoxFuture, UdpSocket};
+use crate::sockets::{BoxFuture, TcpListener, TcpStream, UdpSocket};
+
+/// How much a fake TCP connection holds in each direction before the
+/// writer waits.
+const TCP_BUFFER: usize = 256 * 1024;
 
 type Datagram = (Vec<u8>, SocketAddr);
 
@@ -46,6 +51,31 @@ pub struct SentDatagram {
     pub data: Vec<u8>,
 }
 
+/// A connection arriving, and where it comes from.
+type Arrival = (DuplexStream, SocketAddr);
+
+/// The fake's TCP "network": the service's listeners, devices listening for
+/// the service to connect, and ports other programs hold.
+#[derive(Debug, Default)]
+pub(super) struct Tcp {
+    listening: HashMap<SocketAddr, mpsc::UnboundedSender<Arrival>>,
+    in_use: Vec<SocketAddr>,
+    last_ephemeral: u16,
+    devices: HashMap<SocketAddr, mpsc::UnboundedSender<Arrival>>,
+}
+
+impl Tcp {
+    fn ephemeral(&mut self, ip: std::net::IpAddr) -> SocketAddr {
+        loop {
+            self.last_ephemeral = self.last_ephemeral.max(49_151).wrapping_add(1).max(49_152);
+            let local = SocketAddr::new(ip, self.last_ephemeral);
+            if !self.listening.contains_key(&local) && !self.in_use.contains(&local) {
+                return local;
+            }
+        }
+    }
+}
+
 impl Sockets for FakeHost {
     fn bind_udp(&self, mut local: SocketAddr) -> io::Result<Box<dyn UdpSocket>> {
         let mut udp = self.udp.lock().expect("fake udp");
@@ -82,6 +112,81 @@ impl Sockets for FakeHost {
             udp: self.udp.clone(),
             receiver: tokio::sync::Mutex::new(receiver),
         }))
+    }
+
+    fn bind_tcp(&self, mut local: SocketAddr) -> io::Result<Box<dyn TcpListener>> {
+        let mut tcp = self.tcp.lock().expect("fake tcp");
+        if local.port() == 0 {
+            local = tcp.ephemeral(local.ip());
+        }
+        if tcp.in_use.contains(&local) || tcp.listening.contains_key(&local) {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("{local} is in use"),
+            ));
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        tcp.listening.insert(local, sender);
+        Ok(Box::new(FakeTcpListener {
+            local,
+            tcp: self.tcp.clone(),
+            receiver: tokio::sync::Mutex::new(receiver),
+        }))
+    }
+
+    fn open_tcp(
+        &self,
+        from: Ipv4Addr,
+        to: SocketAddr,
+    ) -> BoxFuture<'static, io::Result<Box<dyn TcpStream>>> {
+        let connected = (|| {
+            let mut tcp = self.tcp.lock().expect("fake tcp");
+            let device = tcp
+                .devices
+                .get(&to)
+                .cloned()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::ConnectionRefused))?;
+            let local = tcp.ephemeral(from.into());
+            let (ours, theirs) = tokio::io::duplex(TCP_BUFFER);
+            device
+                .send((theirs, local))
+                .map_err(|_| io::Error::from(io::ErrorKind::ConnectionRefused))?;
+            Ok(Box::new(ours) as Box<dyn TcpStream>)
+        })();
+        Box::pin(async move { connected })
+    }
+}
+
+struct FakeTcpListener {
+    local: SocketAddr,
+    tcp: Arc<Mutex<Tcp>>,
+    receiver: tokio::sync::Mutex<mpsc::UnboundedReceiver<Arrival>>,
+}
+
+impl TcpListener for FakeTcpListener {
+    fn accept(&self) -> BoxFuture<'_, io::Result<(Box<dyn TcpStream>, SocketAddr)>> {
+        Box::pin(async move {
+            let (stream, from) = self
+                .receiver
+                .lock()
+                .await
+                .recv()
+                .await
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))?;
+            Ok((Box::new(stream) as Box<dyn TcpStream>, from))
+        })
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        Ok(self.local)
+    }
+}
+
+impl Drop for FakeTcpListener {
+    fn drop(&mut self) {
+        if let Ok(mut tcp) = self.tcp.lock() {
+            tcp.listening.remove(&self.local);
+        }
     }
 }
 
@@ -200,5 +305,50 @@ impl FakeHost {
     /// Every datagram the service sent, in order.
     pub fn recorded_udp_sent(&self) -> Vec<SentDatagram> {
         self.udp.lock().expect("fake udp").sent.clone()
+    }
+
+    /// A device at `from` connects to `to` on this PC. Fails with
+    /// [`io::ErrorKind::ConnectionRefused`] if nothing listens there.
+    /// Returns the device's end of the connection.
+    pub fn connect_tcp_from(&self, from: SocketAddr, to: SocketAddr) -> io::Result<DuplexStream> {
+        let tcp = self.tcp.lock().expect("fake tcp");
+        let listener = tcp
+            .listening
+            .get(&to)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::ConnectionRefused))?;
+        let (theirs, ours) = tokio::io::duplex(TCP_BUFFER);
+        listener
+            .send((ours, from))
+            .map_err(|_| io::Error::from(io::ErrorKind::ConnectionRefused))?;
+        Ok(theirs)
+    }
+
+    /// A device listens at `at` for the service to connect to it; each
+    /// connection arrives on the returned receiver with where it came from.
+    pub fn listen_tcp_at(
+        &self,
+        at: SocketAddr,
+    ) -> mpsc::UnboundedReceiver<(DuplexStream, SocketAddr)> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.tcp
+            .lock()
+            .expect("fake tcp")
+            .devices
+            .insert(at, sender);
+        receiver
+    }
+
+    /// Another program listens on this address and port, so binding it fails.
+    pub fn set_tcp_in_use(&self, local: SocketAddr) {
+        self.tcp.lock().expect("fake tcp").in_use.push(local);
+    }
+
+    /// Whether the service listens on this address and port now.
+    pub fn tcp_listening(&self, local: SocketAddr) -> bool {
+        self.tcp
+            .lock()
+            .expect("fake tcp")
+            .listening
+            .contains_key(&local)
     }
 }

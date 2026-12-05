@@ -112,7 +112,7 @@ export const tools: Record<string, Tool> = {
     title: text.tftp.title,
     label: text.tftp.widgetLabel,
     icon: TftpIcon,
-    sizes: { large: { component: TftpServer, width: 376, height: 612 } },
+    sizes: { large: { component: TftpServer, width: 376, height: 700 } },
   },
   'extra-ip': {
     id: 'extra-ip',

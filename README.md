@@ -1,7 +1,7 @@
 # MaTools – Windows 11 Network Toolbox
 
 Desktop widgets for network work on Windows 11: IP configuration, DHCP server,
-allow ping, IP scanner, neighbor discovery (CDP/LLDP/…), TFTP, syslog and more.
+allow ping, IP scanner, neighbor discovery (CDP/LLDP/…), a TFTP/FTP/SFTP file server, syslog and more.
 
 ## Download
 
@@ -72,7 +72,7 @@ Outside Windows both go to `$XDG_STATE_HOME/matools/logs` (default
 
 - Two pages:
   - **IP Config & DHCP**: IP widget (large light/dark, medium, small), DHCP server, toolbox launcher
-  - **Tools**: IP scanner, ping & traceroute, port check, TFTP, syslog, quick actions & firewall,
+  - **Tools**: IP scanner, ping & traceroute, port check, file server (TFTP, FTP, SFTP), syslog, quick actions & firewall,
     Wake-on-LAN, extra IPs, subnet calculator, DNS lookup, traffic, Wi-Fi, hosts file, iperf3,
     internet sharing, neighbor discovery
 - `design/canvas/` – one `.dc.html` file per widget plus `canvas.json` (layout and pages).
@@ -91,7 +91,7 @@ Segoe UI Variable (Inter fallback), JetBrains Mono / Consolas for addresses.
 
 ## Notes for the build
 
-- Needs administrator rights (IP changes, firewall, DHCP/TFTP/syslog ports).
+- Needs administrator rights (IP changes, firewall, DHCP/file server/syslog ports).
 - Windows 11 has no built-in DHCP server; the app ships its own.
 - CDP/LLDP/EDP/FDP/SONMP need the Npcap driver; MNDP works without it.
 - Internet Sharing (ICS) forces 192.168.137.1 on the shared adapter and pauses our DHCP server.

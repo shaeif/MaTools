@@ -31,6 +31,8 @@ pub struct FakeHost {
     state: Mutex<State>,
     /// Apart from `state`: bound sockets hold on to it.
     udp: std::sync::Arc<Mutex<sockets::Udp>>,
+    /// Apart from `state`: listeners hold on to it.
+    tcp: std::sync::Arc<Mutex<sockets::Tcp>>,
     /// Apart from `state`: files being written hold on to it.
     files: std::sync::Arc<Mutex<files::Store>>,
     /// Apart from `state`: probes wait while holding none of it.
@@ -104,6 +106,7 @@ impl FakeHost {
                 link: Default::default(),
             }),
             udp: Default::default(),
+            tcp: Default::default(),
             files: Default::default(),
             network: Default::default(),
         }

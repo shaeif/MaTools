@@ -37,8 +37,9 @@ impl Firewall for WindowsHost {
         let (protocol, icmp, port) = match wanted.protocol {
             RuleProtocol::IcmpV4Echo => (1, Some("8:*"), None),
             RuleProtocol::IcmpV6Echo => (58, Some("128:*"), None),
-            RuleProtocol::Udp(port) => (17, None, Some(port)),
-            RuleProtocol::Tcp(port) => (6, None, Some(port)),
+            RuleProtocol::Udp(port) => (17, None, Some(port.to_string())),
+            RuleProtocol::Tcp(port) => (6, None, Some(port.to_string())),
+            RuleProtocol::TcpRange(first, last) => (6, None, Some(format!("{first}-{last}"))),
         };
         unsafe {
             let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
@@ -50,7 +51,7 @@ impl Firewall for WindowsHost {
                 rule.SetIcmpTypesAndCodes(&BSTR::from(icmp))?;
             }
             if let Some(port) = port {
-                rule.SetLocalPorts(&BSTR::from(port.to_string()))?;
+                rule.SetLocalPorts(&BSTR::from(port.as_str()))?;
             }
             if let Some(interface) = &wanted.interface {
                 // By adapter, not by its address: devices on the link also

@@ -39,9 +39,18 @@ const saved: TftpSettings = {
   root: 'D:\\Firmware',
   allow_uploads: false,
   allow_overwrite: false,
+  protocol: 'tftp',
+  user_name: '',
+  password: '',
 };
 
-const fresh: TftpState = { running: false, settings: null, address: null, transfers: [] };
+const fresh: TftpState = {
+  running: false,
+  settings: null,
+  address: null,
+  host_key: null,
+  transfers: [],
+};
 const stopped: TftpState = { ...fresh, settings: saved };
 const running: TftpState = { ...stopped, running: true, address: '10.0.50.1' };
 
@@ -61,10 +70,16 @@ function transfer(partial: Partial<Transfer> = {}): Transfer {
 }
 
 function serviceWith(state: TftpState) {
-  const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+  const service = new FakeServiceClient({
+    state: 'connected',
+    version: '1.0.0',
+  });
   service.respond(ADAPTERS, { adapters: [lab] });
   service.respond(STATE, state);
-  service.respond(SAVE_SETTINGS, (settings: TftpSettings) => ({ ...state, settings }));
+  service.respond(SAVE_SETTINGS, (settings: TftpSettings) => ({
+    ...state,
+    settings,
+  }));
   return service;
 }
 
@@ -72,7 +87,7 @@ function open(service: FakeServiceClient, window?: FakeWidgetWindow) {
   return renderWidgetWindow(tools.tftp, 'large', { service, window });
 }
 
-const serverSwitch = () => screen.getByRole('button', { name: 'TFTP Server' });
+const serverSwitch = () => screen.getByRole('button', { name: 'File Server' });
 const root = () => screen.getByRole('textbox', { name: 'Root folder' }) as HTMLInputElement;
 const rows = () =>
   [...screen.getByRole('list', { name: 'Transfers' }).querySelectorAll('li')].map((li) =>
@@ -81,17 +96,20 @@ const rows = () =>
 
 afterEach(() => localStorage.clear());
 
-describe('TFTP Server', () => {
-  it('is a widget titled TFTP Server', () => {
+describe('File Server', () => {
+  it('is a widget titled File Server', () => {
     open(serviceWith(fresh));
 
-    expect(screen.getByRole('region', { name: 'TFTP Server widget' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'TFTP Server' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'File Server widget' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'File Server' })).toBeInTheDocument();
   });
 
   it('suggests C:\\TFTP and saves it before the first start', async () => {
     const service = serviceWith(fresh);
-    service.respond(START, { ...running, settings: { ...saved, root: 'C:\\TFTP' } });
+    service.respond(START, {
+      ...running,
+      settings: { ...saved, root: 'C:\\TFTP' },
+    });
     open(service);
     await waitFor(() => expect(serverSwitch()).toBeEnabled());
     expect(root().value).toBe('C:\\TFTP');
@@ -103,9 +121,17 @@ describe('TFTP Server', () => {
     expect(methods.indexOf(START)).toBeGreaterThan(methods.indexOf(SAVE_SETTINGS));
     expect(service.recordedRequests).toContainEqual({
       method: SAVE_SETTINGS,
-      params: { adapter_id: '{L}', root: 'C:\\TFTP', allow_uploads: false, allow_overwrite: false },
+      params: {
+        adapter_id: '{L}',
+        root: 'C:\\TFTP',
+        allow_uploads: false,
+        allow_overwrite: false,
+        protocol: 'tftp',
+        user_name: '',
+        password: '',
+      },
     });
-    expect(await screen.findByText('Serving on 10.0.50.1 · UDP 69')).toBeInTheDocument();
+    expect(await screen.findByText('TFTP on 10.0.50.1 · UDP 69')).toBeInTheDocument();
   });
 
   it('stops the server', async () => {
@@ -146,7 +172,9 @@ describe('TFTP Server', () => {
     const service = serviceWith(stopped);
     open(service);
     const overwrite = () =>
-      screen.getByRole('checkbox', { name: 'Allow replacing existing files' });
+      screen.getByRole('checkbox', {
+        name: 'Allow replacing and deleting files',
+      });
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Allow uploads' })).toBeEnabled(),
     );
@@ -231,11 +259,92 @@ describe('TFTP Server', () => {
     open(serviceWith(stopped), window);
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Network boot: set DHCP options 66 and 67' }),
+      screen.getByRole('button', {
+        name: 'Network boot: set DHCP options 66 and 67',
+      }),
     );
 
     expect(window.recordedOpens).toEqual([{ tool: 'dhcp', size: 'large' }]);
     expect(takeShowRequest()).toBe('options');
+  });
+
+  it('offers TFTP, FTP and SFTP and saves the choice', async () => {
+    const service = serviceWith(stopped);
+    open(service);
+    const choice = (name: string) => screen.getByRole('radio', { name });
+    await waitFor(() => expect(choice('FTP')).toBeEnabled());
+    expect(choice('TFTP')).toBeChecked();
+    expect(screen.queryByRole('textbox', { name: 'User name' })).not.toBeInTheDocument();
+
+    await userEvent.click(choice('FTP'));
+
+    expect(service.recordedRequests).toContainEqual({
+      method: SAVE_SETTINGS,
+      params: { ...saved, protocol: 'ftp' },
+    });
+    await waitFor(() => expect(choice('FTP')).toBeChecked());
+    expect(screen.getByRole('textbox', { name: 'User name' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: 'Network boot: set DHCP options 66 and 67',
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('saves the FTP and SFTP sign-in, blank letting anyone in', async () => {
+    const service = serviceWith({
+      ...stopped,
+      settings: { ...saved, protocol: 'sftp' },
+    });
+    open(service);
+    const user = () => screen.getByRole('textbox', { name: 'User name' });
+    await waitFor(() => expect(user()).toBeEnabled());
+    expect(
+      screen.getByText('Blank: anyone can sign in, with any name and password.'),
+    ).toBeInTheDocument();
+
+    await userEvent.type(user(), 'tech');
+    await userEvent.type(screen.getByLabelText('Password'), 's3cret{Enter}');
+
+    expect(service.recordedRequests).toContainEqual({
+      method: SAVE_SETTINGS,
+      params: {
+        ...saved,
+        protocol: 'sftp',
+        user_name: 'tech',
+        password: 's3cret',
+      },
+    });
+  });
+
+  it('shows where FTP is served and the SFTP key clients will see', async () => {
+    const service = serviceWith({
+      ...running,
+      settings: { ...saved, protocol: 'sftp' },
+      host_key: 'SHA256:abc123',
+    });
+    open(service);
+
+    expect(await screen.findByText('SFTP on 10.0.50.1 · TCP 22')).toBeInTheDocument();
+    expect(screen.getByText('Key SHA256:abc123')).toBeInTheDocument();
+  });
+
+  it('names the port another program holds', async () => {
+    const service = serviceWith({
+      ...stopped,
+      settings: { ...saved, protocol: 'ftp' },
+    });
+    service.respond(START, () => {
+      throw new ServiceError('port_in_use');
+    });
+    open(service);
+    await waitFor(() => expect(serverSwitch()).toBeEnabled());
+
+    await userEvent.click(serverSwitch());
+
+    expect(
+      await screen.findByText('Another program is using TCP 21 (another FTP server?).'),
+    ).toBeInTheDocument();
   });
 
   it('opens the root folder', async () => {

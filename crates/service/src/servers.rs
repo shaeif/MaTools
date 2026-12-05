@@ -1,4 +1,4 @@
-//! The servers the service runs (Syslog, DHCP, TFTP, iperf3, Neighbor
+//! The servers the service runs (Syslog, DHCP, File Server, iperf3, Neighbor
 //! Discovery): starting and stopping them, and the inbound firewall rule each
 //! one has while it runs, limited to the adapter it serves on.
 //!
@@ -31,7 +31,7 @@ const ALL_SERVERS: [Server; 5] = [
 pub(crate) fn rule_name(server: Server) -> &'static str {
     match server {
         Server::Dhcp => "MaTools – DHCP Server",
-        Server::Tftp => "MaTools – TFTP Server",
+        Server::Tftp => "MaTools – File Server",
         Server::Syslog => "MaTools – Syslog",
         Server::Neighbors => "MaTools – Neighbor Discovery",
         Server::Iperf => "MaTools – iperf3",
@@ -41,12 +41,18 @@ pub(crate) fn rule_name(server: Server) -> &'static str {
 fn description(server: Server) -> &'static str {
     match server {
         Server::Dhcp => "Lets devices reach the MaTools DHCP Server while it runs.",
-        Server::Tftp => "Lets devices reach the MaTools TFTP Server while it runs.",
+        Server::Tftp => "Lets devices reach the MaTools File Server while it runs.",
         Server::Syslog => "Lets devices send syslog messages to MaTools while it receives them.",
         Server::Neighbors => "Lets MaTools hear neighbor announcements while it listens.",
         Server::Iperf => "Lets other machines run Speed Test against this PC while it serves.",
     }
 }
+
+/// Rules earlier versions named differently, removed as leftovers.
+const OLD_RULE_NAMES: [&str; 1] = ["MaTools – TFTP Server"];
+
+/// A server's work: runs until it is stopped or fails.
+pub(crate) type Serve = std::pin::Pin<Box<dyn Future<Output = io::Result<()>> + Send>>;
 
 /// What a server lets in through the firewall: protocols and ports, on one
 /// network adapter (by its Windows name) or on all of them.
@@ -189,9 +195,13 @@ pub(crate) fn remove_leftover_rules(service: &Service) {
             return;
         }
     };
-    for server in ALL_SERVERS {
-        let name = rule_name(server);
-        if service.servers.is_running(server) || !names.iter().any(|n| n == name) {
+    let leftovers = ALL_SERVERS
+        .into_iter()
+        .filter(|&server| !service.servers.is_running(server))
+        .map(rule_name)
+        .chain(OLD_RULE_NAMES);
+    for name in leftovers {
+        if !names.iter().any(|n| n == name) {
             continue;
         }
         match host.remove_firewall_rules_named(name) {

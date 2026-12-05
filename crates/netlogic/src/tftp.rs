@@ -244,23 +244,28 @@ pub fn safe_path(requested: &str) -> Result<Vec<String>, UnsafeName> {
     if parts.is_empty() {
         return Err(UnsafeName);
     }
-    for part in &parts {
-        let forbidden = |c: char| c < ' ' || "<>:\"|?*".contains(c);
-        let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
-        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-                && stem.len() == 4
-                && stem.as_bytes()[3].is_ascii_digit());
-        if part == ".."
-            || part.chars().any(forbidden)
-            || part.ends_with('.')
-            || part.ends_with(' ')
-            || reserved
-        {
-            return Err(UnsafeName);
-        }
+    if !parts.iter().all(|part| safe_part(part)) {
+        return Err(UnsafeName);
     }
     Ok(parts)
+}
+
+/// Whether one folder or file name can be used under the root folder: not
+/// `..`, no drive letters or streams (`:`), no characters or device names
+/// Windows doesn't allow, not ending in a dot or space.
+pub fn safe_part(part: &str) -> bool {
+    let forbidden = |c: char| c < ' ' || "<>:\"|?*/\\".contains(c);
+    let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    !(part.is_empty()
+        || part == ".."
+        || part.chars().any(forbidden)
+        || part.ends_with('.')
+        || part.ends_with(' ')
+        || reserved)
 }
 
 #[cfg(test)]

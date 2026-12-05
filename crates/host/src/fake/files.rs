@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use super::FakeHost;
 use crate::Files;
-use crate::files::{FileInfo, NewFile};
+use crate::files::{FileInfo, FolderEntry, NewFile};
 
 /// The fake's folders and files.
 #[derive(Debug, Default)]
@@ -24,6 +24,21 @@ impl Store {
         self.files
             .get(folder)
             .is_some_and(|files| files.contains_key(name))
+    }
+
+    fn folder_exists(&self, folder: &Path) -> bool {
+        self.folders.iter().any(|f| f.starts_with(folder))
+            || self.files.keys().any(|f| f.starts_with(folder))
+    }
+
+    /// The folders directly in `folder`.
+    fn subfolders(&self, folder: &Path) -> BTreeSet<String> {
+        self.folders
+            .iter()
+            .chain(self.files.keys())
+            .filter_map(|path| path.strip_prefix(folder).ok()?.components().next())
+            .map(|first| first.as_os_str().to_string_lossy().into_owned())
+            .collect()
     }
 
     fn writable(&self, folder: &Path) -> io::Result<()> {
@@ -87,9 +102,7 @@ impl Files for FakeHost {
     }
 
     fn folder_exists(&self, folder: &Path) -> bool {
-        let store = self.store();
-        store.folders.iter().any(|f| f.starts_with(folder))
-            || store.files.keys().any(|f| f.starts_with(folder))
+        self.store().folder_exists(folder)
     }
 
     fn open_file(
@@ -129,6 +142,116 @@ impl Files for FakeHost {
             contents: Vec::new(),
             now: self.state().now,
         }))
+    }
+
+    fn list_folder(&self, root: &Path, parts: &[String]) -> io::Result<Vec<FolderEntry>> {
+        let folder = parts.iter().fold(root.to_path_buf(), |p, f| p.join(f));
+        let now = self.state().now;
+        let store = self.store();
+        if !store.folder_exists(&folder) {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let mut entries: Vec<FolderEntry> = store
+            .subfolders(&folder)
+            .into_iter()
+            .map(|name| FolderEntry {
+                name,
+                folder: true,
+                size: 0,
+                modified: now,
+            })
+            .collect();
+        if let Some(files) = store.files.get(&folder) {
+            entries.extend(
+                files
+                    .iter()
+                    .map(|(name, (contents, modified))| FolderEntry {
+                        name: name.clone(),
+                        folder: false,
+                        size: contents.len() as u64,
+                        modified: *modified,
+                    }),
+            );
+        }
+        Ok(entries)
+    }
+
+    fn make_folder(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        let mut store = self.store();
+        let mut folder = root.to_path_buf();
+        for part in parts {
+            if store.exists(&folder, part) {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+            }
+            folder.push(part);
+        }
+        store.writable(&folder)?;
+        store.folders.insert(folder);
+        Ok(())
+    }
+
+    fn delete_file(&self, root: &Path, parts: &[String]) -> io::Result<()> {
+        let (folder, name) = split(root, parts)?;
+        let mut store = self.store();
+        store.writable(&folder)?;
+        store
+            .files
+            .get_mut(&folder)
+            .and_then(|files| files.remove(&name))
+            .map(drop)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+    }
+
+    fn rename(
+        &self,
+        root: &Path,
+        from: &[String],
+        to: &[String],
+        overwrite: bool,
+    ) -> io::Result<()> {
+        let (from_folder, from_name) = split(root, from)?;
+        let (to_folder, to_name) = split(root, to)?;
+        let mut store = self.store();
+        store.writable(&to_folder)?;
+        if !store.folder_exists(&to_folder) {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let target_is_folder = store.folder_exists(&to_folder.join(&to_name));
+        let target_is_file = store.exists(&to_folder, &to_name);
+        if store.exists(&from_folder, &from_name) {
+            if target_is_folder || (target_is_file && !overwrite) {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+            }
+            let file = store
+                .files
+                .get_mut(&from_folder)
+                .and_then(|files| files.remove(&from_name))
+                .expect("checked");
+            store
+                .files
+                .entry(to_folder)
+                .or_default()
+                .insert(to_name, file);
+            return Ok(());
+        }
+        let source = from_folder.join(&from_name);
+        if !store.folder_exists(&source) {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        if target_is_folder || target_is_file {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        let target = to_folder.join(&to_name);
+        let moved = |path: &PathBuf| match path.strip_prefix(&source) {
+            Ok(rest) => target.join(rest),
+            Err(_) => path.clone(),
+        };
+        store.folders = store.folders.iter().map(moved).collect();
+        store.files = std::mem::take(&mut store.files)
+            .into_iter()
+            .map(|(path, files)| (moved(&path), files))
+            .collect();
+        Ok(())
     }
 }
 
