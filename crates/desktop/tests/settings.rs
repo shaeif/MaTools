@@ -63,12 +63,17 @@ fn a_widget_dragged_to_a_size_of_its_own_keeps_it() {
             width: 376,
             height: 640,
         },
+        TOOLBOX_LARGE,
     );
     file.widget_stretched(
         &ping,
         Extent {
             width: 500,
             height: 520,
+        },
+        Extent {
+            width: 480,
+            height: 420,
         },
     );
     file.save().unwrap();
@@ -85,6 +90,32 @@ fn a_widget_dragged_to_a_size_of_its_own_keeps_it() {
     // Choosing small, medium or large starts from that size's own shape.
     reloaded.widget_resized(&ping, "small");
     assert_eq!(reloaded.widget(&ping).unwrap().extent, None);
+}
+
+/// The Toolbox's large size as designed.
+const TOOLBOX_LARGE: Extent = Extent {
+    width: 376,
+    height: 608,
+};
+
+#[test]
+fn a_widget_shown_at_its_own_size_keeps_no_size_of_its_own() {
+    let mut file = SettingsFile::load(fresh_path("not-stretched"));
+    let toolbox = file.widget_opened("toolbox", "large");
+    file.widget_stretched(
+        &toolbox,
+        Extent {
+            width: 420,
+            height: 700,
+        },
+        TOOLBOX_LARGE,
+    );
+
+    // Showing the window at its design size, or dragging it back to it, is
+    // not a size of its own: a later version's design size is then used.
+    file.widget_stretched(&toolbox, TOOLBOX_LARGE, TOOLBOX_LARGE);
+
+    assert_eq!(file.widget(&toolbox).unwrap().extent, None);
 }
 
 #[test]
