@@ -345,6 +345,26 @@ async fn renews_the_lease_of_a_dhcp_adapter() {
     assert_eq!(host.recorded_renewals(), vec![ETHERNET.to_string()]);
 }
 
+#[tokio::test]
+async fn renewing_an_unplugged_adapter_says_it_has_no_link() {
+    let unplugged = HostAdapter {
+        status: LinkStatus::Down,
+        speed_bps: None,
+        addresses: vec![],
+        ..ethernet()
+    };
+    let (host, service) = service_with(vec![unplugged]);
+
+    let renewed = service
+        .handle(Request::IpConfigRenew(AdapterRequest {
+            adapter_id: ETHERNET.into(),
+        }))
+        .await;
+
+    assert_eq!(renewed.unwrap_err().code, "no_link");
+    assert!(host.recorded_renewals().is_empty());
+}
+
 async fn check(service: &Service, address: [u8; 4]) -> AddressCheck {
     let reply = service
         .handle(Request::IpConfigCheckAddress(CheckAddressRequest {

@@ -197,6 +197,10 @@ pub fn stop() -> Result<(), Box<dyn Error>> {
 /// Asks the running service to remember its servers. Not running, or not
 /// answering within a few seconds, is fine: there is nothing to remember.
 fn remember_servers() {
+    remember_servers_at(DEFAULT_ENDPOINT);
+}
+
+fn remember_servers_at(endpoint: &str) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -207,10 +211,14 @@ fn remember_servers() {
             return;
         }
     };
-    let asked = runtime.block_on(tokio::time::timeout(Duration::from_secs(5), async {
-        let mut client = matools_client::Client::connect(DEFAULT_ENDPOINT).await?;
-        client.request(Request::RememberServers).await
-    }));
+    // The timeout is made inside the runtime: its timer needs one.
+    let asked = runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let mut client = matools_client::Client::connect(endpoint).await?;
+            client.request(Request::RememberServers).await
+        })
+        .await
+    });
     match asked {
         Ok(Ok(Reply::RunningServers(reply))) => {
             tracing::info!(servers = ?reply.running, "the service remembered its servers");
@@ -264,4 +272,14 @@ fn stop_and_wait(service: &Service) -> Result<(), Box<dyn Error>> {
         std::thread::sleep(Duration::from_millis(200));
     }
     Err("the MaTools Service did not stop within 30 seconds".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asking_a_service_that_is_not_there_to_remember_its_servers_does_not_panic() {
+        remember_servers_at(r"\.\pipe\matools-test-nobody-listens");
+    }
 }

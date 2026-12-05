@@ -156,6 +156,7 @@ export const en = {
         'Windows could not change the adapter. Details are in the MaTools Service log.',
       renew_failed: 'No DHCP server answered, or Windows could not renew the lease.',
       not_dhcp: 'This adapter has a fixed address, so there is no lease to renew.',
+      no_link: 'This adapter has no link. Connect it to a network first.',
       name_taken: 'There is already a Preset with that name.',
       invalid_name: 'A Preset name has 1 to 40 characters.',
       preset_not_found: 'That Preset is gone.',

@@ -210,6 +210,22 @@ describe('IP Config: changing address settings', () => {
     expect(button('Renew lease')).toBeDisabled();
   });
 
+  it('has no lease to renew while a DHCP adapter has no link', async () => {
+    const unplugged: Adapter = {
+      ...ethernet,
+      id: '{D}',
+      name: 'Ethernet 3',
+      connected: false,
+      speed_bps: null,
+      addresses: [],
+    };
+    await open(serviceWith([ethernet, unplugged]));
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Network adapter' }), '{D}');
+
+    expect(button('Renew lease')).toBeDisabled();
+  });
+
   it('shows in the card when Windows refuses the change', async () => {
     const service = serviceWith();
     service.respond(APPLY, () => {

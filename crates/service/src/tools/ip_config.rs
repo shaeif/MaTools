@@ -67,6 +67,12 @@ pub(crate) async fn renew(
             detail: format!("{} has a fixed address", adapter.name),
         });
     }
+    if !adapter.connected {
+        return Err(ErrorReply {
+            code: "no_link".into(),
+            detail: format!("{} has no link", adapter.name),
+        });
+    }
     let host = service.host_handle();
     let id = request.adapter_id.clone();
     blocking(move || host.renew_lease(&id))
