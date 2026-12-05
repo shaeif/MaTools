@@ -23,3 +23,11 @@ pub fn remove_firewall_rules(host: &dyn Host) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Ends the Internet Sharing MaTools turned on and gives the shared-to
+/// adapter its earlier settings back. The note of those settings is removed
+/// with MaTools, so afterwards nothing could undo them. Sharing turned on
+/// outside MaTools is left alone.
+pub fn end_sharing(host: &dyn Host) -> io::Result<()> {
+    crate::tools::sharing::end_for_uninstall(host)
+}

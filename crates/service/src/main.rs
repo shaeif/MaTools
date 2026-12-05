@@ -6,8 +6,8 @@
 //! - `install` (Windows): register the Windows service, or update an existing
 //!   registration, and start it
 //! - `stop` (Windows): stop the service and wait for it (before replacing files)
-//! - `uninstall` (Windows): stop and remove the service, then remove every
-//!   firewall rule named "MaTools – …"
+//! - `uninstall` (Windows): stop and remove the service, end the Internet
+//!   Sharing it turned on, then remove every firewall rule named "MaTools – …"
 //!
 //! The setup program runs `install`, `stop` and `uninstall`
 //! (`app/src-tauri/windows/hooks.nsh`).
