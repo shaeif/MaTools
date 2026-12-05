@@ -446,7 +446,7 @@
       >
       <button
         class="secondary"
-        disabled={locked || !chosen.dhcp || isStatic}
+        disabled={locked || !chosen.dhcp || !chosen.connected || isStatic}
         onclick={renewLease}>{t.renew}</button
       >
       {#if busy}

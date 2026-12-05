@@ -14,6 +14,13 @@
     DetailPrint "Stopping the MaTools Service"
     nsExec::ExecToLog '"$INSTDIR\matools-service.exe" stop'
     Pop $0
+    ; Up to 0.2.2 "stop" crashed before stopping anything, which left the
+    ; old service running and its file in use. Make sure it is stopped
+    ; (net stop waits; it fails harmlessly when already stopped), then give
+    ; the process a moment to let go of its file.
+    nsExec::ExecToLog '"$SYSDIR\net.exe" stop MaToolsService'
+    Pop $0
+    Sleep 1000
   ${EndIf}
 !macroend
 
