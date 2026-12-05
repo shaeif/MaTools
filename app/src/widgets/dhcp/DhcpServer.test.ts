@@ -353,6 +353,23 @@ describe('DHCP Server', () => {
     expect(serverSwitch()).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('says Internet Sharing is using the interface when it is', async () => {
+    const service = serviceWith({ ...fresh, settings: savedLab });
+    service.respond(START, () => {
+      throw new ServiceError('paused_for_sharing');
+    });
+    open(service);
+    await waitFor(() => expect(serverSwitch()).toBeEnabled());
+
+    await userEvent.click(serverSwitch());
+
+    expect(
+      await screen.findByText(
+        'Internet Sharing is on for this interface and hands out its addresses. Turn it off first.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('checks for another DHCP server first and names it instead of starting', async () => {
     const service = serviceWith({ ...fresh, settings: savedLab });
     let answer: (state: DhcpState) => void = () => {};
