@@ -1,8 +1,10 @@
 //! Windows Firewall through its COM interface (`INetFwPolicy2`).
 
+use std::ffi::c_void;
 use std::io;
+use std::mem::ManuallyDrop;
 
-use windows::Win32::Foundation::{VARIANT_BOOL, VARIANT_TRUE};
+use windows::Win32::Foundation::{E_OUTOFMEMORY, VARIANT_BOOL, VARIANT_TRUE};
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule, INetFwRules, NET_FW_ACTION_ALLOW, NET_FW_PROFILE2_DOMAIN,
     NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_IN, NetFwPolicy2, NetFwRule,
@@ -10,8 +12,12 @@ use windows::Win32::NetworkManagement::WindowsFirewall::{
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
-use windows::Win32::System::Ole::IEnumVARIANT;
-use windows::Win32::System::Variant::{VARIANT, VT_DISPATCH, VariantClear};
+use windows::Win32::System::Ole::{
+    IEnumVARIANT, SafeArrayCreateVector, SafeArrayDestroy, SafeArrayPutElement,
+};
+use windows::Win32::System::Variant::{
+    VARENUM, VARIANT, VT_ARRAY, VT_BSTR, VT_DISPATCH, VT_VARIANT, VariantClear,
+};
 use windows::core::{BSTR, Interface};
 
 use super::WindowsHost;
@@ -46,8 +52,14 @@ impl Firewall for WindowsHost {
             if let Some(port) = port {
                 rule.SetLocalPorts(&BSTR::from(port.to_string()))?;
             }
-            if let Some(address) = wanted.local_address {
-                rule.SetLocalAddresses(&BSTR::from(address.to_string()))?;
+            if let Some(interface) = &wanted.interface {
+                // By adapter, not by its address: devices on the link also
+                // send to 255.255.255.255 (DHCP Discover, MNDP), which a
+                // rule for the adapter's address would not let in.
+                let mut interfaces = name_list(interface)?;
+                let set = rule.SetInterfaces(&interfaces);
+                VariantClear(&mut interfaces)?;
+                set?;
             }
             rule.SetDirection(NET_FW_RULE_DIR_IN)?;
             rule.SetAction(NET_FW_ACTION_ALLOW)?;
@@ -181,6 +193,31 @@ fn as_rule(item: &VARIANT) -> windows::core::Result<Option<INetFwRule>> {
             return Ok(None);
         };
         Ok(Some(dispatch.cast()?))
+    }
+}
+
+/// A VARIANT holding a one-item array of `name`, as `INetFwRule::Interfaces`
+/// takes it. Release it with `VariantClear`.
+fn name_list(name: &str) -> windows::core::Result<VARIANT> {
+    unsafe {
+        let array = SafeArrayCreateVector(VT_VARIANT, 0, 1);
+        if array.is_null() {
+            return Err(E_OUTOFMEMORY.into());
+        }
+        let mut item = VARIANT::default();
+        (*item.Anonymous.Anonymous).vt = VT_BSTR;
+        (*item.Anonymous.Anonymous).Anonymous.bstrVal = ManuallyDrop::new(BSTR::from(name));
+        // The array keeps its own copy of the item.
+        let put = SafeArrayPutElement(array, &0, &item as *const VARIANT as *const c_void);
+        VariantClear(&mut item)?;
+        if let Err(error) = put {
+            let _ = SafeArrayDestroy(array);
+            return Err(error);
+        }
+        let mut list = VARIANT::default();
+        (*list.Anonymous.Anonymous).vt = VARENUM(VT_ARRAY.0 | VT_VARIANT.0);
+        (*list.Anonymous.Anonymous).Anonymous.parray = array;
+        Ok(list)
     }
 }
 

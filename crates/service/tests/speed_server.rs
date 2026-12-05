@@ -72,7 +72,7 @@ async fn the_server_starts_with_its_rule_and_stops_without_it() {
     assert!(
         rules
             .iter()
-            .all(|r| r.name == RULE && r.local_address.is_none())
+            .all(|r| r.name == RULE && r.interface.is_none())
     );
     assert_eq!(
         rules.iter().map(|r| r.protocol).collect::<Vec<_>>(),

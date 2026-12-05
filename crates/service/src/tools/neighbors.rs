@@ -238,7 +238,7 @@ pub(crate) async fn start(
         } else {
             Vec::new()
         },
-        address,
+        interface: Some(adapter.name.clone()),
     };
     let listening = listen(
         capture,

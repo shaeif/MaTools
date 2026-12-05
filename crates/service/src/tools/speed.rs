@@ -285,7 +285,7 @@ pub(crate) async fn server_start(
         Server::Iperf,
         Opening {
             protocols: vec![RuleProtocol::Tcp(port), RuleProtocol::Udp(port)],
-            address: None,
+            interface: None,
         },
         serving,
     )

@@ -402,7 +402,7 @@ async fn starting_and_stopping_manage_the_firewall_rule() {
     let rule = added.last().unwrap();
     assert_eq!(rule.name, "MaTools – TFTP Server");
     assert_eq!(rule.protocol, RuleProtocol::Udp(69));
-    assert_eq!(rule.local_address, Some(SERVER));
+    assert_eq!(rule.interface.as_deref(), Some("Ethernet 2"));
     assert!(host.udp_bound(SocketAddr::from((SERVER, 69))));
 
     let state = tftp(&service, Request::TftpStop).await.unwrap();

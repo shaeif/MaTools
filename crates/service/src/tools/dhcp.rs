@@ -359,7 +359,7 @@ pub(crate) async fn start(service: &Service, check: bool) -> Result<DhcpState, E
         ServerName::Dhcp,
         Opening {
             protocols: vec![RuleProtocol::Udp(SERVER_PORT)],
-            address: Some(address),
+            interface: Some(adapter.name.clone()),
         },
         serving,
     )
