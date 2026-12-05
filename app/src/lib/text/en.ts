@@ -978,6 +978,11 @@ export const en = {
       privacy: { name: 'Privacy', where: 'PRIVACY.md' },
       licence: { name: 'Licence', where: 'GPL-3.0' },
     },
+    logs: 'Logs',
+    serviceLog: 'MaTools Service log',
+    serviceLogWhere: 'Notepad',
+    serviceLogHint: 'What the service did, and why something failed',
+    noServiceLog: 'The MaTools Service has no log yet.',
     partsTitle: 'Open-source parts',
     parts:
       'Speed Test uses iperf3 (BSD licence) with Cygwin (LGPLv3). Their licences are installed with MaTools.',

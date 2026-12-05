@@ -85,6 +85,9 @@ export interface WidgetWindow {
   openFolder(path: string): Promise<void>;
   /** Opens the hosts file in Notepad. */
   openHostsFile(): Promise<void>;
+  /** Opens the MaTools Service's newest log in Notepad (or its log folder).
+   * Rejects if the service has no logs yet. */
+  openServiceLog(): Promise<void>;
   /** Opens Npcap's official download page in the browser. */
   openNpcapDownload(): Promise<void>;
   /** Opens one of the project's own pages (About MaTools) in the browser. */

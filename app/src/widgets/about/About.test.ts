@@ -47,6 +47,15 @@ describe('About MaTools', () => {
     ]);
   });
 
+  it('opens the MaTools Service log', async () => {
+    const user = userEvent.setup();
+    const window = open();
+
+    await user.click(screen.getByRole('button', { name: /^MaTools Service log/ }));
+
+    expect(window.serviceLogOpens).toBe(1);
+  });
+
   it('credits the open-source parts it ships with', () => {
     open();
 
