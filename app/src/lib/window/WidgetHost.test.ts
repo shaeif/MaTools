@@ -16,6 +16,16 @@ describe('Widget window', () => {
     await vi.waitFor(() => expect(window.recordedShows).toEqual([{ width: 376, height: 300 }]));
   });
 
+  it('fills its window when dragged bigger, but never gets smaller than its size', () => {
+    renderWidgetWindow(sampleTool, 'large');
+
+    const card = screen.getByRole('region', { name: 'Sample widget' });
+    expect(card.style.width).toBe('100vw');
+    expect(card.style.height).toBe('100vh');
+    expect(card.style.minWidth).toBe('376px');
+    expect(card.style.minHeight).toBe('300px');
+  });
+
   it('keeps the widget on top when pinned, and stops when unpinned', async () => {
     const user = userEvent.setup();
     const { window } = renderWidgetWindow(sampleTool, 'large', {

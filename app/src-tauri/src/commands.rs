@@ -274,6 +274,12 @@ pub fn open_project_page(page: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// An error in a widget's screen (JavaScript), for the app log.
+#[tauri::command]
+pub fn log_ui_error(window: tauri::WebviewWindow, message: String) {
+    tracing::error!(target: "matools::ui", window = window.label(), "{message}");
+}
+
 /// Opens the MaTools Service's newest log in Notepad, or its log folder if
 /// it has none yet. Signed-in users can read the log; the service writes it.
 #[tauri::command]
@@ -286,6 +292,26 @@ pub fn open_service_log() -> Result<(), String> {
     };
     std::process::Command::new(program)
         .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Shows the log folder of the service (`service`) or this app (`app`) in
+/// File Explorer: every day's log and the crash reports.
+#[tauri::command]
+pub fn open_log_folder(program: String) -> Result<(), String> {
+    let program = match program.as_str() {
+        "service" => matools_logging::Program::Service,
+        "app" => matools_logging::Program::App,
+        _ => return Err(format!("{program} has no logs")),
+    };
+    let folder = matools_logging::log_dir(program);
+    if !folder.is_dir() {
+        return Err("there are no logs yet".into());
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(folder)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())

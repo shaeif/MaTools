@@ -33,6 +33,7 @@ export class FakeWidgetWindow implements WidgetWindow {
   hostsFileOpens = 0;
   npcapDownloadOpens = 0;
   serviceLogOpens = 0;
+  recordedLogFolders: ('service' | 'app')[] = [];
   /** Every project page opened in the browser, in order. */
   recordedProjectPages: ProjectPage[] = [];
   /** How many times installing the update was asked for. */
@@ -93,6 +94,10 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openServiceLog(): Promise<void> {
     this.serviceLogOpens += 1;
+  }
+
+  async openLogFolder(program: 'service' | 'app'): Promise<void> {
+    this.recordedLogFolders.push(program);
   }
 
   async openNpcapDownload(): Promise<void> {

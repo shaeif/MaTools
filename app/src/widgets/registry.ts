@@ -59,7 +59,7 @@ export const tools: Record<string, Tool> = {
     title: text.toolbox.title,
     label: text.toolbox.widgetLabel,
     icon: ToolboxIcon,
-    sizes: { large: { component: Toolbox, width: 376, height: 552 } },
+    sizes: { large: { component: Toolbox, width: 376, height: 608 } },
   },
   'ip-config': {
     id: 'ip-config',
@@ -207,7 +207,7 @@ export const tools: Record<string, Tool> = {
     label: text.about.widgetLabel,
     icon: AboutIcon,
     offline: true,
-    sizes: { large: { component: About, width: 376, height: 440 } },
+    sizes: { large: { component: About, width: 376, height: 540 } },
   },
   syslog: {
     id: 'syslog',

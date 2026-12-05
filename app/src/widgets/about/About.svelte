@@ -22,6 +22,15 @@
     window.openProjectPage(page);
   }
 
+  async function openLogFolder(program: 'service' | 'app') {
+    logProblem = undefined;
+    try {
+      await window.openLogFolder(program);
+    } catch {
+      logProblem = t.noLogs;
+    }
+  }
+
   async function openServiceLog() {
     logProblem = undefined;
     try {
@@ -87,6 +96,25 @@
       >
     </button>
   </li>
+  {#each [['service', t.serviceLogs], ['app', t.appLogs]] as const as [program, name] (program)}
+    <li>
+      <button onclick={() => openLogFolder(program)} title={t.logsHint}>
+        <span class="link">{name}</span>
+        <span class="where">{t.logsWhere}</span>
+        <svg
+          aria-hidden="true"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"></path></svg
+        >
+      </button>
+    </li>
+  {/each}
 </ul>
 {#if logProblem}
   <p class="problem" role="alert">{logProblem}</p>
@@ -144,6 +172,8 @@
     cursor: pointer;
   }
   .pages {
+    /* Never squashed: the widget scrolls instead. */
+    flex: none;
     list-style: none;
     margin: 0;
     padding: 0;
