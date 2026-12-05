@@ -88,6 +88,9 @@ export interface WidgetWindow {
   /** Opens the MaTools Service's newest log in Notepad (or its log folder).
    * Rejects if the service has no logs yet. */
   openServiceLog(): Promise<void>;
+  /** Shows the service's or this app's log folder (every day's log and the
+   * crash reports) in File Explorer. Rejects if there are no logs yet. */
+  openLogFolder(program: 'service' | 'app'): Promise<void>;
   /** Opens Npcap's official download page in the browser. */
   openNpcapDownload(): Promise<void>;
   /** Opens one of the project's own pages (About MaTools) in the browser. */

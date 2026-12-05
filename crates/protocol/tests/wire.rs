@@ -3,13 +3,13 @@
 
 use matools_protocol::service::{RunningServersReply, Server, ServerChange};
 use matools_protocol::{
-    Event, Reply, ReplyEnvelope, RequestEnvelope, ServiceMessage, decode_line, encode_line,
+    Event, Reply, ReplyEnvelope, Request, RequestEnvelope, ServiceMessage, decode_line, encode_line,
 };
 
 #[test]
 fn asking_for_the_running_servers() {
     let request: RequestEnvelope = decode_line(r#"{"id":7,"method":"service.servers"}"#).unwrap();
-    assert_eq!(request.request, matools_protocol::Request::RunningServers);
+    assert_eq!(request.request, Request::RunningServers);
 
     let reply = ServiceMessage::Reply(ReplyEnvelope {
         id: 7,
@@ -119,4 +119,10 @@ fn checking_an_address() {
         encode_line(&reply),
         "{\"kind\":\"reply\",\"body\":{\"id\":6,\"result\":{\"Ok\":{\"reply\":\"ip_config.check_address\",\"data\":{\"result\":\"in_use\"}}}}}\n"
     );
+}
+
+#[test]
+fn a_request_names_its_method_as_on_the_wire() {
+    assert_eq!(Request::DhcpStart.method(), "dhcp.start");
+    assert_eq!(Request::ServiceStatus.method(), "service.status");
 }

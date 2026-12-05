@@ -61,6 +61,13 @@ pub struct Position {
     pub y: i32,
 }
 
+/// A widget window's size, in logical pixels (as the widgets are designed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Extent {
+    pub width: u32,
+    pub height: u32,
+}
+
 /// One widget on the desktop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenWidget {
@@ -75,6 +82,9 @@ pub struct OpenWidget {
     pub position: Option<Position>,
     #[serde(default)]
     pub pinned: bool,
+    /// The size the user dragged the window to; `None` for its size's own.
+    #[serde(default)]
+    pub extent: Option<Extent>,
 }
 
 /// Everything in the settings file.
@@ -169,6 +179,7 @@ impl SettingsFile {
             size: size.to_owned(),
             position: None,
             pinned: false,
+            extent: None,
         });
         id
     }
@@ -194,9 +205,18 @@ impl SettingsFile {
         }
     }
 
+    /// Small, medium or large chosen: the window takes that size's shape.
     pub fn widget_resized(&mut self, id: &str, size: &str) {
         if let Some(widget) = self.widget_mut(id) {
             widget.size = size.to_owned();
+            widget.extent = None;
+        }
+    }
+
+    /// The user dragged the window's edge to this size.
+    pub fn widget_stretched(&mut self, id: &str, extent: Extent) {
+        if let Some(widget) = self.widget_mut(id) {
+            widget.extent = Some(extent);
         }
     }
 

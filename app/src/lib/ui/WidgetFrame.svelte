@@ -27,6 +27,8 @@
     onpin: () => void;
     /** The × at the top right: close this widget. */
     onclose: () => void;
+    /** The size's own shape: the card fills its window but never gets
+     * smaller than this (the window can be dragged bigger). */
     width: number;
     height: number;
     /** The More options panel; given a function that closes it and the id it must use. */
@@ -49,8 +51,10 @@
   aria-label={tool.label}
   data-flash={flashing ? '' : undefined}
   style={colours}
-  style:width="{width}px"
-  style:height="{height}px"
+  style:width="100vw"
+  style:height="100vh"
+  style:min-width="{width}px"
+  style:min-height="{height}px"
 >
   <header class="title-bar" data-tauri-drag-region>
     <div class="app-icon" aria-hidden="true" data-tauri-drag-region>

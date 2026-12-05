@@ -307,6 +307,16 @@ pub enum Request {
     QuickFix(quick::FixRequest),
 }
 
+impl Request {
+    /// The wire name, e.g. `dhcp.start`: what the log calls the request.
+    pub fn method(&self) -> String {
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|value| value.get("method")?.as_str().map(str::to_owned))
+            .unwrap_or_default()
+    }
+}
+
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reply", content = "data")]

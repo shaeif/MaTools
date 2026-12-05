@@ -1,6 +1,8 @@
 html,
 body {
   margin: 0;
+  /* The widget card fills the window, which can be dragged bigger. */
+  overflow: hidden;
   background: transparent;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif;
 }

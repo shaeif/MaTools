@@ -983,6 +983,11 @@ export const en = {
     serviceLogWhere: 'Notepad',
     serviceLogHint: 'What the service did, and why something failed',
     noServiceLog: 'The MaTools Service has no log yet.',
+    serviceLogs: 'Service logs folder',
+    appLogs: 'App logs folder',
+    logsWhere: 'File Explorer',
+    logsHint: 'Every day’s log, and crash reports if anything crashed',
+    noLogs: 'There are no logs there yet.',
     partsTitle: 'Open-source parts',
     parts:
       'Speed Test uses iperf3 (BSD licence) with Cygwin (LGPLv3). Their licences are installed with MaTools.',

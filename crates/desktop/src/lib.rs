@@ -18,7 +18,7 @@ mod windows;
 pub use appearance::{Accent, Area, on_screen};
 pub use layout::Rect;
 pub use settings::{
-    DesktopSettings, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
+    DesktopSettings, Extent, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
     ThemeChoice, UPDATE_CHECK_EVERY, update_check_due,
 };
 
