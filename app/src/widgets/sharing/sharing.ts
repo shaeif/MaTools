@@ -17,6 +17,7 @@ export interface SharingState {
   dhcp_paused: boolean;
 }
 
+/** The address Windows gives the shared-to adapter by default. */
 export const SHARED_ADDRESS = '192.168.137.1';
 export const STATE = 'sharing.state';
 export const START = 'sharing.start';
@@ -48,6 +49,18 @@ export function onChanged(
   return client.onEvent((event, data) => {
     if (event === CHANGED) listener(data as SharingState);
   });
+}
+
+/**
+ * The address sharing will give the adapter: its own fixed address, so its
+ * devices keep their subnet, if Windows can share on it (as a /24, so not
+ * .0 or .255); else Windows' own. Mirrors crates/service/src/tools/sharing.rs.
+ */
+export function sharedAddress(adapter: Adapter | undefined): string {
+  const own = adapter && !adapter.dhcp ? adapter.addresses[0]?.address : undefined;
+  if (!own || own.startsWith('169.254.')) return SHARED_ADDRESS;
+  const last = Number(own.split('.')[3]);
+  return last >= 1 && last <= 254 ? own : SHARED_ADDRESS;
 }
 
 /** The adapters to share from and to at first: the one with internet, and another one. */
