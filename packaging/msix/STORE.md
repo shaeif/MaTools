@@ -33,6 +33,9 @@ scripts/build-msix.ps1 -TestSign  # signed with a local test certificate, to ins
 
 ## Submitting a version
 
+The text for every field, and two 1920×1080 screenshots, are in
+`store/` (`store/LISTING.md`).
+
 1. Partner Center > Apps and games > MaTools > **Start your submission**.
 2. **Pricing and availability:** Free; all markets.
 3. **Properties:** category *Developer tools* (or *Utilities & tools*);
