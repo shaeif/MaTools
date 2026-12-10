@@ -172,6 +172,13 @@ cargo run -p matools-service -- --console
 cd app && npm run tauri dev
 ```
 
+Build the Microsoft Store version, an MSIX package (see `packaging/msix/STORE.md` for how it
+differs and how to submit it):
+
+```
+scripts/build-msix.ps1           # add -TestSign to install it on this PC first
+```
+
 On Windows, `matools-service.exe install` registers and starts the MaTools Service
 (run as administrator); `matools-service.exe uninstall` removes it.
 

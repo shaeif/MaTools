@@ -34,12 +34,30 @@ pub fn launch_from_args<I: IntoIterator<Item = String>>(args: I) -> Launch {
     }
 }
 
+/// How this process was started: [`launch_from_args`], or by the startup
+/// task of the Microsoft Store version, which passes no arguments.
+pub fn launch() -> Launch {
+    match launch_from_args(std::env::args()) {
+        #[cfg(windows)]
+        Launch::ByUser if windows::packaged() && windows::started_by_startup_task() => {
+            Launch::AtSignIn
+        }
+        launch => launch,
+    }
+}
+
 /// Makes Windows start the desktop app at `exe` with [`AUTOSTARTED`] each
 /// time the signed-in user signs in. Which widgets then open is up to
 /// [`SettingsFile::widgets_at_start`]: with restore off, only the tray icon.
+///
+/// The Microsoft Store version can't write the Run key; its package
+/// manifest declares a startup task instead, so this does nothing there.
 pub fn run_at_sign_in(exe: &std::path::Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
+        if windows::packaged() {
+            return Ok(());
+        }
         windows::set_run_at_sign_in(&format!("\"{}\" {AUTOSTARTED}", exe.display()))
     }
     #[cfg(not(windows))]
