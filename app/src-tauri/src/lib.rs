@@ -38,7 +38,7 @@ pub fn run() {
             None
         }
     };
-    let launch = matools_desktop::launch_from_args(std::env::args());
+    let launch = matools_desktop::launch();
 
     let app = tauri::Builder::default()
         // Started again (from the Start menu, say) while already running:
