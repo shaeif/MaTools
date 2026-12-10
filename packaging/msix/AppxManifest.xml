@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store version of MaTools (scripts/build-msix.ps1 fills in
+  @VERSION@). Identity and publisher are the ones Partner Center reserved for
+  the product (Store ID 9NJ2VX8MB3N8); the Store rejects a package whose
+  identity doesn't match them.
+
+  The MaTools Service is a packaged service running as LocalSystem, for the
+  same reason the setup program's install runs it that way (ADR 0001). That
+  needs the packagedServices and localSystemServices restricted capabilities,
+  which Microsoft reviews when the package is submitted.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop desktop6 rescap">
+
+  <Identity
+    Name="shaeifthajudheen.MaTools"
+    Publisher="CN=C7E40DDD-1897-4A5B-A2B5-330D3DE81734"
+    Version="@VERSION@"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MaTools</DisplayName>
+    <PublisherDisplayName>shaeif thajudheen</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="MaTools" Executable="matools.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="MaTools"
+        Description="Network toolbox for Windows 11"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Starts the app at sign-in, in place of the setup program's Run key.
+             The app tells this start apart (matools_desktop::launch). -->
+        <desktop:Extension Category="windows.startupTask" Executable="matools.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MaToolsAtSignIn" Enabled="true" DisplayName="MaTools" />
+        </desktop:Extension>
+        <!-- Name must match SERVICE_NAME in crates/service/src/scm.rs. -->
+        <desktop6:Extension Category="windows.service" Executable="matools-service.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop6:Service Name="MaToolsService" StartupType="auto" StartAccount="localSystem" />
+        </desktop6:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="packagedServices" />
+    <rescap:Capability Name="localSystemServices" />
+  </Capabilities>
+</Package>

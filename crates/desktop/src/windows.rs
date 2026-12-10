@@ -63,6 +63,28 @@ pub(crate) fn set_run_at_sign_in(command: &str) -> io::Result<()> {
     }
 }
 
+/// Whether this process runs from an MSIX package (the Microsoft Store
+/// version) rather than from the setup program's install.
+pub(crate) fn packaged() -> bool {
+    use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+    use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+    let mut length = 0u32;
+    // SAFETY: a zero length with a null buffer only asks for the size needed;
+    // a process without a package gets APPMODEL_ERROR_NO_PACKAGE instead.
+    let status = unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) };
+    status == ERROR_INSUFFICIENT_BUFFER
+}
+
+/// Whether Windows started this packaged app through its startup task
+/// (`windows.startupTask` in the package manifest) when the user signed in.
+pub(crate) fn started_by_startup_task() -> bool {
+    use windows::ApplicationModel::Activation::ActivationKind;
+    use windows::ApplicationModel::AppInstance;
+    AppInstance::GetActivatedEventArgs()
+        .and_then(|args| args.Kind())
+        .is_ok_and(|kind| kind == ActivationKind::StartupTask)
+}
+
 /// Whether the left mouse button is down right now, as when a widget is
 /// still being dragged.
 pub(crate) fn left_button_down() -> bool {
@@ -80,4 +102,13 @@ pub(crate) fn start_service() -> io::Result<()> {
         .open_service(SERVICE_NAME, ServiceAccess::START)
         .map_err(io::Error::other)?;
     service.start::<&str>(&[]).map_err(io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_program_run_outside_a_package_is_not_the_store_version() {
+        assert!(!super::packaged());
+        assert!(!super::started_by_startup_task());
+    }
 }
