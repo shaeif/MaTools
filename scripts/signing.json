@@ -1,0 +1,15 @@
+{
+  "Endpoint": "https://REGION.codesigning.azure.net",
+  "CodeSigningAccountName": "matools",
+  "CertificateProfileName": "PROFILE",
+  "ExcludeCredentials": [
+    "ManagedIdentityCredential",
+    "WorkloadIdentityCredential",
+    "SharedTokenCacheCredential",
+    "VisualStudioCredential",
+    "VisualStudioCodeCredential",
+    "AzurePowerShellCredential",
+    "AzureDeveloperCliCredential",
+    "InteractiveBrowserCredential"
+  ]
+}

@@ -172,6 +172,17 @@ cargo run -p matools-service -- --console
 cd app && npm run tauri dev
 ```
 
+Build the x64 setup program the way CI does (it lands in `target/release/bundle/nsis`):
+
+```
+scripts/build-setup.ps1          # add -Sign to sign it with Azure Artifact Signing
+```
+
+`-Sign` signs the service, the desktop app, the uninstaller and the setup program through
+`scripts/sign.ps1`, as whoever is signed in to Azure CLI (`az login`, with the
+Artifact Signing Certificate Profile Signer role). The account and certificate profile are
+in `scripts/signing.json`.
+
 On Windows, `matools-service.exe install` registers and starts the MaTools Service
 (run as administrator); `matools-service.exe uninstall` removes it.
 
