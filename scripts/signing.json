@@ -1,5 +1,5 @@
 {
-  "Endpoint": "https://REGION.codesigning.azure.net",
+  "Endpoint": "https://eus.codesigning.azure.net",
   "CodeSigningAccountName": "matools",
   "CertificateProfileName": "PROFILE",
   "ExcludeCredentials": [

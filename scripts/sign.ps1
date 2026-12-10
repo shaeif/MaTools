@@ -28,8 +28,8 @@ $expected = '35375A4BC4E1102DA729FC3D8D9925F774C3BAAE6B8B7FF6398D948CA9AB0D8A'
 $metadata = Join-Path $PSScriptRoot 'signing.json'
 
 $settings = Get-Content $metadata -Raw | ConvertFrom-Json
-if ($settings.Endpoint -match 'REGION' -or $settings.CertificateProfileName -eq 'PROFILE') {
-  throw "Fill in the account's region and certificate profile in $metadata first."
+if ($settings.CertificateProfileName -eq 'PROFILE') {
+  throw "Fill in the certificate profile name in $metadata first."
 }
 
 # Microsoft's signing library, fetched once.
