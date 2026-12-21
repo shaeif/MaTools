@@ -1,4 +1,11 @@
-import { ServiceError, type ServerName, type ServiceClient, type ServiceStatus } from './client';
+import {
+  ServiceError,
+  type ApprovalResult,
+  type Permission,
+  type ServerName,
+  type ServiceClient,
+  type ServiceStatus,
+} from './client';
 
 type Answer = (params: unknown) => unknown;
 
@@ -21,6 +28,9 @@ export class FakeServiceClient implements ServiceClient {
   statusRequests = 0;
   /** How many times the screen asked to start the service. */
   recordedStarts = 0;
+  /** How many times the screen asked an administrator to approve the account. */
+  recordedApprovals = 0;
+  private approvalResult: ApprovalResult = 'approved';
 
   constructor(status: ServiceStatus = { state: 'connected', version: '0.0.0' }) {
     this.currentStatus = status;
@@ -29,6 +39,21 @@ export class FakeServiceClient implements ServiceClient {
   /** Pretends the service is running with this version. */
   setRunning(version: string): void {
     this.currentStatus = { state: 'connected', version };
+  }
+
+  /** Pretends this account may change this much (the service is running). */
+  setPermission(permission: Permission): void {
+    const version =
+      this.currentStatus.state === 'not_running' ? '0.0.0' : this.currentStatus.version;
+    this.currentStatus = { state: 'connected', version, permission };
+  }
+
+  /**
+   * How asking for approval ends; `approved` (the default) also makes the
+   * account approved.
+   */
+  setApprovalResult(result: ApprovalResult): void {
+    this.approvalResult = result;
   }
 
   /** Pretends the service is stopped. */
@@ -93,6 +118,12 @@ export class FakeServiceClient implements ServiceClient {
   async status(): Promise<ServiceStatus> {
     this.statusRequests += 1;
     return this.currentStatus;
+  }
+
+  async approveAccount(): Promise<ApprovalResult> {
+    this.recordedApprovals += 1;
+    if (this.approvalResult === 'approved') this.setPermission('approved');
+    return this.approvalResult;
   }
 
   async startService(): Promise<boolean> {

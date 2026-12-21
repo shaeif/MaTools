@@ -343,3 +343,25 @@ async fn leftover_server_rules_are_removed_as_the_service_starts() {
         ]
     );
 }
+
+#[tokio::test]
+async fn stopping_the_service_stops_its_servers_and_closes_their_rules() {
+    let (host, service) = service();
+    syslog(&service, start(LAB)).await.unwrap();
+    assert!(!host.firewall_rules().is_empty());
+
+    // What uninstalling the Store version, an update or shutting down does.
+    service.stop_servers().await;
+
+    assert!(
+        host.firewall_rules().is_empty(),
+        "{:?}",
+        host.firewall_rules()
+    );
+    assert_eq!(
+        service.handle(Request::RunningServers).await,
+        Ok(Reply::RunningServers(RunningServersReply {
+            running: vec![]
+        }))
+    );
+}

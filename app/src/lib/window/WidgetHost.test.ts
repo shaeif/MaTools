@@ -82,6 +82,89 @@ describe('Widget window', () => {
     });
   });
 
+  describe('when this Windows account needs an administrator to approve it', () => {
+    const changesThePc = { ...sampleTool, approval: 'all' as const };
+
+    function standardAccount() {
+      const service = new FakeServiceClient();
+      service.setPermission('not_approved');
+      return service;
+    }
+
+    it('says so and blocks changes in a tool whose every change needs approval', async () => {
+      renderWidgetWindow(changesThePc, 'large', { service: standardAccount() });
+
+      expect(
+        await screen.findByText('This Windows account can’t change the PC yet'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Apply sample' })).toBeDisabled();
+    });
+
+    it('only says so in a tool where some actions need approval', async () => {
+      renderWidgetWindow({ ...sampleTool, approval: 'some' }, 'large', {
+        service: standardAccount(),
+      });
+
+      expect(
+        await screen.findByText(
+          'Some actions here change the PC: an administrator approves this account once.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Apply sample' })).toBeEnabled();
+    });
+
+    it('says nothing in a tool that only reads', async () => {
+      const service = standardAccount();
+      renderWidgetWindow(sampleTool, 'large', { service });
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Apply sample' })).toBeEnabled(),
+      );
+      expect(screen.queryByText('This Windows account can’t change the PC yet')).toBeNull();
+    });
+
+    it('asks for approval and allows changes once approved', async () => {
+      const user = userEvent.setup();
+      const service = standardAccount();
+      renderWidgetWindow(changesThePc, 'large', { service });
+
+      await user.click(await screen.findByRole('button', { name: 'Approve…' }));
+
+      expect(service.recordedApprovals).toBe(1);
+      await vi.waitFor(() =>
+        expect(screen.queryByText('This Windows account can’t change the PC yet')).toBeNull(),
+      );
+      expect(screen.getByRole('button', { name: 'Apply sample' })).toBeEnabled();
+    });
+
+    it('explains when nobody approved it, and keeps blocking changes', async () => {
+      const user = userEvent.setup();
+      const service = standardAccount();
+      service.setApprovalResult('cancelled');
+      renderWidgetWindow(changesThePc, 'large', { service });
+
+      await user.click(await screen.findByRole('button', { name: 'Approve…' }));
+
+      expect(
+        await screen.findByText('It was not approved in the Windows prompt.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Apply sample' })).toBeDisabled();
+    });
+
+    it('says whom to ask when Windows could not approve it', async () => {
+      const user = userEvent.setup();
+      const service = standardAccount();
+      service.setApprovalResult('failed');
+      renderWidgetWindow(changesThePc, 'large', { service });
+
+      await user.click(await screen.findByRole('button', { name: 'Approve…' }));
+
+      expect(
+        await screen.findByText(/Ask your IT administrator to add it to Network Configuration/),
+      ).toBeInTheDocument();
+    });
+  });
+
   it('blocks changes while the service is a different version', async () => {
     renderWidgetWindow(sampleTool, 'large', {
       service: new FakeServiceClient({

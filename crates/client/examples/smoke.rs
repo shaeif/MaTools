@@ -36,8 +36,8 @@ async fn smoke() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("expected a status reply, got {reply:?}").into());
     };
     println!(
-        "service {} (protocol {}), up {} s",
-        status.version, status.protocol_version, status.uptime_seconds
+        "service {} (protocol {}), up {} s, this account: {:?}",
+        status.version, status.protocol_version, status.uptime_seconds, status.permission
     );
     if status.protocol_version != PROTOCOL_VERSION {
         return Err(format!(

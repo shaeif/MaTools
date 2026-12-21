@@ -24,8 +24,9 @@ scripts/build-msix.ps1 -TestSign  # signed with a local test certificate, to ins
   so the app's own update check is off.
 - **Not available:** the "Start the service" button (a packaged service can't
   get the setup program's permission for signed-in users to start it; it starts
-  with Windows anyway), and the uninstall clean-up of "MaTools – …" firewall
-  rules and Internet Sharing.
+  with Windows anyway, and Windows restarts it if it fails), and ending Internet
+  Sharing on uninstall. Firewall rules don't need the uninstall step: the
+  service removes them whenever it stops (ADR 0006).
 - **Can't be installed next to the setup program's MaTools**: both register a
   service named `MaToolsService`. Uninstall one before installing the other.
 - **Logs and settings** stay where they are (`%LOCALAPPDATA%\MaTools`,
