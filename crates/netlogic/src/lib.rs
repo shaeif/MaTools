@@ -11,6 +11,7 @@ pub mod dns;
 pub mod ftp;
 pub mod hosts;
 pub mod html;
+pub mod http;
 pub mod iperf;
 pub mod neighbors;
 pub mod netbios;

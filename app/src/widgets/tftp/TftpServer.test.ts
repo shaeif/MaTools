@@ -295,7 +295,7 @@ describe('File Server', () => {
     expect(takeShowRequest()).toBe('options');
   });
 
-  it('offers TFTP, FTP and SFTP and saves the choice', async () => {
+  it('offers TFTP, FTP, SFTP and HTTP and saves the choice', async () => {
     const service = serviceWith(stopped);
     open(service);
     const choice = (name: string) => screen.getByRole('radio', { name });
@@ -354,6 +354,19 @@ describe('File Server', () => {
 
     expect(await screen.findByText('SFTP on 10.0.50.1 · TCP 22')).toBeInTheDocument();
     expect(screen.getByText('Key SHA256:abc123')).toBeInTheDocument();
+  });
+
+  it('serves HTTP with the same sign-in and shows the address to open', async () => {
+    const service = serviceWith({
+      ...running,
+      settings: { ...saved, protocol: 'http' },
+    });
+    open(service);
+
+    expect(await screen.findByText('HTTP on 10.0.50.1 · TCP 80')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'HTTP' })).toBeChecked();
+    expect(screen.getByText('http://10.0.50.1/')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'User name' })).toBeInTheDocument();
   });
 
   it('names the port another program holds', async () => {

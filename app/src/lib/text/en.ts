@@ -356,7 +356,7 @@ export const en = {
     running: 'Running',
     stopped: 'Stopped',
     protocol: 'Protocol',
-    protocols: { tftp: 'TFTP', ftp: 'FTP', sftp: 'SFTP' } as Record<string, string>,
+    protocols: { tftp: 'TFTP', ftp: 'FTP', sftp: 'SFTP', http: 'HTTP' } as Record<string, string>,
     serving: (protocol: string, address: string, port: string) =>
       `${protocol} on ${address} · ${port}`,
     signIn: 'Sign-in',
@@ -364,6 +364,7 @@ export const en = {
     password: 'Password',
     anyone: 'Blank: anyone can sign in, with any name and password.',
     hostKey: (fingerprint: string) => `Key ${fingerprint}`,
+    webAddress: 'Address for browsers and curl',
     root: 'Root folder',
     browse: 'Browse…',
     openFolder: 'Open folder',

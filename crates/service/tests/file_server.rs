@@ -1,6 +1,7 @@
-//! Seam 1: the File Server's FTP and SFTP through the service request
+//! Seam 1: the File Server's FTP, SFTP and HTTP through the service request
 //! interface, against the fake host. Clients connect over the fake's TCP
-//! network: FTP is spoken line by line, SFTP by a real SSH client.
+//! network: FTP is spoken line by line, SFTP by a real SSH client, HTTP as
+//! a browser or curl would.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -438,6 +439,328 @@ async fn a_control_port_another_program_holds_is_reported() {
     let refused = files(&service, Request::TftpStart).await.unwrap_err();
 
     assert_eq!(refused.code, "port_in_use");
+}
+
+// ---- HTTP ----
+
+/// What a web client got back: the status line, the headers (names in
+/// lower case) and the body.
+struct Response {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Response {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+/// Sends one request from the switch to port 80 and reads the answer until
+/// the server closes the connection.
+async fn http(host: &Arc<FakeHost>, request: &[u8]) -> Response {
+    http_from(host, 41_000, request).await
+}
+
+async fn http_from(host: &Arc<FakeHost>, port: u16, request: &[u8]) -> Response {
+    let mut stream = host
+        .connect_tcp_from(
+            SocketAddr::from((SWITCH, port)),
+            SocketAddr::from((SERVER, 80)),
+        )
+        .unwrap();
+    stream.write_all(request).await.unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer))
+        .await
+        .expect("the server answers and closes")
+        .unwrap();
+    parse_response(&answer)
+}
+
+fn parse_response(answer: &[u8]) -> Response {
+    let end = answer
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("a whole response head");
+    let head = String::from_utf8(answer[..end].to_vec()).unwrap();
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().unwrap();
+    assert!(status_line.starts_with("HTTP/1.1 "), "{status_line}");
+    let status = status_line[9..12].parse().unwrap();
+    let headers = lines
+        .map(|line| {
+            let (name, value) = line.split_once(':').unwrap();
+            (name.trim().to_ascii_lowercase(), value.trim().to_string())
+        })
+        .collect();
+    Response {
+        status,
+        headers,
+        body: answer[end + 4..].to_vec(),
+    }
+}
+
+fn get(path: &str) -> Vec<u8> {
+    format!("GET {path} HTTP/1.1\r\nHost: 192.168.50.1\r\n\r\n").into_bytes()
+}
+
+fn put(path: &str, contents: &[u8]) -> Vec<u8> {
+    let mut request = format!(
+        "PUT {path} HTTP/1.1\r\nHost: 192.168.50.1\r\nContent-Length: {}\r\n\r\n",
+        contents.len()
+    )
+    .into_bytes();
+    request.extend_from_slice(contents);
+    request
+}
+
+#[tokio::test]
+async fn http_lists_folders_and_sends_files() {
+    let (host, service) = running_with(settings(FileProtocol::Http)).await;
+    host.set_file(ROOT, "boot.bin", &firmware(), FakeHost::start_time());
+    host.set_file(
+        format!(r"{ROOT}\cfg"),
+        "r1 & r2.txt",
+        b"hostname r1",
+        FakeHost::start_time(),
+    );
+
+    let listing = http(&host, &get("/")).await;
+    assert_eq!(listing.status, 200);
+    assert!(
+        listing
+            .header("content-type")
+            .unwrap()
+            .starts_with("text/html"),
+        "{:?}",
+        listing.headers
+    );
+    let page = listing.text();
+    let cfg = page.find(r#"href="cfg/""#).expect("a link to the folder");
+    let boot = page.find(r#"href="boot.bin""#).expect("a link to the file");
+    assert!(cfg < boot, "folders first:\n{page}");
+
+    let file = http(&host, &get("/boot.bin")).await;
+    assert_eq!(file.status, 200);
+    assert_eq!(file.header("content-length"), Some("307200"));
+    assert_eq!(file.body, firmware());
+    let state = finished(&service).await;
+    let transfer = &state.transfers[0];
+    assert_eq!(transfer.file, "boot.bin");
+    assert_eq!(transfer.client, SWITCH);
+    assert_eq!(transfer.direction, TransferDirection::Download);
+    assert_eq!(transfer.status, TransferStatus::Done);
+    assert_eq!(transfer.transferred, 300 * 1024);
+
+    let folder = http(&host, &get("/cfg")).await;
+    assert_eq!(folder.status, 301, "a folder's address ends in /");
+    assert_eq!(folder.header("location"), Some("/cfg/"));
+    let inside = http(&host, &get("/cfg/")).await.text();
+    assert!(
+        inside.contains(r#"href="r1%20%26%20r2.txt""#) && inside.contains("r1 &amp; r2.txt"),
+        "names are escaped:\n{inside}"
+    );
+    let escaped = http(&host, &get("/cfg/r1%20%26%20r2.txt")).await;
+    assert_eq!(escaped.body, b"hostname r1");
+}
+
+#[tokio::test]
+async fn http_head_answers_without_the_file() {
+    let (host, service) = running_with(settings(FileProtocol::Http)).await;
+    host.set_file(ROOT, "boot.bin", &firmware(), FakeHost::start_time());
+
+    let head = http(
+        &host,
+        b"HEAD /boot.bin HTTP/1.1\r\nHost: 192.168.50.1\r\n\r\n",
+    )
+    .await;
+
+    assert_eq!(head.status, 200);
+    assert_eq!(head.header("content-length"), Some("307200"));
+    assert!(head.body.is_empty());
+    let state = files(&service, Request::TftpState).await.unwrap();
+    assert!(state.transfers.is_empty(), "HEAD sends no file");
+}
+
+#[tokio::test]
+async fn http_never_leaves_the_root() {
+    let (host, _service) = running_with(settings(FileProtocol::Http)).await;
+    host.set_file(r"C:\", "secret.txt", b"not yours", FakeHost::start_time());
+
+    for path in [
+        "/../secret.txt",
+        "/%2e%2e/secret.txt",
+        "/cfg/..%2F..%2Fsecret.txt",
+        "/C:%5Csecret.txt",
+        "/%5C..%5Csecret.txt",
+    ] {
+        let response = http(&host, &get(path)).await;
+        assert!(
+            response.status == 400 || response.status == 404,
+            "{path}: {}",
+            response.status
+        );
+        assert!(!response.text().contains("not yours"), "{path}");
+    }
+    assert_eq!(http(&host, &get("/missing.bin")).await.status, 404);
+}
+
+#[tokio::test]
+async fn http_with_a_user_name_asks_for_it_and_its_password() {
+    let (host, _service) = running_with(TftpSettings {
+        user_name: "tech".into(),
+        password: "s3cret".into(),
+        ..settings(FileProtocol::Http)
+    })
+    .await;
+    host.set_file(ROOT, "boot.bin", b"image", FakeHost::start_time());
+    let signed = |credentials: &str| {
+        format!(
+            "GET /boot.bin HTTP/1.1\r\nHost: 192.168.50.1\r\nAuthorization: Basic {credentials}\r\n\r\n"
+        )
+        .into_bytes()
+    };
+
+    let anonymous = http(&host, &get("/boot.bin")).await;
+    assert_eq!(anonymous.status, 401);
+    assert!(
+        anonymous
+            .header("www-authenticate")
+            .is_some_and(|v| v.starts_with("Basic ")),
+        "{:?}",
+        anonymous.headers
+    );
+    // tech:wrong
+    assert_eq!(http(&host, &signed("dGVjaDp3cm9uZw==")).await.status, 401);
+    // tech:s3cret
+    let signed_in = http(&host, &signed("dGVjaDpzM2NyZXQ=")).await;
+    assert_eq!(signed_in.status, 200);
+    assert_eq!(signed_in.body, b"image");
+}
+
+#[tokio::test]
+async fn http_uploads_only_when_allowed_and_never_replace_a_file_unless_allowed() {
+    let (host, service) = running_with(settings(FileProtocol::Http)).await;
+
+    let refused = http(&host, &put("/new.cfg", b"one")).await;
+    assert_eq!(refused.status, 403);
+    assert_eq!(host.file(ROOT, "new.cfg"), None);
+    assert!(
+        !http(&host, &get("/"))
+            .await
+            .text()
+            .contains("type=\"file\""),
+        "no upload button while uploads are off"
+    );
+
+    files(
+        &service,
+        Request::TftpSaveSettings(TftpSettings {
+            allow_uploads: true,
+            ..settings(FileProtocol::Http)
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(
+        http(&host, &get("/"))
+            .await
+            .text()
+            .contains("type=\"file\"")
+    );
+    let stored = http(&host, &put("/new.cfg", b"one")).await;
+    assert_eq!(stored.status, 201);
+    assert_eq!(host.file(ROOT, "new.cfg").as_deref(), Some(&b"one"[..]));
+    let state = finished(&service).await;
+    assert_eq!(state.transfers[0].direction, TransferDirection::Upload);
+    assert_eq!(state.transfers[0].transferred, 3);
+
+    let again = http_from(&host, 41_001, &put("/new.cfg", b"two")).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(host.file(ROOT, "new.cfg").as_deref(), Some(&b"one"[..]));
+
+    files(
+        &service,
+        Request::TftpSaveSettings(TftpSettings {
+            allow_uploads: true,
+            allow_overwrite: true,
+            ..settings(FileProtocol::Http)
+        }),
+    )
+    .await
+    .unwrap();
+    let replaced = http_from(&host, 41_002, &put("/new.cfg", b"two")).await;
+    assert!(
+        replaced.status == 200 || replaced.status == 201,
+        "{}",
+        replaced.status
+    );
+    assert_eq!(host.file(ROOT, "new.cfg").as_deref(), Some(&b"two"[..]));
+}
+
+#[tokio::test]
+async fn http_answers_a_client_that_waits_for_100_continue() {
+    let (host, _service) = running_with(TftpSettings {
+        allow_uploads: true,
+        ..settings(FileProtocol::Http)
+    })
+    .await;
+    let mut stream = host
+        .connect_tcp_from(
+            SocketAddr::from((SWITCH, 41_000)),
+            SocketAddr::from((SERVER, 80)),
+        )
+        .unwrap();
+    stream
+        .write_all(
+            b"PUT /big.bin HTTP/1.1\r\nHost: 192.168.50.1\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let mut interim = vec![0u8; 25];
+    tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut interim))
+        .await
+        .expect("the server says go on")
+        .unwrap();
+    assert_eq!(&interim, b"HTTP/1.1 100 Continue\r\n\r\n");
+    stream.write_all(b"hello").await.unwrap();
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).await.unwrap();
+
+    assert_eq!(parse_response(&answer).status, 201);
+    assert_eq!(host.file(ROOT, "big.bin").as_deref(), Some(&b"hello"[..]));
+}
+
+#[tokio::test]
+async fn http_opens_port_80_in_the_firewall_and_closes_it() {
+    let (host, service) = running_with(settings(FileProtocol::Http)).await;
+
+    let protocols: Vec<RuleProtocol> = host
+        .recorded_firewall_rule_additions()
+        .iter()
+        .filter(|r| r.name == "MaTools – File Server")
+        .map(|r| r.protocol)
+        .collect();
+    assert_eq!(protocols, vec![RuleProtocol::Tcp(80)]);
+    assert!(host.tcp_listening(SocketAddr::from((SERVER, 80))));
+
+    files(&service, Request::TftpStop).await.unwrap();
+
+    assert!(!host.tcp_listening(SocketAddr::from((SERVER, 80))));
+    assert!(
+        !host
+            .firewall_rules()
+            .contains(&"MaTools – File Server".to_string())
+    );
 }
 
 // ---- SFTP ----
