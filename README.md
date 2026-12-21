@@ -1,15 +1,24 @@
 # MaTools – Windows 11 Network Toolbox
 
+[![Latest release](https://img.shields.io/github/v/release/shaeif/MaTools?label=release)](https://github.com/shaeif/MaTools/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/shaeif/MaTools/total)](https://github.com/shaeif/MaTools/releases)
+[![Licence: GPL-3.0](https://img.shields.io/github/license/shaeif/MaTools)](LICENSE)
+![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
+
 Small desktop widgets for the everyday jobs of a network technician on Windows 11: change adapter
 addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check
 ports and see which switch port you're plugged into.
 
+**One app instead of a drawer of tools:** a DHCP server, a file server for configs and firmware
+(TFTP, FTP, SFTP or HTTP, where you'd use Tftpd64), an IP scanner (like Advanced IP Scanner), a
+syslog receiver, LLDP/CDP switch-port discovery, ping and traceroute, an iperf3 speed test, and
+one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
+
 Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
 
-<picture>
-  <source srcset="docs/assets/toolbox-dark.png" media="(prefers-color-scheme: dark)">
-  <img src="docs/assets/toolbox.png" alt="The MaTools Network Toolbox widget, listing its tools and the Allow ping switch" width="352">
-</picture>
+![MaTools widgets: the IP Scanner finding devices, the File Server sending a switch its firmware over HTTP, and Neighbor Discovery showing the switch port, VLANs and PoE](docs/assets/demo.gif)
+
+<sub>The widgets above run on a made-up lab network (`app/demo/`).</sub>
 
 ## Install
 
@@ -30,6 +39,11 @@ MaTools added, and turns off Internet Sharing that MaTools turned on (giving the
 earlier settings back).
 
 ## The tools
+
+<picture>
+  <source srcset="docs/assets/toolbox-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="docs/assets/toolbox.png" alt="The MaTools Network Toolbox widget, listing its tools and the Allow ping switch" width="352">
+</picture>
 
 Open any tool from the **Network Toolbox** as its own widget.
 
