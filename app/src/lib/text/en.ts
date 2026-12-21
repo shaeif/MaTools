@@ -21,6 +21,15 @@ export const en = {
     versionMismatch: (serviceVersion: string, appVersion: string) =>
       `MaTools Service v${serviceVersion} does not match this app (v${appVersion})`,
     versionMismatchHint: 'Changes are blocked until both are updated.',
+    needsApproval: 'This Windows account can’t change the PC yet',
+    needsApprovalHint: 'An administrator approves it once; until then MaTools only reads.',
+    someNeedApprovalHint:
+      'Some actions here change the PC: an administrator approves this account once.',
+    approve: 'Approve…',
+    approving: 'Waiting for Windows…',
+    approvalCancelled: 'It was not approved in the Windows prompt.',
+    approvalFailed:
+      'Windows could not approve this account. Ask your IT administrator to add it to Network Configuration Operators.',
   },
   widget: {
     keepOnTop: 'Keep on top',

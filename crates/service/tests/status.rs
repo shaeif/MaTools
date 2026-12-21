@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use matools_host::fake::FakeHost;
-use matools_protocol::service::StatusReply;
+use matools_protocol::service::{Permission, StatusReply};
 use matools_protocol::{PROTOCOL_VERSION, Reply, Request};
 use matools_service::Service;
 
@@ -21,6 +21,7 @@ async fn status_reports_the_service_version_and_protocol_version() {
             version: env!("CARGO_PKG_VERSION").to_string(),
             protocol_version: PROTOCOL_VERSION,
             uptime_seconds: 0,
+            permission: Permission::Administrator,
         }))
     );
 }

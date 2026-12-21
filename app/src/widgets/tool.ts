@@ -20,6 +20,12 @@ export interface Tool {
   icon: Component;
   /** Works without the MaTools Service, so its notices are not shown. */
   offline?: boolean;
+  /**
+   * Which of its actions change the PC (ADR 0005), so need an administrator
+   * or an approved account: `all` (its changes are disabled until approved)
+   * or `some` (it only says so). Omitted: none, it only reads or probes.
+   */
+  approval?: 'all' | 'some';
   /** The sizes this tool has; at least one. */
   sizes: Partial<Record<WidgetSize, WidgetScreen>>;
 }

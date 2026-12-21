@@ -65,6 +65,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::service_status,
             commands::start_service,
+            commands::approve_account,
             commands::running_servers,
             commands::service_request,
             commands::pick_folder,

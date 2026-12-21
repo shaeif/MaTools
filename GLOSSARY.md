@@ -24,6 +24,10 @@ _Avoid_: launcher, menu, dashboard
 The part of MaTools that runs in the background with administrator rights, carries out every privileged action and hosts the servers.
 _Avoid_: daemon, backend, helper, agent
 
+**Approved account**:
+A standard Windows account an administrator let change the PC through MaTools, by adding it to Windows' Network Configuration Operators group (ADR 0005). Administrators need no approval.
+_Avoid_: authorized user, elevated user, whitelisted
+
 ## DHCP
 
 **Foreign DHCP server**:

@@ -8,6 +8,7 @@
 //! Request handling is split by area: [`status`] for the service itself, and
 //! one module per tool under [`tools`].
 
+pub(crate) mod kept_rules;
 pub(crate) mod resume;
 pub(crate) mod servers;
 pub mod status;
@@ -24,7 +25,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use matools_host::files::FilesAs;
-use matools_host::{Host, User};
+use matools_host::{Host, Rights, User};
+use matools_protocol::service::Permission;
 use matools_protocol::{ErrorReply, Event, Reply, Request};
 use tokio::sync::broadcast;
 
@@ -42,12 +44,19 @@ pub async fn run(
     if let Some(apps) = apps {
         listener = listener.only_apps(apps);
     }
-    // Servers running before an update come back once the service is up.
+    // Kept firewall rules, and servers running before an update, come back
+    // once the service is up.
     tokio::spawn({
         let service = service.clone();
-        async move { service.resume_servers().await }
+        async move {
+            service.put_back_kept_rules().await;
+            service.resume_servers().await;
+        }
     });
-    transport::serve(service, listener, stop).await
+    let served = transport::serve(service.clone(), listener, stop).await;
+    service.stop_servers().await;
+    service.put_away_kept_rules().await;
+    served
 }
 
 /// Who a request came from. It decides whose rights the service has when it
@@ -78,6 +87,33 @@ impl Caller {
             }
         };
         Ok(Arc::new(FilesAs::new(service.host_handle(), user)))
+    }
+
+    /// What this caller may have the service change (ADR 0005): looked up
+    /// on every request, so an approval counts at once.
+    pub(crate) fn permission(&self, service: &Service) -> Permission {
+        match self {
+            Caller::Service => Permission::Administrator,
+            Caller::User(user) => match service.host().rights(user) {
+                Rights::Administrator => Permission::Administrator,
+                Rights::Approved => Permission::Approved,
+                Rights::ReadOnly => Permission::NotApproved,
+            },
+            Caller::Unknown => Permission::NotApproved,
+        }
+    }
+
+    /// Refuses a request that changes the PC from an account that may not.
+    fn may_carry_out(&self, service: &Service, request: &Request) -> Result<(), ErrorReply> {
+        if !request.changes_pc() || self.permission(service) != Permission::NotApproved {
+            return Ok(());
+        }
+        Err(ErrorReply {
+            code: "needs_approval".into(),
+            detail: "this Windows account is not an administrator and no administrator has \
+                     approved it (Network Configuration Operators)"
+                .into(),
+        })
     }
 }
 
@@ -154,8 +190,9 @@ impl Service {
     }
 
     async fn answer(&self, caller: &Caller, request: Request) -> Result<Reply, ErrorReply> {
+        caller.may_carry_out(self, &request)?;
         match request {
-            Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self))),
+            Request::ServiceStatus => Ok(Reply::ServiceStatus(status::status(self, caller))),
             Request::RunningServers => Ok(Reply::RunningServers(
                 matools_protocol::service::RunningServersReply {
                     running: self.servers.running(),
@@ -322,6 +359,48 @@ impl Service {
                 request.running,
             ))),
         }
+    }
+
+    /// Stops every running server and removes its firewall rule. Called
+    /// when the service stops, whatever the reason (an update, uninstalling
+    /// the Store version, which only stops the service, or shutting down),
+    /// so no MaTools server rule stays open without its server. Servers
+    /// remembered for an update ([`Request::RememberServers`]) start again
+    /// from that record.
+    pub async fn stop_servers(&self) {
+        use matools_protocol::service::Server;
+        for server in self.servers.running() {
+            match server {
+                Server::Dhcp => {
+                    let _ = tools::dhcp::stop(self).await;
+                }
+                Server::Tftp => {
+                    let _ = tools::tftp::stop(self).await;
+                }
+                Server::Syslog => {
+                    let _ = tools::syslog::stop(self).await;
+                }
+                Server::Neighbors => {
+                    let _ = tools::neighbors::stop(self).await;
+                }
+                Server::Iperf => {
+                    let _ = tools::speed::server_stop(self).await;
+                }
+            }
+            tracing::info!(?server, "server stopped with the service");
+        }
+    }
+
+    /// Notes and removes the firewall rules the user keeps (Allow ping,
+    /// opened ports), as the service stops (see [`kept_rules`]).
+    pub async fn put_away_kept_rules(&self) {
+        kept_rules::put_away(self).await;
+    }
+
+    /// Puts back the rules [`Self::put_away_kept_rules`] noted, as the
+    /// service starts.
+    pub async fn put_back_kept_rules(&self) {
+        kept_rules::put_back(self).await;
     }
 
     /// Starts again the servers that were running when the setup program

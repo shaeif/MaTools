@@ -13,6 +13,12 @@ no telemetry, and it sends nothing to the MaTools project or its authors.
 - Log files, in `%ProgramData%\MaTools\logs` and `%LOCALAPPDATA%\MaTools\logs`.
 - Syslog messages, only when you choose to save them, in the folder you pick.
 
+The MaTools Service reads which Windows groups the account using the app is
+in (Administrators, Network Configuration Operators), on the PC, to decide
+whether it may change the PC for that account. If you click "Approve…" on a
+standard account, Windows' own prompt adds that account to Network
+Configuration Operators; an administrator can remove it there.
+
 Uninstalling removes the program, the MaTools Service and its firewall rules.
 The folders above can stay behind; delete them if you want them gone.
 

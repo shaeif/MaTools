@@ -1,6 +1,6 @@
 //! What the widgets are told about the MaTools Service.
 
-use matools_protocol::service::StatusReply;
+use matools_protocol::service::{Permission, StatusReply};
 use serde::Serialize;
 
 /// Mirrors `ServiceStatus` in `app/src/lib/service/client.ts`.
@@ -9,6 +9,8 @@ use serde::Serialize;
 pub enum ServiceStatus {
     Connected {
         version: String,
+        /// What this Windows account may have the service change.
+        permission: Permission,
     },
     NotRunning,
     /// The service speaks another protocol version: widgets block changes.
@@ -25,6 +27,7 @@ pub fn from_reply(reply: StatusReply, app_version: &str, app_protocol: u32) -> S
     if reply.protocol_version == app_protocol {
         ServiceStatus::Connected {
             version: reply.version,
+            permission: reply.permission,
         }
     } else {
         ServiceStatus::VersionMismatch {
@@ -43,6 +46,7 @@ mod tests {
             version: version.to_owned(),
             protocol_version,
             uptime_seconds: 5,
+            permission: Permission::NotApproved,
         }
     }
 
@@ -51,8 +55,18 @@ mod tests {
         assert_eq!(
             from_reply(reply("0.1.3", 1), "0.1.0", 1),
             ServiceStatus::Connected {
-                version: "0.1.3".into()
+                version: "0.1.3".into(),
+                permission: Permission::NotApproved,
             }
+        );
+    }
+
+    #[test]
+    fn the_widgets_hear_what_this_account_may_change() {
+        let status = from_reply(reply("0.2.11", 1), "0.2.11", 1);
+        assert_eq!(
+            serde_json::to_string(&status).unwrap(),
+            r#"{"state":"connected","version":"0.2.11","permission":"not_approved"}"#
         );
     }
 

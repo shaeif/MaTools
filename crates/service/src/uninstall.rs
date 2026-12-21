@@ -31,3 +31,11 @@ pub fn remove_firewall_rules(host: &dyn Host) -> io::Result<()> {
 pub fn end_sharing(host: &dyn Host) -> io::Result<()> {
     crate::tools::sharing::end_for_uninstall(host)
 }
+
+/// Forgets the firewall rules put away when the service stopped (see
+/// `kept_rules`), so installing MaTools again later doesn't reopen them.
+pub fn forget_kept_rules(host: &dyn Host) {
+    if let Err(error) = host.save(crate::kept_rules::DOCUMENT, "{}") {
+        tracing::warn!(%error, "could not forget the kept firewall rules");
+    }
+}

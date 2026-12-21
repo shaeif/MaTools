@@ -44,7 +44,7 @@ pub use probes::Probes;
 pub use sharing::Sharing;
 pub use sockets::Sockets;
 pub use storage::Storage;
-pub use users::{User, Users};
+pub use users::{Rights, User, Users};
 pub use wifi::Wifi;
 
 /// Everything the service needs from the PC.

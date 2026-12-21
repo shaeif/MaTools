@@ -714,5 +714,7 @@ async fn an_app_whose_user_is_unknown_cannot_start_it() {
         .await
         .unwrap_err();
 
-    assert_eq!(refused.code, "unknown_user");
+    // Refused before it reaches the files: an unknown account may not
+    // change the PC at all (ADR 0005).
+    assert_eq!(refused.code, "needs_approval");
 }

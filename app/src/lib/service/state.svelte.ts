@@ -11,17 +11,34 @@ export class ServiceState {
   /** `undefined` until the first answer. */
   status: ServiceStatus | undefined = $state();
 
-  constructor(status?: ServiceStatus) {
+  /**
+   * Whether every change this widget's tool makes needs an approved
+   * account (`approval: 'all'` in its registry entry).
+   */
+  readonly allChangesNeedApproval: boolean;
+
+  constructor(status?: ServiceStatus, allChangesNeedApproval = false) {
     this.status = status;
+    this.allChangesNeedApproval = allChangesNeedApproval;
+  }
+
+  /**
+   * Whether this Windows account still needs an administrator's approval
+   * before the service changes the PC for it (ADR 0005).
+   */
+  get needsApproval(): boolean {
+    return this.status?.state === 'connected' && this.status.permission === 'not_approved';
   }
 
   /**
    * Whether screens may send changes. False while the service is not
-   * running or is a different version from the app: disable Apply, Start,
-   * Save and the like when this is false.
+   * running or is a different version from the app, and, in a tool whose
+   * every change changes the PC, while the account needs approval: disable
+   * Apply, Start, Save and the like when this is false.
    */
   get canChange(): boolean {
-    return this.status?.state === 'connected';
+    if (this.status?.state !== 'connected') return false;
+    return !(this.allChangesNeedApproval && this.needsApproval);
   }
 }
 

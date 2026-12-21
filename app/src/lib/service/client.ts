@@ -4,9 +4,19 @@
 // (see ./context.ts). The real one (./tauri-client.ts) goes through the Rust
 // side of the app; tests use FakeServiceClient (./fake-client.ts).
 
+/**
+ * What this Windows account may have the service change (ADR 0005).
+ * Mirrors `Permission` in crates/protocol/src/service.rs.
+ */
+export type Permission = 'administrator' | 'approved' | 'not_approved';
+
+/** How asking an administrator to approve this account ended. */
+export type ApprovalResult = 'approved' | 'cancelled' | 'failed';
+
 /** Whether the desktop app can reach the MaTools Service. */
 export type ServiceStatus =
-  | { state: 'connected'; version: string }
+  /** `permission` is missing from services before 0.2.11 (any account could change the PC). */
+  | { state: 'connected'; version: string; permission?: Permission }
   | { state: 'not_running' }
   /** The service speaks a different protocol version: changes are blocked. */
   | { state: 'version_mismatch'; version: string; appVersion: string };
@@ -34,6 +44,12 @@ export interface ServiceClient {
   status(): Promise<ServiceStatus>;
   /** Asks Windows to start the MaTools Service. Resolves `false` if it could not. */
   startService(): Promise<boolean>;
+  /**
+   * Asks an administrator, through Windows' own prompt, to approve this
+   * account for changes. Never rejects. Ask `status()` afterwards: it says
+   * whether the account may now change the PC.
+   */
+  approveAccount(): Promise<ApprovalResult>;
   /** The servers running now. Never rejects: an unreachable service runs none. */
   runningServers(): Promise<ServerName[]>;
   /**

@@ -58,6 +58,12 @@ impl User {
         &self.inner.sid
     }
 
+    /// The token taken from the user's app, if any.
+    #[cfg(windows)]
+    pub(crate) fn token(&self) -> Option<&crate::windows::users::Token> {
+        self.inner.token.as_ref()
+    }
+
     /// Runs `work` on this thread as the user: every file it opens is
     /// checked against the user's rights. Fails, without running `work`, if
     /// Windows won't let the service act as the user.
@@ -94,8 +100,25 @@ pub fn acting_user() -> Option<String> {
     ACTING.with(|acting| acting.borrow().clone())
 }
 
+/// What a user's Windows account may have the service change on the PC
+/// (see ADR 0005).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rights {
+    /// In the Administrators group, also while not elevated.
+    Administrator,
+    /// In Network Configuration Operators: an administrator approved the
+    /// account.
+    Approved,
+    /// Neither: the service only reads for them.
+    ReadOnly,
+}
+
 pub trait Users {
     /// The user with this SID, if they are signed in at the PC's screen
     /// (to act for them after the service restarts for an update).
     fn signed_in_user(&self, sid: &str) -> Option<User>;
+
+    /// What this user's account may have the service change. Looked up on
+    /// each call, so an approval counts at once, without signing in again.
+    fn rights(&self, user: &User) -> Rights;
 }

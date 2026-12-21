@@ -81,6 +81,9 @@ fn run_service() -> Result<(), Box<dyn Error>> {
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
         Duration::default(),
     )?;
+    if let Err(error) = restart_after_failures() {
+        tracing::warn!(%error, "could not set the service to restart after a failure");
+    }
     let runtime = tokio::runtime::Runtime::new()?;
     // Only the MaTools programs installed with the service may use it.
     let apps = crate::transport::installed_apps()?;
@@ -140,6 +143,37 @@ pub fn install() -> Result<(), Box<dyn Error>> {
     set_permissions(&service)?;
     service.start::<&str>(&[])?;
     tracing::info!("service installed and started");
+    Ok(())
+}
+
+/// Has Windows start the service again if it ever fails: after 5 seconds,
+/// then 30, then a minute, counting afresh after a day without failing. Set
+/// at every start, so the Store version's packaged service (registered by
+/// Windows from the package manifest) gets it too.
+fn restart_after_failures() -> Result<(), Box<dyn Error>> {
+    use windows_service::service::{
+        ServiceAction, ServiceActionType, ServiceFailureActions, ServiceFailureResetPeriod,
+    };
+    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let Some(service) = open(
+        &manager,
+        ServiceAccess::CHANGE_CONFIG | ServiceAccess::START,
+    )?
+    else {
+        return Ok(());
+    };
+    let restart = |seconds| ServiceAction {
+        action_type: ServiceActionType::Restart,
+        delay: Duration::from_secs(seconds),
+    };
+    service.update_failure_actions(ServiceFailureActions {
+        reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(24 * 60 * 60)),
+        reboot_msg: None,
+        command: None,
+        actions: Some(vec![restart(5), restart(30), restart(60)]),
+    })?;
+    // Also when it stops with an error rather than crashing.
+    service.set_failure_actions_on_non_crash_failures(true)?;
     Ok(())
 }
 
@@ -248,6 +282,7 @@ pub fn uninstall(host: Arc<dyn Host>) -> Result<(), Box<dyn Error>> {
         eprintln!("matools-service: could not end Internet Sharing: {error}");
     }
     crate::uninstall::remove_firewall_rules(host.as_ref())?;
+    crate::uninstall::forget_kept_rules(host.as_ref());
     Ok(())
 }
 

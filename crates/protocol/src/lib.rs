@@ -315,6 +315,94 @@ impl Request {
             .and_then(|value| value.get("method")?.as_str().map(str::to_owned))
             .unwrap_or_default()
     }
+
+    /// Whether the request changes the PC (its network settings, firewall,
+    /// hosts file, servers or shared presets) or reveals a secret (the
+    /// Wi-Fi password). The service carries these out only for accounts
+    /// that may (see [`service::Permission`]); everything else, which only
+    /// reads or probes the network, is open to every account.
+    pub fn changes_pc(&self) -> bool {
+        use Request::*;
+        match self {
+            RememberServers
+            | IpConfigApply(_)
+            | IpConfigRenew(_)
+            | IpConfigAddAddress(_)
+            | IpConfigRemoveAddress(_)
+            | IpConfigRemoveExtraAddresses(_)
+            | IpConfigSavePreset(_)
+            | IpConfigRenamePreset(_)
+            | IpConfigDeletePreset(_)
+            | FirewallSetPing(_)
+            | FirewallSetGroup(_)
+            | FirewallOpenPort(_)
+            | FirewallClosePort(_)
+            | SyslogStart(_)
+            | SyslogStop
+            | SyslogSetSaving(_)
+            | DhcpSaveSettings(_)
+            | DhcpStart
+            | DhcpStartAnyway
+            | DhcpStop
+            | TftpSaveSettings(_)
+            | TftpStart
+            | TftpStop
+            | WifiPassword
+            | WifiDisconnect
+            | HostsSave(_)
+            | SpeedServerStart(_)
+            | SpeedServerStop
+            | SharingStart(_)
+            | SharingStop
+            | QuickFix(_) => true,
+            ServiceStatus
+            | RunningServers
+            | IpConfigAdapters
+            | IpConfigCheckAddress(_)
+            | IpConfigPresets
+            | FirewallPing
+            | FirewallState
+            | SyslogState
+            | SyslogMessages
+            | DhcpState
+            | DhcpLeases
+            | TftpState
+            | ScannerState
+            | ScannerStart(_)
+            | ScannerStop
+            | PingState
+            | PingAdd(_)
+            | PingRemove(_)
+            | PingSetInterval(_)
+            | PingSetRunning(_)
+            | TraceState
+            | TraceStart(_)
+            | TraceStop
+            | WolState
+            | WolSave(_)
+            | WolRemove(_)
+            | WolWake(_)
+            | PortsState
+            | PortsCheck(_)
+            | PortsStop
+            | PortsListening
+            | DnsLookup(_)
+            | TrafficState
+            | TrafficPublicIp
+            | WifiState
+            | WifiScan
+            | HostsState
+            | SpeedState
+            | SpeedRun(_)
+            | SpeedStop
+            | SharingState
+            | NeighborsState
+            | NeighborsStart(_)
+            | NeighborsStop
+            | NeighborsSetProtocols(_)
+            | NeighborsSetAnnounce(_) => false,
+        }
+    }
 }
 
 /// A successful answer to a [`Request`]. Each request has exactly one reply variant.
