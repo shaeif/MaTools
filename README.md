@@ -105,6 +105,12 @@ flowchart LR
   connections from other PCs, and the installed service answers only the MaTools programs in
   its own folder: any other program is disconnected. When the app and service are from
   different versions, the widgets say so and block changes until both match.
+- **Changes need an administrator, or an account one approved.** Administrators (also
+  without elevation) use every tool with no prompt. On a standard account the tools that only
+  read or probe the network work as usual; the ones that change the PC ask an administrator
+  to approve the account once, through Windows' own prompt, which adds it to Windows'
+  Network Configuration Operators group. See
+  [ADR 0005](docs/adr/0005-changes-need-an-administrator-or-an-approved-account.md).
 - **Files with your rights, not the service's.** The service runs as LocalSystem, but when the
   File Server serves a folder or Syslog saves to one, it works with those files as the Windows
   user who started it. Clients can't reach anything that user couldn't open themselves, links
@@ -112,7 +118,9 @@ flowchart LR
   written to.
 - **Firewall rules are tidy.** Each server opens only its own ports, only on the adapter it
   serves, and only while it runs. The rules are named "MaTools – …", so they're easy to find
-  in Windows Defender Firewall.
+  in Windows Defender Firewall. When the service stops (uninstalling, an update, shutting
+  down) its servers stop and Allow ping and opened ports are put away until it starts again,
+  so uninstalling leaves no rule behind. If the service ever fails, Windows restarts it.
 - **Settings stay on the PC.** Nothing is sent anywhere unless you ask for it.
 
 | What | Where |

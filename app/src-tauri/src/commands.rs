@@ -66,6 +66,35 @@ pub async fn start_service() -> bool {
     }
 }
 
+/// Asks an administrator to approve this Windows account for changes
+/// (ADR 0005), through Windows' own prompt. Resolves once the prompt and
+/// its command are done: `approved`, `cancelled` or `failed`. The widgets
+/// then ask the service for its status again: that, not this, says whether
+/// the account may now change the PC.
+#[tauri::command]
+pub async fn approve_account() -> &'static str {
+    let asked = tauri::async_runtime::spawn_blocking(matools_desktop::approve_this_account).await;
+    match asked {
+        Ok(Ok(matools_desktop::Approval::Done)) => {
+            tracing::info!("an administrator approved this account");
+            "approved"
+        }
+        Ok(Ok(matools_desktop::Approval::Cancelled)) => "cancelled",
+        Ok(Ok(matools_desktop::Approval::Failed(code))) => {
+            tracing::warn!(code, "approving this account failed");
+            "failed"
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "could not ask an administrator to approve this account");
+            "failed"
+        }
+        Err(error) => {
+            tracing::warn!(%error, "approving this account did not finish");
+            "failed"
+        }
+    }
+}
+
 /// Sends one request to the MaTools Service and returns its reply's data.
 /// Behind `ServiceClient.request` in the widgets, so a new service request
 /// needs no command of its own. Fails with the service's `{code, detail}`,

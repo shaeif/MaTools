@@ -1,20 +1,30 @@
 <script lang="ts">
   // Shown at the top of every widget while the MaTools Service is not
   // running (with a way to start it) or is a different version.
+  // Also shown while this Windows account needs an administrator's
+  // approval before MaTools changes the PC (ADR 0005), in tools that do.
   import { text } from '../text';
-  import type { ServiceStatus } from '../service/client';
+  import type { ApprovalResult, ServiceStatus } from '../service/client';
 
   let {
     status,
     onstart,
+    approval,
+    onapprove,
   }: {
     status: ServiceStatus | undefined;
     /** Resolves `false` if the service could not be started. */
     onstart: () => Promise<boolean>;
+    /** Which of the tool's actions change the PC; omitted: none. */
+    approval?: 'all' | 'some';
+    /** Asks an administrator to approve this account. */
+    onapprove?: () => Promise<ApprovalResult>;
   } = $props();
 
   let starting = $state(false);
   let failed = $state(false);
+  let approving = $state(false);
+  let approvalProblem = $state<ApprovalResult | undefined>();
 
   async function start() {
     starting = true;
@@ -22,6 +32,21 @@
     failed = !(await onstart());
     starting = false;
   }
+
+  async function approve() {
+    if (!onapprove) return;
+    approving = true;
+    approvalProblem = undefined;
+    const result = await onapprove();
+    approvalProblem = result === 'approved' ? undefined : result;
+    approving = false;
+  }
+
+  const needsApproval = $derived(
+    approval !== undefined &&
+      status?.state === 'connected' &&
+      status.permission === 'not_approved',
+  );
 </script>
 
 {#if status?.state === 'not_running'}
@@ -45,6 +70,25 @@
     <div class="words">
       <div class="strong">{text.service.versionMismatch(status.version, status.appVersion)}</div>
       <div>{text.service.versionMismatchHint}</div>
+    </div>
+  </div>
+{:else if needsApproval}
+  <div class="notice" role="status">
+    <span class="dot warn" aria-hidden="true"></span>
+    <div class="words">
+      <div class="strong">{text.service.needsApproval}</div>
+      {#if approvalProblem === 'cancelled'}
+        <div>{text.service.approvalCancelled}</div>
+      {:else if approvalProblem === 'failed'}
+        <div>{text.service.approvalFailed}</div>
+      {:else}
+        <div>
+          {approval === 'all' ? text.service.needsApprovalHint : text.service.someNeedApprovalHint}
+        </div>
+      {/if}
+      <button onclick={approve} disabled={approving}>
+        {approving ? text.service.approving : text.service.approve}
+      </button>
     </div>
   </div>
 {/if}

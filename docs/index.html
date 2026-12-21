@@ -87,7 +87,7 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">0.2.10: a security update, install it</a>
+      <a class="badge" href="#new">0.2.11: changes need an administrator or an approved account</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
       <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP or SFTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
@@ -106,8 +106,9 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.10 is a security update: please install it. 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.11 decides who may change the PC. 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>Administrators, or approved accounts</h3><p>Changing IP settings, the firewall or the hosts file, and starting servers, now need an administrator account (no prompt, as before) or an account an administrator approved once. On a standard account, the tools that only read keep working, and <b>Approve…</b> asks for an administrator through Windows' own prompt.</p></div>
       <div class="tool"><h3>Files with your rights</h3><p>The File Server and Syslog now reach files as the Windows user who started them, never with the service's own rights, and never in Windows' own folders. Before, any program on the PC could use the File Server to replace system files.</p></div>
       <div class="tool"><h3>Only MaTools talks to the service</h3><p>The MaTools Service now answers only the MaTools programs installed with it. Other programs are disconnected.</p></div>
       <div class="tool"><h3>File Server: TFTP, FTP or SFTP</h3><p>Pick the protocol: TFTP on UDP 69, FTP on TCP 21 (passive and active) or SFTP on TCP 22 with the server key's fingerprint shown. Optional user name and password. Clients can't leave the root folder.</p></div>

@@ -91,7 +91,7 @@ fn run(program: &str, arguments: &[&str]) -> io::Result<()> {
 /// what it printed.
 fn output(program: &str, arguments: &[&str]) -> io::Result<(bool, String)> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let output = Command::new(program)
+    let output = Command::new(super::system_tool(program))
         .args(arguments)
         .creation_flags(CREATE_NO_WINDOW)
         .output()?;

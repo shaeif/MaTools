@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ServiceError, type ServerName, type ServiceClient, type ServiceStatus } from './client';
+import {
+  ServiceError,
+  type ApprovalResult,
+  type ServerName,
+  type ServiceClient,
+  type ServiceStatus,
+} from './client';
 
 /** A MaTools Service event as app/src-tauri/src/relay.rs passes it on. */
 type ServiceEvent = { event: string; data?: unknown };
@@ -20,6 +26,14 @@ export class TauriServiceClient implements ServiceClient {
       return await invoke<boolean>('start_service');
     } catch {
       return false;
+    }
+  }
+
+  async approveAccount(): Promise<ApprovalResult> {
+    try {
+      return await invoke<ApprovalResult>('approve_account');
+    } catch {
+      return 'failed';
     }
   }
 

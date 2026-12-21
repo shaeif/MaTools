@@ -21,6 +21,8 @@ pub(super) struct Store {
     off_limits: Vec<(String, PathBuf)>,
     /// Users signed in at the screen, by SID.
     pub(super) signed_in: Vec<String>,
+    /// Accounts that aren't administrators, by SID (see [`crate::Rights`]).
+    rights: Vec<(String, crate::Rights)>,
 }
 
 impl Store {
@@ -398,6 +400,14 @@ impl FakeHost {
         self.store().signed_in.push(sid.to_string());
     }
 
+    /// What the account with this SID may have the service change. Every
+    /// account is an administrator until set otherwise.
+    pub fn set_rights(&self, sid: &str, rights: crate::Rights) {
+        let mut store = self.store();
+        store.rights.retain(|(known, _)| known != sid);
+        store.rights.push((sid.to_string(), rights));
+    }
+
     /// Writing to this folder (and its subfolders) fails from now on.
     pub fn set_folder_read_only(&self, folder: impl Into<PathBuf>) {
         self.store().read_only_folders.push(folder.into());
@@ -411,5 +421,13 @@ impl crate::Users for FakeHost {
             .iter()
             .any(|signed_in| signed_in == sid)
             .then(|| crate::User::named(sid))
+    }
+
+    fn rights(&self, user: &crate::User) -> crate::Rights {
+        self.store()
+            .rights
+            .iter()
+            .find(|(sid, _)| sid == user.sid())
+            .map_or(crate::Rights::Administrator, |(_, rights)| *rights)
     }
 }

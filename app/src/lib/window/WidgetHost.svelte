@@ -31,7 +31,8 @@
 
   const window = useWidgetWindow();
   const service = useServiceClient();
-  const serviceState = new ServiceState();
+  // svelte-ignore state_referenced_locally
+  const serviceState = new ServiceState(undefined, tool.approval === 'all');
   provideServiceState(serviceState);
 
   // svelte-ignore state_referenced_locally
@@ -106,6 +107,12 @@
     return started;
   }
 
+  async function approveAccount() {
+    const result = await service.approveAccount();
+    await refreshStatus();
+    return result;
+  }
+
   function changeSize(next: WidgetSize) {
     size = next;
     window.changeSize(next);
@@ -149,7 +156,12 @@
     />
   {/snippet}
   {#if !tool.offline}
-    <ServiceNotice status={serviceState.status} onstart={startService} />
+    <ServiceNotice
+      status={serviceState.status}
+      onstart={startService}
+      approval={tool.approval}
+      onapprove={approveAccount}
+    />
   {/if}
   <screen.component />
 </WidgetFrame>

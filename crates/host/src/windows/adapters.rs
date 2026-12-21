@@ -294,7 +294,7 @@ fn win32(result: u32) -> io::Result<()> {
 /// Runs `netsh interface ipv4 <arguments>` without a console window.
 fn netsh(arguments: &[&str]) -> io::Result<()> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let output = Command::new("netsh")
+    let output = Command::new(super::system_tool("netsh"))
         .args(["interface", "ipv4"])
         .args(arguments)
         .creation_flags(CREATE_NO_WINDOW)

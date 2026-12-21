@@ -8,6 +8,8 @@
 //! - [`layout`]: snapping dragged widgets and placing new ones.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
 //! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
+//! - [`approve_this_account`]: asks an administrator to approve a standard
+//!   account for changes (ADR 0005).
 
 pub mod appearance;
 pub mod layout;
@@ -67,6 +69,48 @@ pub fn run_at_sign_in(exe: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
+/// How asking an administrator to approve this account ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approval {
+    /// Windows' command finished without an error.
+    Done,
+    /// Nobody approved the Windows prompt.
+    Cancelled,
+    /// The command failed (e.g. the account was already a member, or the
+    /// PC's groups are managed elsewhere); its exit code.
+    Failed(u32),
+}
+
+/// The built-in Network Configuration Operators group (ADR 0005). Its name
+/// differs by language, so it is looked up by this SID.
+pub const NETWORK_OPERATORS: &str = "S-1-5-32-556";
+
+/// The arguments for `net.exe` that add `account` (`DOMAIN\name`) to the
+/// local `group` (its name on this PC).
+pub fn approval_arguments(group: &str, account: &str) -> String {
+    format!("localgroup \"{group}\" \"{account}\" /add")
+}
+
+/// Asks an administrator, through Windows' own prompt (UAC), to approve
+/// the signed-in account for changes: Windows' `net localgroup` command
+/// adds it to Network Configuration Operators. An administrator signed in
+/// answers Yes or No; on a standard account Windows asks for an
+/// administrator's name and password, which MaTools never sees. Waits
+/// until the command has finished.
+pub fn approve_this_account() -> std::io::Result<Approval> {
+    #[cfg(windows)]
+    {
+        windows::approve_this_account()
+    }
+    #[cfg(not(windows))]
+    {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "approving an account needs Windows",
+        ))
+    }
+}
+
 /// Whether the left mouse button is down: a widget let go is snapped only
 /// once the button is up.
 pub fn left_button_down() -> bool {
@@ -93,5 +137,23 @@ pub fn start_service() -> std::io::Result<()> {
             std::io::ErrorKind::Unsupported,
             "start the development service with `cargo run -p matools-service -- --console`",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approval_adds_the_account_to_the_group_with_both_names_quoted() {
+        assert_eq!(
+            approval_arguments("Network Configuration Operators", r"PC-07\Sam Lee"),
+            r#"localgroup "Network Configuration Operators" "PC-07\Sam Lee" /add"#
+        );
+    }
+
+    #[test]
+    fn approval_is_asked_for_by_the_built_in_groups_sid() {
+        assert_eq!(NETWORK_OPERATORS, "S-1-5-32-556");
     }
 }

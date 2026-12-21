@@ -59,6 +59,7 @@ export const tools: Record<string, Tool> = {
     title: text.toolbox.title,
     label: text.toolbox.widgetLabel,
     icon: ToolboxIcon,
+    approval: 'some',
     sizes: { large: { component: Toolbox, width: 376, height: 608 } },
   },
   'ip-config': {
@@ -66,6 +67,7 @@ export const tools: Record<string, Tool> = {
     title: text.ipConfig.title,
     label: text.ipConfig.widgetLabel,
     icon: IpConfigIcon,
+    approval: 'all',
     sizes: {
       small: { component: IpConfigSmall, width: 180, height: 180 },
       medium: { component: IpConfigMedium, width: 376, height: 180 },
@@ -77,6 +79,7 @@ export const tools: Record<string, Tool> = {
     title: text.dhcp.title,
     label: text.dhcp.widgetLabel,
     icon: DhcpIcon,
+    approval: 'all',
     sizes: {
       small: { component: DhcpSmall, width: 180, height: 180 },
       medium: { component: DhcpMedium, width: 376, height: 180 },
@@ -112,6 +115,7 @@ export const tools: Record<string, Tool> = {
     title: text.tftp.title,
     label: text.tftp.widgetLabel,
     icon: TftpIcon,
+    approval: 'all',
     sizes: { large: { component: TftpServer, width: 376, height: 700 } },
   },
   'extra-ip': {
@@ -119,6 +123,7 @@ export const tools: Record<string, Tool> = {
     title: text.extraIp.title,
     label: text.extraIp.widgetLabel,
     icon: ExtraIpIcon,
+    approval: 'all',
     sizes: { large: { component: ExtraIps, width: 424, height: 500 } },
   },
   dns: {
@@ -143,6 +148,7 @@ export const tools: Record<string, Tool> = {
     title: text.wifi.title,
     label: text.wifi.widgetLabel,
     icon: WifiIcon,
+    approval: 'some',
     sizes: {
       small: { component: WifiSmall, width: 180, height: 180 },
       large: { component: Wifi, width: 424, height: 560 },
@@ -153,6 +159,7 @@ export const tools: Record<string, Tool> = {
     title: text.hosts.title,
     label: text.hosts.widgetLabel,
     icon: HostsIcon,
+    approval: 'all',
     sizes: { large: { component: HostsFile, width: 424, height: 540 } },
   },
   'speed-test': {
@@ -160,6 +167,7 @@ export const tools: Record<string, Tool> = {
     title: text.speed.title,
     label: text.speed.widgetLabel,
     icon: SpeedIcon,
+    approval: 'some',
     sizes: { large: { component: SpeedTest, width: 424, height: 560 } },
   },
   sharing: {
@@ -167,6 +175,7 @@ export const tools: Record<string, Tool> = {
     title: text.sharing.title,
     label: text.sharing.widgetLabel,
     icon: SharingIcon,
+    approval: 'all',
     sizes: { large: { component: InternetSharing, width: 424, height: 500 } },
   },
   neighbors: {
@@ -192,6 +201,7 @@ export const tools: Record<string, Tool> = {
     title: text.quick.title,
     label: text.quick.widgetLabel,
     icon: QuickIcon,
+    approval: 'all',
     sizes: { large: { component: QuickActions, width: 424, height: 620 } },
   },
   wol: {
@@ -214,6 +224,7 @@ export const tools: Record<string, Tool> = {
     title: text.syslog.title,
     label: text.syslog.widgetLabel,
     icon: SyslogIcon,
+    approval: 'all',
     sizes: { large: { component: Syslog, width: 376, height: 612 } },
   },
 };
