@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The large File Server widget: the interface, TFTP, FTP or SFTP, the root
-  // folder, the sign-in (FTP and SFTP), whether uploads and replacing files
-  // are allowed, start/stop, and the transfers as they happen. Every change
+  // The large File Server widget: the interface, TFTP, FTP, SFTP or HTTP, the
+  // root folder, the sign-in (FTP, SFTP and HTTP), whether uploads and
+  // replacing files are allowed, start/stop, and the transfers as they happen. Every change
   // is saved at once; the server runs in the MaTools Service and keeps going
   // while this widget is closed.
   import { onMount } from 'svelte';
@@ -222,6 +222,9 @@
     </p>
     {#if protocol === 'sftp' && server?.host_key}
       <p class="key mono" title={server.host_key}>{t.hostKey(server.host_key)}</p>
+    {/if}
+    {#if protocol === 'http' && running && server?.address}
+      <p class="key mono" title={t.webAddress}>http://{server.address}/</p>
     {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>

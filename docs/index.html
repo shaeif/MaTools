@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MaTools – Network toolbox for Windows 11</title>
-<meta name="description" content="Open-source desktop widgets for everyday network work on Windows 11: IP settings, DHCP, file (TFTP, FTP, SFTP) and syslog servers, IP scanner, ping, traceroute and switch-port discovery.">
+<meta name="description" content="Open-source desktop widgets for everyday network work on Windows 11: IP settings, DHCP, file (TFTP, FTP, SFTP, HTTP) and syslog servers, IP scanner, ping, traceroute and switch-port discovery.">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <style>
   :root {
@@ -87,9 +87,9 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">0.2.11: changes need an administrator or an approved account</a>
+      <a class="badge" href="#new">0.2.12: the File Server speaks HTTP</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
-      <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP or SFTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
+      <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
         <a class="button primary" href="https://github.com/shaeif/MaTools/releases/latest">Download for Windows 11</a>
         <a class="button" href="https://github.com/shaeif/MaTools">Source code</a>
@@ -106,12 +106,13 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.11 decides who may change the PC. 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.12 adds HTTP to the File Server. 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>File Server: HTTP</h3><p>Pick HTTP and devices, browsers and curl fetch files from <code>http://</code> the server's address on TCP 80, with folder listings. With uploads on, the page has an Upload button and <code>curl -T</code> works too. Same root folder, sign-in and Transfers list as the other protocols.</p></div>
       <div class="tool"><h3>Administrators, or approved accounts</h3><p>Changing IP settings, the firewall or the hosts file, and starting servers, now need an administrator account (no prompt, as before) or an account an administrator approved once. On a standard account, the tools that only read keep working, and <b>Approve…</b> asks for an administrator through Windows' own prompt.</p></div>
       <div class="tool"><h3>Files with your rights</h3><p>The File Server and Syslog now reach files as the Windows user who started them, never with the service's own rights, and never in Windows' own folders. Before, any program on the PC could use the File Server to replace system files.</p></div>
       <div class="tool"><h3>Only MaTools talks to the service</h3><p>The MaTools Service now answers only the MaTools programs installed with it. Other programs are disconnected.</p></div>
-      <div class="tool"><h3>File Server: TFTP, FTP or SFTP</h3><p>Pick the protocol: TFTP on UDP 69, FTP on TCP 21 (passive and active) or SFTP on TCP 22 with the server key's fingerprint shown. Optional user name and password. Clients can't leave the root folder.</p></div>
+      <div class="tool"><h3>File Server: TFTP, FTP or SFTP</h3><p>Pick the protocol: TFTP on UDP 69, FTP on TCP 21 (passive and active) or SFTP on TCP 22 with the server key's fingerprint shown (HTTP came in 0.2.12). Optional user name and password. Clients can't leave the root folder.</p></div>
       <div class="tool"><h3>Resize any widget</h3><p>Drag an edge or corner. MaTools remembers the size you drag to; picking a size from the widget's menu starts fresh.</p></div>
       <div class="tool"><h3>Logs and crash reports</h3><p>The service log records every change and why it failed. About MaTools opens it, and the logs folders, in one click.</p></div>
       <div class="tool"><h3>Servers that answer</h3><p>Each server's firewall rule covers its adapter, so broadcast requests such as DHCP get through, and the rule goes when the server stops.</p></div>
@@ -131,7 +132,7 @@
       <div class="tool"><h3>IP Scanner</h3><p>Find devices in a range: name, MAC, vendor and open ports. Open their web page, SSH or Remote Desktop.</p></div>
       <div class="tool"><h3>Ping &amp; Trace</h3><p>Continuous ping with loss and average, and traceroute.</p></div>
       <div class="tool"><h3>Port Check</h3><p>Test TCP and UDP ports on a device, and list this PC's listening ports.</p></div>
-      <div class="tool"><h3>File Server</h3><p>Serve and receive switch configs and firmware from a folder you choose, over TFTP, FTP or SFTP.</p></div>
+      <div class="tool"><h3>File Server</h3><p>Serve and receive switch configs and firmware from a folder you choose, over TFTP, FTP, SFTP or HTTP.</p></div>
       <div class="tool"><h3>Syslog</h3><p>Receive messages from devices, filter and search them, save them to files.</p></div>
       <div class="tool"><h3>Quick Actions</h3><p>Flush DNS, clear the ARP cache, reset the network stack, and firewall switches, including opening ports.</p></div>
       <div class="tool"><h3>Wake-on-LAN</h3><p>Wake saved devices with a click.</p></div>

@@ -1,5 +1,5 @@
 //! File Server: serves files from a root folder on one interface, by TFTP
-//! (UDP 69, here), FTP ([`ftp`]) or SFTP ([`sftp`]). Settings are saved in
+//! (UDP 69, here), FTP ([`ftp`]), SFTP ([`sftp`]) or HTTP ([`http`]). Settings are saved in
 //! the `tftp` document (it began as the TFTP Server).
 //!
 //! Every connection and transfer runs in a task owned by the server, so
@@ -16,6 +16,7 @@
 //! asks).
 
 mod ftp;
+mod http;
 mod sftp;
 
 use std::collections::VecDeque;
@@ -341,6 +342,15 @@ pub(crate) async fn start(service: &Service, caller: &Caller) -> Result<TftpStat
                 Box::pin(sftp::serve(listener, keys, serving)),
             )
         }
+        FileProtocol::Http => {
+            let listener = host
+                .bind_tcp(SocketAddr::from((address, port)))
+                .map_err(in_use)?;
+            (
+                vec![RuleProtocol::Tcp(port)],
+                Box::pin(http::serve(listener, serving)),
+            )
+        }
     };
     {
         let mut shared = service.tftp.lock();
@@ -443,7 +453,7 @@ impl Serving {
     }
 }
 
-/// Whether `user_name` and `password` may sign in to FTP or SFTP.
+/// Whether `user_name` and `password` may sign in to FTP, SFTP or HTTP.
 fn signs_in(settings: &TftpSettings, user_name: &str, password: &str) -> bool {
     settings.user_name.is_empty()
         || (user_name == settings.user_name && password == settings.password)
