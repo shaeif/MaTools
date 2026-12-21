@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MaTools link preview</title>
+    <!-- GitHub's link preview picture (1280×640): docs/assets/social-preview.png. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+        color: #fff;
+      }
+      body {
+        background:
+          radial-gradient(ellipse at 15% 0%, #3b6fd8 0%, transparent 55%),
+          radial-gradient(ellipse at 90% 100%, #7a3fd1 0%, transparent 55%),
+          linear-gradient(135deg, #0d1b3d 0%, #172b5c 60%, #24124a 100%);
+      }
+      .pitch {
+        position: absolute;
+        left: 56px;
+        top: 0;
+        bottom: 0;
+        width: 410px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .name {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 64px;
+        font-weight: 700;
+        letter-spacing: -1px;
+      }
+      .name img {
+        width: 64px;
+        height: 64px;
+      }
+      .lead {
+        margin: 14px 0 26px;
+        font-size: 27px;
+        line-height: 1.25;
+        color: #dbe6ff;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chips span {
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 17px;
+      }
+      .free {
+        margin-top: 28px;
+        font-size: 19px;
+        color: #a9bbe6;
+      }
+      iframe {
+        position: absolute;
+        border: 0;
+        top: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pitch">
+      <div class="name"><img src="/src-tauri/icons/128x128.png" alt="" onerror="this.remove()" />MaTools</div>
+      <div class="lead">The network technician's toolbox for Windows 11</div>
+      <div class="chips">
+        <span>DHCP Server</span><span>TFTP · FTP · SFTP · HTTP</span><span>IP Scanner</span
+        ><span>Syslog</span><span>LLDP / CDP</span><span>Ping &amp; Trace</span><span>iperf3</span>
+      </div>
+      <div class="free">Free and open source · github.com/shaeif/MaTools</div>
+    </div>
+    <iframe src="widget.html#/w/toolbox/large" style="left: 490px; width: 376px; height: 608px"></iframe>
+    <iframe src="widget.html#/w/tftp/large" style="left: 882px; width: 376px; height: 700px"></iframe>
+  </body>
+</html>

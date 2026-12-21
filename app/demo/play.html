@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MaTools demo desktop</title>
+    <!-- The real widgets on made-up data (src/demo/demo.ts), playing, laid out like
+         a desktop, for the README's animation and the link preview picture. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        background:
+          radial-gradient(ellipse at 20% 10%, #3b6fd8 0%, transparent 55%),
+          radial-gradient(ellipse at 85% 90%, #7a3fd1 0%, transparent 50%),
+          linear-gradient(135deg, #0d1b3d 0%, #172b5c 60%, #24124a 100%);
+      }
+      iframe {
+        position: absolute;
+        border: 0;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe id="scanner" src="widget.html?play#/w/scanner/large" style="left:24px;top:24px;width:376px;height:612px"></iframe>
+    <iframe id="tftp" src="widget.html?play#/w/tftp/large" style="left:416px;top:24px;width:376px;height:700px"></iframe>
+    <iframe id="neighbors" src="widget.html?play#/w/neighbors/large" style="left:808px;top:24px;width:424px;height:700px"></iframe>
+  </body>
+</html>
