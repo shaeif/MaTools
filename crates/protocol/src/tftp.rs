@@ -1,5 +1,5 @@
 //! File Server: serving files from a root folder on one interface, by TFTP,
-//! FTP or SFTP. Mirrored by `app/src/widgets/tftp/tftp.ts`.
+//! FTP, SFTP or HTTP. Mirrored by `app/src/widgets/tftp/tftp.ts`.
 //!
 //! It began as the TFTP Server, so its requests, events and types are still
 //! named `tftp`.
@@ -22,6 +22,8 @@ pub enum FileProtocol {
     Ftp,
     /// SSH on TCP 22.
     Sftp,
+    /// Web browsers and curl on TCP 80.
+    Http,
 }
 
 impl FileProtocol {
@@ -31,6 +33,7 @@ impl FileProtocol {
             FileProtocol::Tftp => 69,
             FileProtocol::Ftp => 21,
             FileProtocol::Sftp => 22,
+            FileProtocol::Http => 80,
         }
     }
 }
@@ -54,11 +57,12 @@ pub struct TftpSettings {
     pub allow_overwrite: bool,
     #[serde(default)]
     pub protocol: FileProtocol,
-    /// FTP and SFTP: the user name clients sign in with. Empty lets anyone
-    /// in, with any name and password (FTP's "anonymous").
+    /// FTP, SFTP and HTTP: the user name clients sign in with. Empty lets
+    /// anyone in, with any name and password (FTP's "anonymous").
     #[serde(default)]
     pub user_name: String,
-    /// FTP and SFTP: the password that goes with [`TftpSettings::user_name`].
+    /// FTP, SFTP and HTTP: the password that goes with
+    /// [`TftpSettings::user_name`].
     #[serde(default)]
     pub password: String,
 }

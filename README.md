@@ -1,7 +1,7 @@
 # MaTools – Windows 11 Network Toolbox
 
 Small desktop widgets for the everyday jobs of a network technician on Windows 11: change adapter
-addresses, run a quick DHCP, file (TFTP, FTP or SFTP) or syslog server, find devices, check
+addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check
 ports and see which switch port you're plugged into.
 
 Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
@@ -40,7 +40,7 @@ Open any tool from the **Network Toolbox** as its own widget.
 | IP Scanner | Find devices in a range: name, MAC, vendor and open ports. Open their web page, SSH or Remote Desktop. |
 | Ping & Trace | Continuous ping with loss and average, and traceroute. |
 | Port Check | Test TCP and UDP ports on a device, and list this PC's listening ports. |
-| File Server | Serve and receive configs and firmware from a folder you choose, over TFTP (UDP 69), FTP (TCP 21) or SFTP (TCP 22). Optional user name and password for FTP and SFTP. |
+| File Server | Serve and receive configs and firmware from a folder you choose, over TFTP (UDP 69), FTP (TCP 21), SFTP (TCP 22) or HTTP (TCP 80, for a browser or curl). Optional user name and password for FTP, SFTP and HTTP. |
 | Syslog | Receive messages from devices, filter and search them, save them to files. |
 | Quick Actions | Flush DNS, clear the ARP cache, reset the network stack, and switch firewall rules, including opening ports. |
 | Wake-on-LAN | Wake saved devices with a click. |
@@ -90,7 +90,7 @@ flowchart LR
   end
   A <-- "requests, replies, live events<br/>named pipe \\.\pipe\matools-service" --> S
   S --> N["Windows networking<br/>adapters, firewall, DNS, ICS"]
-  S --> D["Devices on your network<br/>DHCP, TFTP/FTP/SFTP, syslog,<br/>scans, pings, iperf3"]
+  S --> D["Devices on your network<br/>DHCP, TFTP/FTP/SFTP/HTTP, syslog,<br/>scans, pings, iperf3"]
 ```
 
 - **The MaTools Service** (`matools-service.exe`) is a Windows service that starts with the
