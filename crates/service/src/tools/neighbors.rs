@@ -179,6 +179,15 @@ pub(crate) async fn start(
     } else {
         None
     };
+    servers::before_opening(
+        service,
+        Server::Neighbors,
+        &Opening {
+            protocols: vec![RuleProtocol::Udp(mndp::PORT)],
+            interface: Some(adapter.name.clone()),
+        },
+    )
+    .await?;
     let local = SocketAddr::from((address.unwrap_or(Ipv4Addr::UNSPECIFIED), mndp::PORT));
     let (socket, note) = match service.host().bind_udp(local) {
         Ok(socket) => (Some(socket), None),

@@ -11,6 +11,9 @@ pub enum ServiceStatus {
         version: String,
         /// What this Windows account may have the service change.
         permission: Permission,
+        /// The app runs without the service: Windows asks before changes.
+        #[serde(rename = "inApp", skip_serializing_if = "std::ops::Not::not")]
+        in_app: bool,
     },
     NotRunning,
     /// The service speaks another protocol version: widgets block changes.
@@ -28,6 +31,7 @@ pub fn from_reply(reply: StatusReply, app_version: &str, app_protocol: u32) -> S
         ServiceStatus::Connected {
             version: reply.version,
             permission: reply.permission,
+            in_app: reply.in_app,
         }
     } else {
         ServiceStatus::VersionMismatch {
@@ -47,6 +51,7 @@ mod tests {
             protocol_version,
             uptime_seconds: 5,
             permission: Permission::NotApproved,
+            in_app: false,
         }
     }
 
@@ -57,6 +62,7 @@ mod tests {
             ServiceStatus::Connected {
                 version: "0.1.3".into(),
                 permission: Permission::NotApproved,
+                in_app: false,
             }
         );
     }
@@ -68,6 +74,16 @@ mod tests {
             serde_json::to_string(&status).unwrap(),
             r#"{"state":"connected","version":"0.2.11","permission":"not_approved"}"#
         );
+    }
+
+    #[test]
+    fn the_widgets_hear_that_the_app_runs_without_the_service() {
+        let reply = StatusReply {
+            in_app: true,
+            ..reply("0.2.13", 1)
+        };
+        let json = serde_json::to_value(from_reply(reply, "0.2.13", 1)).unwrap();
+        assert_eq!(json["inApp"], true);
     }
 
     #[test]

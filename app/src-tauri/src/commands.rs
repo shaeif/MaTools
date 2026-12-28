@@ -3,10 +3,11 @@
 //! return type matches the TypeScript type there. The widget window commands
 //! are in [`crate::widgets`].
 
-use matools_client::{Client, ClientError};
+use matools_client::ClientError;
 use matools_protocol::service::{Server, StatusReply};
-use matools_protocol::{DEFAULT_ENDPOINT, ErrorReply, PROTOCOL_VERSION, Reply, Request};
+use matools_protocol::{ErrorReply, PROTOCOL_VERSION, Reply, Request};
 
+use crate::engine;
 use crate::status::{self, ServiceStatus};
 
 #[tauri::command]
@@ -22,7 +23,7 @@ pub async fn service_status() -> ServiceStatus {
 }
 
 async fn ask_status() -> Result<StatusReply, ClientError> {
-    let mut client = Client::connect(DEFAULT_ENDPOINT).await?;
+    let mut client = engine::connect().await?;
     match client.request(Request::ServiceStatus).await? {
         Reply::ServiceStatus(status) => Ok(status),
         other => Err(ClientError::UnexpectedReply(Box::new(other))),
@@ -33,7 +34,7 @@ async fn ask_status() -> Result<StatusReply, ClientError> {
 #[tauri::command]
 pub async fn running_servers() -> Vec<Server> {
     let ask = async {
-        let mut client = Client::connect(DEFAULT_ENDPOINT).await?;
+        let mut client = engine::connect().await?;
         match client.request(Request::RunningServers).await? {
             Reply::RunningServers(reply) => Ok(reply.running),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
@@ -101,9 +102,7 @@ pub async fn approve_account() -> &'static str {
 /// or `not_running` / `failed` when it could not be asked.
 #[tauri::command]
 pub async fn service_request(request: Request) -> Result<serde_json::Value, ErrorReply> {
-    let mut client = Client::connect(DEFAULT_ENDPOINT)
-        .await
-        .map_err(request_failed)?;
+    let mut client = engine::connect().await.map_err(request_failed)?;
     let reply = client.request(request).await.map_err(request_failed)?;
     Ok(reply_data(&reply))
 }
@@ -174,11 +173,11 @@ mod tests {
             std::fs::write(folder.join(name), "").unwrap();
         }
 
-        let newest = newest_service_log(&folder);
+        let newest = newest_log(&folder, "service.");
         std::fs::remove_dir_all(&folder).unwrap();
 
         assert_eq!(newest, Some(folder.join("service.2026-12-05.log")));
-        assert_eq!(newest_service_log(&folder), None);
+        assert_eq!(newest_log(&folder, "service."), None);
     }
 
     #[test]
@@ -313,11 +312,17 @@ pub fn log_ui_error(window: tauri::WebviewWindow, message: String) {
 /// it has none yet. Signed-in users can read the log; the service writes it.
 #[tauri::command]
 pub fn open_service_log() -> Result<(), String> {
-    let folder = matools_logging::log_dir(matools_logging::Program::Service);
-    let (program, path) = match newest_service_log(&folder) {
+    // Without the service, the app's log has what it would have written.
+    let (writer, prefix) = if engine::in_app() {
+        (matools_logging::Program::App, "app.")
+    } else {
+        (matools_logging::Program::Service, "service.")
+    };
+    let folder = matools_logging::log_dir(writer);
+    let (program, path) = match newest_log(&folder, prefix) {
         Some(log) => ("notepad.exe", log),
         None if folder.is_dir() => ("explorer.exe", folder),
-        None => return Err("the MaTools Service has no logs yet".into()),
+        None => return Err("there are no logs yet".into()),
     };
     std::process::Command::new(program)
         .arg(path)
@@ -346,8 +351,8 @@ pub fn open_log_folder(program: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// The newest `service.YYYY-MM-DD.log` in `folder`: the names sort by date.
-fn newest_service_log(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+/// The newest `<prefix>YYYY-MM-DD.log` in `folder`: the names sort by date.
+fn newest_log(folder: &std::path::Path, prefix: &str) -> Option<std::path::PathBuf> {
     std::fs::read_dir(folder)
         .ok()?
         .flatten()
@@ -355,7 +360,7 @@ fn newest_service_log(folder: &std::path::Path) -> Option<std::path::PathBuf> {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("service.") && name.ends_with(".log"))
+                .is_some_and(|name| name.starts_with(prefix) && name.ends_with(".log"))
         })
         .max()
 }

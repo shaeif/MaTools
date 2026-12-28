@@ -1,0 +1,262 @@
+/* Shared by the Routing widget's three tabs. */
+.routing {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.routing .tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--ctrl-border);
+}
+.routing .tabs button {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.routing .tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.routing .panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.routing .bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.routing .grow {
+  flex: 1;
+  min-width: 0;
+}
+.routing .caption {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--sub);
+}
+.routing select,
+.routing input:not([type='checkbox']) {
+  width: 100%;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--ctrl-border);
+  border-bottom-color: var(--ctrl-line);
+  border-radius: 4px;
+  background: var(--ctrl);
+  color: var(--text);
+  font: inherit;
+}
+.routing input.grow {
+  width: auto;
+}
+.routing select option {
+  background: var(--card);
+  color: var(--text);
+}
+.routing select.narrow {
+  width: 110px;
+  flex: none;
+}
+.routing input.short {
+  width: 84px;
+}
+.routing .mono,
+.routing input.mono {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+}
+.routing .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  flex: none;
+}
+.routing .check input {
+  accent-color: var(--accent);
+}
+.routing .bar .check.grow {
+  flex: 1;
+}
+.routing .primary,
+.routing .button {
+  height: 30px;
+  flex: none;
+  padding: 0 12px;
+  border: 1px solid var(--ctrl-border);
+  border-radius: 4px;
+  background: var(--ctrl);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.routing .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.routing button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.routing .form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--ctrl-border);
+  border-radius: 6px;
+  flex: none;
+}
+.routing .fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.routing .fields .wide {
+  grid-column: span 2;
+}
+.routing fieldset {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.routing .inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.routing .list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.routing table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.routing th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: var(--card);
+  color: var(--sub);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+.routing td {
+  height: 32px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.routing tbody tr:nth-child(odd) {
+  background: var(--row-alt);
+}
+.routing tr.ask td {
+  padding: 8px;
+  background: var(--soft);
+  white-space: normal;
+}
+.routing .ask .bar {
+  align-items: center;
+}
+.routing .strong {
+  font-weight: 600;
+}
+.routing .cut {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.routing .actions {
+  text-align: right;
+}
+.routing .link {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.routing .link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.routing .link.danger {
+  color: var(--danger);
+}
+.routing .switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--ctrl-line);
+  border-radius: 9px;
+  background: var(--ctrl);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.routing .switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.routing .switch[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.routing .switch[aria-checked='true'] span {
+  left: 19px;
+  background: var(--on-accent);
+}
+.routing .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.routing p {
+  margin: 0;
+}
+.routing .quiet {
+  color: var(--sub);
+}
+.routing .note {
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--accent-text);
+  font-size: 12px;
+}
+.routing .problem {
+  color: var(--danger);
+  font-size: 12px;
+}

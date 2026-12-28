@@ -68,31 +68,23 @@ pub(crate) async fn save(service: &Service, request: SaveRequest) -> Result<Save
     let host = service.host_handle();
     let backup = before.clone();
     let written = after.clone();
-    blocking(move || {
-        host.back_up_hosts(&backup)?;
-        host.write_hosts(&written)
-    })
-    .await
-    .map_err(|error| ErrorReply {
-        code: if error.kind() == io::ErrorKind::PermissionDenied {
-            "not_allowed".into()
-        } else {
-            "write_failed".into()
-        },
-        detail: error.to_string(),
-    })?;
+    let flush = request.flush_dns;
+    let dns_flushed = blocking(move || host.save_hosts(&backup, &written, flush))
+        .await
+        .map_err(|error| ErrorReply {
+            code: if error.kind() == io::ErrorKind::PermissionDenied {
+                "not_allowed".into()
+            } else {
+                "write_failed".into()
+            },
+            detail: error.to_string(),
+        })?;
     tracing::info!(
         added = request.entries.iter().filter(|e| e.line.is_none()).count(),
         removed = removed.len(),
         "saved the hosts file"
     );
 
-    let dns_flushed = if request.flush_dns {
-        let host = service.host_handle();
-        Some(blocking(move || host.flush_dns()).await.is_ok())
-    } else {
-        None
-    };
     Ok(SaveReply {
         state: describe(&after),
         backup: BACKUP_NAME.into(),

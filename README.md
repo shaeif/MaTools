@@ -67,6 +67,7 @@ Open any tool from the **Network Toolbox** as its own widget.
 | Speed Test | iperf3 client and server. |
 | Internet Sharing | Share one adapter's internet connection with another. |
 | Neighbors | Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP. |
+| Routing | View, add, edit and delete IPv4 routes, turn forwarding on per adapter, and manage Windows Firewall rules. |
 
 The Toolbox also has the **Allow ping** switch: whether this PC answers pings, per network
 profile (domain, private, public) and for IPv6.
@@ -84,8 +85,8 @@ profile (domain, private, public) and for IPv6.
 - **Restore at sign-in** (on by default) reopens your widgets where you left them when you
   sign in to Windows.
 - **Light or dark** follows Windows, with your Windows accent colour.
-- **About MaTools** shows the version, project pages, licence and credits, and opens the log
-  files.
+- **About MaTools** shows the version, the connection to the service, project pages,
+  licence and credits, and opens the log files.
 
 ## How MaTools works
 

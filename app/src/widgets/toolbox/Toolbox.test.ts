@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { FakeServiceClient } from '../../lib/service/fake-client';
 import { renderWidgetWindow } from '../../test/render-widget';
@@ -29,12 +29,14 @@ describe('Toolbox', () => {
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
-  it('shows the service version when connected', async () => {
+  it('leaves the service connection to About MaTools', async () => {
     const service = new FakeServiceClient({ state: 'connected', version: '1.2.3' });
 
     renderWidgetWindow(tools.toolbox, 'large', { service });
 
-    expect(await screen.findByText('Connected to MaTools Service v1.2.3')).toBeInTheDocument();
+    await waitFor(() => expect(service.statusRequests).toBeGreaterThan(0));
+    expect(screen.queryByText(/MaTools Service/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'About MaTools' })).toBeInTheDocument();
   });
 
   it('says the service is not running when it cannot connect', async () => {
@@ -68,7 +70,18 @@ describe('Toolbox', () => {
       'Speed Test',
       'Internet Sharing',
       'Neighbors CDP/LLDP',
+      'Routing',
     ]);
+  });
+
+  it('leaves Internet Sharing out without the service', async () => {
+    const service = new FakeServiceClient({ state: 'connected', version: '1.0.0', inApp: true });
+    renderWidgetWindow(tools.toolbox, 'large', { service });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Internet Sharing' })).toBeNull(),
+    );
+    expect(screen.getByRole('button', { name: 'Routing' })).toBeInTheDocument();
   });
 
   it("opens a built tool's large widget", async () => {

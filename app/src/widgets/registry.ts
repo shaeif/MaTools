@@ -26,6 +26,8 @@ import PortCheck from './ports/PortCheck.svelte';
 import PortsIcon from './ports/PortsIcon.svelte';
 import QuickActions from './quick/QuickActions.svelte';
 import QuickIcon from './quick/QuickIcon.svelte';
+import Routing from './routing/Routing.svelte';
+import RoutingIcon from './routing/RoutingIcon.svelte';
 import IpScanner from './scanner/IpScanner.svelte';
 import ScannerIcon from './scanner/ScannerIcon.svelte';
 import SubnetCalc from './subnet/SubnetCalc.svelte';
@@ -178,6 +180,14 @@ export const tools: Record<string, Tool> = {
     approval: 'all',
     sizes: { large: { component: InternetSharing, width: 424, height: 500 } },
   },
+  routing: {
+    id: 'routing',
+    title: text.routing.title,
+    label: text.routing.widgetLabel,
+    icon: RoutingIcon,
+    approval: 'all',
+    sizes: { large: { component: Routing, width: 680, height: 600 } },
+  },
   neighbors: {
     id: 'neighbors',
     title: text.neighbors.title,
@@ -217,7 +227,7 @@ export const tools: Record<string, Tool> = {
     label: text.about.widgetLabel,
     icon: AboutIcon,
     offline: true,
-    sizes: { large: { component: About, width: 376, height: 540 } },
+    sizes: { large: { component: About, width: 376, height: 590 } },
   },
   syslog: {
     id: 'syslog',

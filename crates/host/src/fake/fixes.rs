@@ -29,7 +29,17 @@ impl FakeHost {
         self.state().fixes.clone()
     }
 
+    /// The user answers No to Windows' prompt from now on: every change
+    /// that checks for failures ends with that.
+    pub fn set_declining(&self, declining: bool) {
+        self.state().declining = declining;
+    }
+
     pub(super) fn fails(&self, operation: &str) -> io::Result<()> {
+        let reads = ["windows_firewall_rules", "routes"];
+        if self.state().declining && !reads.contains(&operation) {
+            return Err(crate::elevation::declined());
+        }
         if self.state().failing.iter().any(|f| f == operation) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,

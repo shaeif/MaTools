@@ -11,6 +11,7 @@
 
 pub mod adapters;
 pub mod clock;
+pub mod elevation;
 pub mod files;
 pub mod firewall;
 pub mod fixes;
@@ -19,6 +20,7 @@ pub mod hosts_file;
 pub mod iperf;
 pub mod listeners;
 pub mod probes;
+pub mod routing;
 pub mod sharing;
 pub mod sockets;
 pub mod storage;
@@ -41,6 +43,7 @@ pub use hosts_file::HostsFile;
 pub use iperf::Iperf;
 pub use listeners::Listeners;
 pub use probes::Probes;
+pub use routing::Routing;
 pub use sharing::Sharing;
 pub use sockets::Sockets;
 pub use storage::Storage;
@@ -62,6 +65,7 @@ pub trait Host:
     + Iperf
     + Listeners
     + Probes
+    + Routing
     + Sharing
     + Sockets
     + Storage
@@ -84,6 +88,7 @@ impl<T> Host for T where
         + Iperf
         + Listeners
         + Probes
+        + Routing
         + Sharing
         + Sockets
         + Storage

@@ -22,6 +22,7 @@ async fn status_reports_the_service_version_and_protocol_version() {
             protocol_version: PROTOCOL_VERSION,
             uptime_seconds: 0,
             permission: Permission::Administrator,
+            in_app: false,
         }))
     );
 }

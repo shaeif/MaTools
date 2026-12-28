@@ -423,6 +423,10 @@ impl crate::Users for FakeHost {
             .then(|| crate::User::named(sid))
     }
 
+    fn asks_permission(&self) -> bool {
+        self.asks()
+    }
+
     fn rights(&self, user: &crate::User) -> crate::Rights {
         self.store()
             .rights

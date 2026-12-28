@@ -121,4 +121,11 @@ pub trait Users {
     /// What this user's account may have the service change. Looked up on
     /// each call, so an approval counts at once, without signing in again.
     fn rights(&self, user: &User) -> Rights;
+
+    /// Whether Windows asks the user before every change (MaTools without
+    /// its service, ADR 0007). Then changes nobody asked for, such as
+    /// tidying up firewall rules, are left out: each would show a prompt.
+    fn asks_permission(&self) -> bool {
+        false
+    }
 }

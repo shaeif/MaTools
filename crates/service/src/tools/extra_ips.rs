@@ -100,13 +100,9 @@ async fn remove_all(
     let host = service.host_handle();
     let id = adapter.id.clone();
     let removing = addresses.clone();
-    blocking(move || {
-        removing
-            .iter()
-            .try_for_each(|&address| host.remove_ipv4_address(&id, address))
-    })
-    .await
-    .map_err(|error| adapter_failed("change_failed", &adapter.id, error))?;
+    blocking(move || host.remove_ipv4_addresses(&id, &removing))
+        .await
+        .map_err(|error| adapter_failed("change_failed", &adapter.id, error))?;
     tracing::info!(adapter = %adapter.name, ?addresses, "extra addresses removed");
     Ok(())
 }
