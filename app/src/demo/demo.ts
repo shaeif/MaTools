@@ -188,6 +188,8 @@ function demoService(): FakeServiceClient {
   const service = new FakeServiceClient({
     state: 'connected',
     version: '0.2.13',
+    // ?store: as the Microsoft Store version, which has no service.
+    inApp: new URLSearchParams(location.search).has('store'),
     permission: 'administrator',
   });
   service.setServerRunning('dhcp', true);
