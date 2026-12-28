@@ -15,9 +15,8 @@ this folder. See `../STORE.md` for how the Store version differs.
 - Category: Developer tools (subcategory Networking, if offered); otherwise Utilities & tools
 - Privacy policy URL: https://github.com/shaeif/MaTools/blob/main/PRIVACY.md
 - Website: https://shaeif.github.io/MaTools/
-- Support contact info: https://github.com/shaeif/MaTools/issues
-- Product declarations: leave all unticked (no purchases; not installable to
-  other drives, because of the packaged service; Npcap is optional, so
+- Support contact info: shaeifaj@gmail.com
+- Product declarations: leave all unticked (no purchases; Npcap is optional, so
   "depends on non-Microsoft drivers" doesn't apply)
 - System requirements: Minimum: x64 processor. Recommended: none
 
@@ -43,13 +42,16 @@ MaTools is a set of small desktop widgets for the everyday jobs of a network tec
 
 Change an adapter between DHCP and a fixed address, run a quick DHCP, file (TFTP, FTP, SFTP) or syslog server, scan for devices, check ports, ping and traceroute, test speed with iperf3, and see which switch and port you are plugged into with CDP, LLDP, EDP, FDP, SONMP and MNDP.
 
-A background service, the MaTools Service, makes the network changes, so the widgets never run as administrator and never show a UAC prompt for each change. The service only answers the MaTools app, and the folders its file and syslog servers use are opened with your own Windows rights.
+See this PC's routes in one table and add, edit or delete them, turn forwarding on for each adapter, and manage Windows Firewall rules, all without a command line.
+
+MaTools runs with your normal rights. When a change needs administrator rights, Windows asks you first, once for that change.
 
 MaTools is free and open source under the GNU GPL v3. No accounts, no analytics, no telemetry: it sends nothing to its developer.
 
 Notes:
 - The Neighbors tool (CDP/LLDP) needs Npcap, installed separately.
-- If you installed MaTools from its website, uninstall that copy first: both use the same background service.
+- Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
+- Internet Sharing is only in the version from the MaTools website.
 
 **What's new in this version:** First release in the Microsoft Store.
 
@@ -63,7 +65,7 @@ Notes:
 7. Speed Test with iperf3 (client and server), live Traffic per adapter, Wi-Fi channels
 8. Neighbors: which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP
 9. Quick Actions: flush DNS, clear the ARP cache, reset the network stack, open firewall ports
-10. Subnet Calc, Wake-on-LAN, Extra IPs, Hosts File editor and Internet Sharing
+10. Routing: view, add, edit and delete routes, turn on forwarding and manage firewall rules; plus Subnet Calc, Wake-on-LAN, Extra IPs and a Hosts File editor
 11. Light and dark themes that follow Windows and its accent colour
 12. Free and open source: no accounts, no analytics, no telemetry
 
@@ -85,34 +87,23 @@ Notes:
 
 ## Submission options
 
-The first submission (0.2.10) failed certification on 21 Dec 2026 under
-policy 10.6.3: Microsoft wanted more about packagedServices and
-localSystemServices. The point-by-point answer is
-[SERVICE-REVIEW.md](SERVICE-REVIEW.md); 0.2.11 was resubmitted the same day
-with the text below.
+0.2.10 and 0.2.11 failed certification (21 and 27 December 2026, policy 10.6.3):
+Microsoft refused `packagedServices` and `localSystemServices`. From 0.2.13 the
+Store version has no service and doesn't ask for them; see
+[SERVICE-REVIEW.md](SERVICE-REVIEW.md).
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-Resubmission after the certification report of 21 Dec 2026 (policy 10.6.3, packagedServices and localSystemServices). MaTools 0.2.11 adds new information and changes:
+MaTools 0.2.13 answers the certification report of 27 Dec 2026 (policy 10.6.3) by removing what was refused. The package no longer contains a Windows service and no longer declares packagedServices or localSystemServices. runFullTrust is the only restricted capability.
 
-1) Administrator authorization: the service carries out changes only for accounts in Administrators (also when not elevated) or in Windows' Network Configuration Operators group. Other accounts keep the read-only tools; the tools that change the PC show "This Windows account can't change the PC yet" with an "Approve…" button, which runs Windows' own net localgroup command through the UAC prompt. MaTools never sees credentials.
-2) Clean stop and uninstall: when the service stops (update, uninstall, shutdown) it stops its servers and removes every MaTools firewall rule; rules the user kept come back when it starts. Uninstalling leaves no rule behind.
-3) Failure recovery: the service restarts after 5 s, 30 s and 60 s if it fails.
+How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 
-Point-by-point answers to the report (LocalSystem necessity and APIs, IPC security, network and filesystem safeguards, lifecycle, migration from the website version, Npcap, source, privacy): https://github.com/shaeif/MaTools/blob/main/packaging/msix/store/SERVICE-REVIEW.md (source: tag v0.2.11).
+Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. Neighbor Discovery (CDP/LLDP) needs Npcap, which is optional and not included.
 
-Testing: MaTools needs no account or sign-in. After installing, open MaTools from Start: the Network Toolbox shows "Connected to MaTools Service". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, and IP Config (lists the adapters). Tools that change settings (applying in IP Config, DHCP Server, Internet Sharing, Extra IPs) act only on the adapter you pick, so please use a test adapter. Neighbor Discovery (CDP/LLDP) needs Npcap, which is optional and not included.
+Support contact: shaeifaj@gmail.com. Website: https://shaeif.github.io/MaTools/. Source: https://github.com/shaeif/MaTools.
 
 **Restricted capabilities** (one answer each, up to 500 characters):
 
 *runFullTrust:*
 
-MaTools is a free, open-source network toolbox for network technicians (GPL-3.0, source: https://github.com/shaeif/MaTools). Its desktop app is a Win32 app (Tauri with WebView2) that shows small widgets such as IP Config, Ping and Subnet Calc. It runs as an ordinary full-trust desktop app with the user's normal rights, never as administrator. It reads adapter information through the standard Windows networking APIs and talks only to its own packaged MaTools Service.
-
-*packagedServices:*
-
-The packaged MaTools Service makes the network changes a technician asks for in the app (IP/DNS settings, DHCP/TFTP/FTP/SFTP/syslog servers and their firewall rules, ICS, hosts file) and keeps servers running with no one signed in. New in 0.2.11: changes only for Administrators or Network Configuration Operators; servers stop and rules go when it stops; restart on failure. Full answers to the 21 Dec report: https://github.com/shaeif/MaTools/blob/main/packaging/msix/store/SERVICE-REVIEW.md
-
-*localSystemServices:*
-
-LocalSystem: netsh IP changes, firewall rules, ICS, hosts file and Wi-Fi key need it; LocalService/NetworkService can't, and per-change UAC can't keep servers running. IPC: local pipe, remote clients rejected, only MaTools exes from its package, caller known by impersonation, changes only for admin/approved accounts. Files only as that user, never system folders. Npcap not bundled. Details: https://github.com/shaeif/MaTools/blob/main/packaging/msix/store/SERVICE-REVIEW.md
+MaTools is a free, open-source network toolbox (GPL-3.0, https://github.com/shaeif/MaTools). It is a Win32 desktop app (Tauri with WebView2) that shows small widgets such as IP Config, Ping and Routing. It needs full trust to read adapters, routes and firewall rules through the Win32 networking APIs and to open sockets for its servers. It runs with the user's normal rights; Windows' own UAC prompt appears before each change that needs administrator rights.

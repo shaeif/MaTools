@@ -28,11 +28,12 @@ use windows::Win32::System::Registry::{
 };
 use windows::core::{HSTRING, PWSTR};
 
-use super::WindowsHost;
+use super::{WindowsHost, elevated};
 use crate::Adapters;
 use crate::adapters::{
     Adapter, AddressSettings, ByteCounters, DnsSettings, Ipv4Interface, Ipv4Settings, LinkStatus,
 };
+use crate::elevation::{Script, quote};
 
 impl Adapters for WindowsHost {
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
@@ -43,95 +44,70 @@ impl Adapters for WindowsHost {
 
     fn set_ipv4(&self, adapter_id: &str, settings: &Ipv4Settings) -> io::Result<()> {
         let found = find(adapter_id)?;
-        let name = format!("name={}", found.index);
-        match settings.address {
-            // netsh fails if DHCP is already on, and then leaves any static
-            // address in place: remove those so only DHCP's remain.
-            AddressSettings::Dhcp if found.dhcp => {
-                for address in manual_addresses(adapter_id)? {
-                    netsh(&["delete", "address", &name, &format!("address={address}")])?;
-                }
+        let manual = if found.dhcp {
+            manual_addresses(adapter_id)?
+        } else {
+            Vec::new()
+        };
+        let fixed = matches!(settings.address, AddressSettings::Static { .. });
+        let address = address_commands(&found, &manual, settings.address);
+        let dns = dns_commands(&found, &settings.dns);
+        if self.asks {
+            let mut script = Script::new();
+            netsh_steps(&mut script, &address);
+            if fixed {
+                script.step("turning DHCP off", dhcp_off_step(adapter_id));
             }
-            AddressSettings::Dhcp => netsh(&["set", "address", &name, "source=dhcp"])?,
-            AddressSettings::Static { address, gateway } => {
-                let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
-                let gateway = gateway.map_or("none".to_string(), |g| g.to_string());
-                netsh(&[
-                    "set",
-                    "address",
-                    &name,
-                    "source=static",
-                    &format!("address={}", address.address),
-                    &format!("mask={mask}"),
-                    &format!("gateway={gateway}"),
-                ])?;
-                // With no link, netsh saves the address but leaves DHCP on,
-                // so the adapter ends up with both. Set-NetIPInterface says
-                // it worked but changes nothing then; only TCP/IP's own
-                // setting does, which it picks up at once.
-                if find(adapter_id)?.dhcp {
-                    dhcp_off(adapter_id)?;
-                    if !dhcp_went_off(adapter_id)? {
-                        return Err(io::Error::other(
-                            "Windows kept DHCP on for this adapter after the static address was saved",
-                        ));
-                    }
-                }
+            netsh_steps(&mut script, &dns);
+            elevated::run(&script)?;
+            if fixed && !dhcp_went_off(adapter_id)? {
+                return Err(kept_dhcp());
+            }
+            return Ok(());
+        }
+        address.iter().try_for_each(|command| netsh(command))?;
+        // With no link, netsh saves the address but leaves DHCP on, so the
+        // adapter ends up with both. Set-NetIPInterface says it worked but
+        // changes nothing then; only TCP/IP's own setting does, which it
+        // picks up at once.
+        if fixed && find(adapter_id)?.dhcp {
+            dhcp_off(adapter_id)?;
+            if !dhcp_went_off(adapter_id)? {
+                return Err(kept_dhcp());
             }
         }
-        match &settings.dns {
-            DnsSettings::Automatic => netsh(&["set", "dnsservers", &name, "source=dhcp"]),
-            DnsSettings::Manual(servers) => {
-                let Some((first, rest)) = servers.split_first() else {
-                    return netsh(&["set", "dnsservers", &name, "source=static", "address=none"]);
-                };
-                netsh(&[
-                    "set",
-                    "dnsservers",
-                    &name,
-                    "source=static",
-                    &format!("address={first}"),
-                    "register=primary",
-                    "validate=no",
-                ])?;
-                for (position, server) in rest.iter().enumerate() {
-                    netsh(&[
-                        "add",
-                        "dnsservers",
-                        &name,
-                        &format!("address={server}"),
-                        &format!("index={}", position + 2),
-                        "validate=no",
-                    ])?;
-                }
-                Ok(())
-            }
-        }
+        dns.iter().try_for_each(|command| netsh(command))
     }
 
     fn add_ipv4_address(&self, adapter_id: &str, address: Ipv4Interface) -> io::Result<()> {
         let found = find(adapter_id)?;
         let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
-        netsh(&[
+        self.netsh(&[command(&[
             "add",
             "address",
             &format!("name={}", found.index),
             &format!("address={}", address.address),
             &format!("mask={mask}"),
-        ])
+        ])])
     }
 
     fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()> {
+        self.remove_ipv4_addresses(adapter_id, &[address])
+    }
+
+    fn remove_ipv4_addresses(&self, adapter_id: &str, addresses: &[Ipv4Addr]) -> io::Result<()> {
         let found = find(adapter_id)?;
-        netsh(&[
-            "delete",
-            "address",
-            &format!("name={}", found.index),
-            &format!("address={address}"),
-        ])
+        let commands: Vec<_> = addresses
+            .iter()
+            .map(|address| delete_address(found.index, *address))
+            .collect();
+        self.netsh(&commands)
     }
 
     fn release_lease(&self, adapter_id: &str) -> io::Result<()> {
+        if self.asks {
+            return lease_script(adapter_id, &["ReleaseDHCPLease"]);
+        }
         let entry = interface_entry(adapter_id)?;
         // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
         let result = unsafe { IpReleaseAddress(&entry) };
@@ -139,10 +115,26 @@ impl Adapters for WindowsHost {
     }
 
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()> {
+        if self.asks {
+            return lease_script(adapter_id, &["RenewDHCPLease"]);
+        }
         let entry = interface_entry(adapter_id)?;
         // SAFETY: `entry` is a full index map entry from GetInterfaceInfo.
         let result = unsafe { IpRenewAddress(&entry) };
         win32(result)
+    }
+
+    fn new_leases(&self, adapter_ids: &[String]) -> Vec<io::Result<()>> {
+        if !self.asks {
+            return adapter_ids
+                .iter()
+                .map(|id| {
+                    self.release_lease(id)?;
+                    self.renew_lease(id)
+                })
+                .collect();
+        }
+        new_leases_asking(adapter_ids)
     }
 
     fn byte_counters(&self) -> io::Result<Vec<ByteCounters>> {
@@ -225,6 +217,11 @@ pub(super) fn find(adapter_id: &str) -> io::Result<Found> {
     found.ok_or_else(|| not_found(adapter_id))
 }
 
+/// The adapter's number in Windows' route table.
+pub(super) fn index_of(adapter_id: &str) -> io::Result<u32> {
+    find(adapter_id).map(|found| found.index)
+}
+
 fn not_found(adapter_id: &str) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("no adapter {adapter_id}"))
 }
@@ -291,8 +288,189 @@ fn win32(result: u32) -> io::Result<()> {
     }
 }
 
+/// Arguments for one `netsh interface ipv4`.
+pub(super) type NetshCommand = Vec<String>;
+
+pub(super) fn command(arguments: &[&str]) -> NetshCommand {
+    arguments.iter().map(|a| (*a).to_owned()).collect()
+}
+
+impl WindowsHost {
+    /// Runs `netsh interface ipv4` with each of `commands`, in order; as
+    /// administrator after one prompt where Windows asks.
+    pub(super) fn netsh(&self, commands: &[NetshCommand]) -> io::Result<()> {
+        if !self.asks {
+            return commands.iter().try_for_each(|command| netsh(command));
+        }
+        let mut script = Script::new();
+        netsh_steps(&mut script, commands);
+        elevated::run(&script)
+    }
+}
+
+pub(super) fn netsh_steps(script: &mut Script, commands: &[NetshCommand]) {
+    for command in commands {
+        let mut arguments = vec!["interface".to_owned(), "ipv4".to_owned()];
+        arguments.extend(command.iter().cloned());
+        script.run("netsh", &arguments);
+    }
+}
+
+fn delete_address(index: u32, address: Ipv4Addr) -> NetshCommand {
+    command(&[
+        "delete",
+        "address",
+        &format!("name={index}"),
+        &format!("address={address}"),
+    ])
+}
+
+/// The commands that give an adapter this address. `manual` holds the
+/// addresses typed in for an adapter that is on DHCP already.
+fn address_commands(
+    found: &Found,
+    manual: &[Ipv4Addr],
+    address: AddressSettings,
+) -> Vec<NetshCommand> {
+    let name = format!("name={}", found.index);
+    match address {
+        // netsh fails if DHCP is already on, and then leaves any static
+        // address in place: remove those so only DHCP's remain.
+        AddressSettings::Dhcp if found.dhcp => manual
+            .iter()
+            .map(|address| delete_address(found.index, *address))
+            .collect(),
+        AddressSettings::Dhcp => vec![command(&["set", "address", &name, "source=dhcp"])],
+        AddressSettings::Static { address, gateway } => {
+            let mask = matools_netlogic::subnet::mask_from_prefix(address.prefix);
+            let gateway = gateway.map_or("none".to_string(), |g| g.to_string());
+            vec![command(&[
+                "set",
+                "address",
+                &name,
+                "source=static",
+                &format!("address={}", address.address),
+                &format!("mask={mask}"),
+                &format!("gateway={gateway}"),
+            ])]
+        }
+    }
+}
+
+fn dns_commands(found: &Found, dns: &DnsSettings) -> Vec<NetshCommand> {
+    let name = format!("name={}", found.index);
+    let servers = match dns {
+        DnsSettings::Automatic => {
+            return vec![command(&["set", "dnsservers", &name, "source=dhcp"])];
+        }
+        DnsSettings::Manual(servers) => servers,
+    };
+    let Some((first, rest)) = servers.split_first() else {
+        return vec![command(&[
+            "set",
+            "dnsservers",
+            &name,
+            "source=static",
+            "address=none",
+        ])];
+    };
+    let mut commands = vec![command(&[
+        "set",
+        "dnsservers",
+        &name,
+        "source=static",
+        &format!("address={first}"),
+        "register=primary",
+        "validate=no",
+    ])];
+    commands.extend(rest.iter().enumerate().map(|(position, server)| {
+        command(&[
+            "add",
+            "dnsservers",
+            &name,
+            &format!("address={server}"),
+            &format!("index={}", position + 2),
+            "validate=no",
+        ])
+    }));
+    commands
+}
+
+fn kept_dhcp() -> io::Error {
+    io::Error::other("Windows kept DHCP on for this adapter after the static address was saved")
+}
+
+/// PowerShell for what [`dhcp_off`] does, where it is still needed.
+fn dhcp_off_step(adapter_id: &str) -> String {
+    format!(
+        "$k=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey({},$true);\
+         if($k.GetValue('EnableDHCP',0) -ne 0)\
+         {{$k.SetValue('EnableDHCP',0,[Microsoft.Win32.RegistryValueKind]::DWord)}};$k.Close()",
+        quote(&interface_key(adapter_id).to_string())
+    )
+}
+
+/// PowerShell that has Windows release or renew an adapter's lease
+/// (`methods` of its Win32_NetworkAdapterConfiguration).
+fn lease_step(adapter_id: &str, methods: &[&str]) -> String {
+    let query = format!(
+        "select * from Win32_NetworkAdapterConfiguration where SettingID='{}'",
+        adapter_id.replace(['\'', '\\'], "")
+    );
+    let calls: String = methods
+        .iter()
+        .map(|method| {
+            // 1: done, but only complete after a restart.
+            format!("$v=$c.InvokeMethod('{method}',[object[]]@());if($v -gt 1){{throw 'failed'}};")
+        })
+        .collect();
+    format!(
+        "$s=[System.Management.ManagementObjectSearcher]::new({});$n=0;\
+         foreach($c in $s.Get()){{$n++;{calls}}};if($n -ne 1){{throw 'no adapter'}}",
+        quote(&query)
+    )
+}
+
+fn lease_script(adapter_id: &str, methods: &[&str]) -> io::Result<()> {
+    find(adapter_id)?;
+    let mut script = Script::new();
+    script.step("the DHCP lease", lease_step(adapter_id, methods));
+    elevated::run(&script)
+}
+
+/// New leases for several adapters with one prompt: `$bad` collects a bit
+/// for each adapter that failed, passed back in the exit code.
+fn new_leases_asking(adapter_ids: &[String]) -> Vec<io::Result<()>> {
+    const FAILED: u32 = 0x1000_0000;
+    let mut code = String::from("$bad=0");
+    for (index, id) in adapter_ids.iter().enumerate().take(28) {
+        code.push_str(&format!(
+            ";try{{{}}}catch{{$bad=$bad -bor {}}}",
+            lease_step(id, &["ReleaseDHCPLease", "RenewDHCPLease"]),
+            1u32 << index
+        ));
+    }
+    code.push_str(&format!(";if($bad -ne 0){{exit ({FAILED}+$bad)}}"));
+    let mut script = Script::new();
+    script.step("the DHCP leases", code);
+    let result = elevated::run_for_code(&script);
+    (0..adapter_ids.len())
+        .map(|index| match &result {
+            Ok(code) if *code & FAILED != 0 && index < 28 => {
+                if code & (1 << index) == 0 {
+                    Ok(())
+                } else {
+                    Err(io::Error::other("no new lease"))
+                }
+            }
+            Ok(code) => script.outcome(*code),
+            Err(error) => Err(io::Error::new(error.kind(), error.to_string())),
+        })
+        .collect()
+}
+
 /// Runs `netsh interface ipv4 <arguments>` without a console window.
-fn netsh(arguments: &[&str]) -> io::Result<()> {
+fn netsh(arguments: &[String]) -> io::Result<()> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = Command::new(super::system_tool("netsh"))
         .args(["interface", "ipv4"])
@@ -513,4 +691,35 @@ fn has_typed_dns(adapter_id: &str) -> bool {
             .iter()
             .take_while(|&&c| c != 0)
             .any(|&c| !char::from_u32(u32::from(c)).is_some_and(char::is_whitespace))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scripts that can't be tried without changing the PC's network:
+    /// PowerShell at least takes them, and they find the adapter.
+    #[test]
+    fn the_scripts_for_leases_and_addresses_are_sound() {
+        let adapter = WindowsHost::new().adapters().unwrap().remove(0);
+        let mut found = Script::new();
+        found.step("finding the adapter", lease_step(&adapter.id, &[]));
+        elevated::run_directly(&found).unwrap();
+
+        let mut missing = Script::new();
+        missing.step("finding no adapter", lease_step("{NONE}", &[]));
+        assert!(elevated::run_directly(&missing).is_err());
+
+        let mut parsed = Script::new();
+        for code in [
+            lease_step(&adapter.id, &["ReleaseDHCPLease", "RenewDHCPLease"]),
+            dhcp_off_step(&adapter.id),
+        ] {
+            parsed.step(
+                "reading a script",
+                format!("$null=[scriptblock]::Create({})", quote(&code)),
+            );
+        }
+        elevated::run_directly(&parsed).unwrap();
+    }
 }

@@ -98,11 +98,12 @@ pub(crate) async fn open_port(
         },
         profiles: NetworkProfiles::ALL,
         interface: None,
+        program: None,
     };
     let now = blocking(move || {
         let host = host.as_ref();
-        remove_port(host, opened.protocol, opened.port)?;
-        host.add_firewall_rule(&rule)?;
+        let old = port_rules(host, opened.protocol, opened.port)?;
+        host.replace_firewall_rules(&old, &[rule])?;
         read(host)
     })
     .await?;
@@ -117,8 +118,11 @@ pub(crate) async fn close_port(
 ) -> Result<FirewallState, ErrorReply> {
     let host = service.host_handle();
     let (removed, now) = blocking(move || {
-        let removed = remove_port(host.as_ref(), request.protocol, request.port)?;
-        Ok((removed, read(host.as_ref())?))
+        let old = port_rules(host.as_ref(), request.protocol, request.port)?;
+        if !old.is_empty() {
+            host.replace_firewall_rules(&old, &[])?;
+        }
+        Ok((!old.is_empty(), read(host.as_ref())?))
     })
     .await?;
     if !removed {
@@ -154,19 +158,17 @@ fn read(host: &dyn Host) -> io::Result<FirewallState> {
     Ok(FirewallState { groups, open_ports })
 }
 
-/// Removes MaTools' rules for a port, whatever their name; whether any were.
-fn remove_port(host: &dyn Host, protocol: PortProtocol, port: u16) -> io::Result<bool> {
-    let names: Vec<String> = host
+/// The names of MaTools' rules for a port, whatever its label.
+fn port_rules(host: &dyn Host, protocol: PortProtocol, port: u16) -> io::Result<Vec<String>> {
+    let mut names: Vec<String> = host
         .firewall_rule_names()?
         .into_iter()
         .filter(|name| {
             parse_rule_name(name).is_some_and(|o| o.protocol == protocol && o.port == port)
         })
         .collect();
-    for name in &names {
-        host.remove_firewall_rules_named(name)?;
-    }
-    Ok(!names.is_empty())
+    names.dedup();
+    Ok(names)
 }
 
 fn rule_name(port: &OpenPort) -> String {

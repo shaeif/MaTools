@@ -331,6 +331,10 @@ impl Users for WindowsHost {
         (user.sid() == sid).then_some(user)
     }
 
+    fn asks_permission(&self) -> bool {
+        self.asks
+    }
+
     fn rights(&self, user: &User) -> Rights {
         let groups = match user.token().map(token_groups) {
             Some(Ok(groups)) => groups,
@@ -415,7 +419,7 @@ mod tests {
         );
         let in_administrators = groups.iter().any(|(group, _)| group == ADMINISTRATORS);
         assert_eq!(
-            WindowsHost.rights(&user) == Rights::Administrator,
+            WindowsHost::new().rights(&user) == Rights::Administrator,
             in_administrators
         );
     }

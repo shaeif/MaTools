@@ -95,7 +95,7 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">0.2.12: the File Server speaks HTTP</a>
+      <a class="badge" href="#new">0.2.13: routes and firewall rules</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
       <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
@@ -114,8 +114,10 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.12 adds HTTP to the File Server. 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.13 adds the Routing tool. 0.2.12 added HTTP to the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>Routing without a command line</h3><p>See this PC's IPv4 routes and where each comes from. Add, edit and delete routes, look at one adapter's table on its own, and turn on forwarding to route between adapters.</p></div>
+      <div class="tool"><h3>Every firewall rule</h3><p>Search Windows Firewall's rules, switch them on and off, and add, edit or delete your own. Rules that came with Windows can be switched but not deleted.</p></div>
       <div class="tool"><h3>File Server: HTTP</h3><p>Pick HTTP and devices, browsers and curl fetch files from <code>http://</code> the server's address on TCP 80, with folder listings. With uploads on, the page has an Upload button and <code>curl -T</code> works too. Same root folder, sign-in and Transfers list as the other protocols.</p></div>
       <div class="tool"><h3>Administrators, or approved accounts</h3><p>Changing IP settings, the firewall or the hosts file, and starting servers, now need an administrator account (no prompt, as before) or an account an administrator approved once. On a standard account, the tools that only read keep working, and <b>Approve…</b> asks for an administrator through Windows' own prompt.</p></div>
       <div class="tool"><h3>Files with your rights</h3><p>The File Server and Syslog now reach files as the Windows user who started them, never with the service's own rights, and never in Windows' own folders. Before, any program on the PC could use the File Server to replace system files.</p></div>
@@ -138,7 +140,7 @@
   </section>
 
   <section id="tools">
-    <h2>Eighteen tools, one toolbox</h2>
+    <h2>Nineteen tools, one toolbox</h2>
     <p class="sub">Open any tool from the Toolbox as its own widget, in the size that suits you, and pin the ones you use most.</p>
     <div class="tools">
       <div class="tool"><h3>IP Config</h3><p>Every adapter, live. Switch between automatic and a fixed address, and save Presets.</p></div>
@@ -159,6 +161,7 @@
       <div class="tool"><h3>Speed Test</h3><p>iperf3 client and server.</p></div>
       <div class="tool"><h3>Internet Sharing</h3><p>Share one adapter's internet connection with another.</p></div>
       <div class="tool"><h3>Neighbors</h3><p>Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP.</p></div>
+      <div class="tool"><h3>Routing</h3><p>View and change routes, forwarding between adapters, and Windows Firewall rules.</p></div>
     </div>
   </section>
 
@@ -198,9 +201,15 @@
     </div>
   </section>
 
+  <section id="support">
+    <h2>Support</h2>
+    <p class="sub">Questions or problems? Email <a href="mailto:shaeifaj@gmail.com">shaeifaj@gmail.com</a>, or <a href="https://github.com/shaeif/MaTools/issues">report a problem on GitHub</a>. It helps to say which version you have (About MaTools shows it) and to attach the log.</p>
+  </section>
+
   <footer>
     MaTools is free software under the <a href="https://github.com/shaeif/MaTools/blob/main/LICENSE">GPL-3.0</a>.
     Speed Test includes iperf3 (BSD) and Cygwin (LGPLv3).
+    · <a href="#support">Support</a>
     · <a href="https://github.com/shaeif/MaTools/issues">Report a problem</a>
   </footer>
 </div>

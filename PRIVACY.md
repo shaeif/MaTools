@@ -10,6 +10,8 @@ no telemetry, and it sends nothing to the MaTools project or its authors.
   server settings, traffic totals), in `%ProgramData%\MaTools\data`. That
   includes the File Server's user name and password (FTP, SFTP, HTTP), if you set
   one, and its SFTP key.
+- The Microsoft Store version has no MaTools Service and keeps the same things in
+  `%LOCALAPPDATA%\MaTools\data`.
 - Log files, in `%ProgramData%\MaTools\logs` and `%LOCALAPPDATA%\MaTools\logs`.
 - Syslog messages, only when you choose to save them, in the folder you pick.
 
@@ -19,7 +21,12 @@ whether it may change the PC for that account. If you click "Approve…" on a
 standard account, Windows' own prompt adds that account to Network
 Configuration Operators; an administrator can remove it there.
 
+In the Microsoft Store version, Windows' own prompt asks before each change that
+needs administrator rights. MaTools never sees a password typed there.
+
 Uninstalling removes the program, the MaTools Service and its firewall rules.
+The Microsoft Store version can leave firewall rules named "MaTools – …"; delete
+them in its Routing tool or in Windows Firewall.
 The folders above can stay behind; delete them if you want them gone.
 
 ## What goes over the network
@@ -52,4 +59,5 @@ Nothing is installed unless you click "Install and restart".
 
 ## Questions
 
-Open an issue at https://github.com/shaeif/MaTools/issues.
+Email shaeifaj@gmail.com, or open an issue at
+https://github.com/shaeif/MaTools/issues.

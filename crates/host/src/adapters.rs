@@ -96,11 +96,30 @@ pub trait Adapters {
     /// Removes one of an adapter's fixed addresses.
     fn remove_ipv4_address(&self, adapter_id: &str, address: Ipv4Addr) -> io::Result<()>;
 
+    /// Removes several of an adapter's fixed addresses, as one change.
+    fn remove_ipv4_addresses(&self, adapter_id: &str, addresses: &[Ipv4Addr]) -> io::Result<()> {
+        addresses
+            .iter()
+            .try_for_each(|&address| self.remove_ipv4_address(adapter_id, address))
+    }
+
     /// Gives the adapter's DHCP lease back; it has no address until renewed.
     fn release_lease(&self, adapter_id: &str) -> io::Result<()>;
 
     /// Asks the DHCP server for a new lease for the adapter.
     fn renew_lease(&self, adapter_id: &str) -> io::Result<()>;
+
+    /// Releases and renews the lease of each of these adapters, going on
+    /// after a failure: how each went, in the same order.
+    fn new_leases(&self, adapter_ids: &[String]) -> Vec<io::Result<()>> {
+        adapter_ids
+            .iter()
+            .map(|id| {
+                self.release_lease(id)?;
+                self.renew_lease(id)
+            })
+            .collect()
+    }
 
     /// Every adapter's byte counters, in the order of [`Adapters::adapters`].
     fn byte_counters(&self) -> io::Result<Vec<ByteCounters>>;

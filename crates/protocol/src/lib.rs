@@ -19,6 +19,7 @@ pub mod neighbors;
 pub mod ping;
 pub mod ports;
 pub mod quick;
+pub mod routing;
 pub mod scanner;
 pub mod service;
 pub mod sharing;
@@ -302,6 +303,33 @@ pub enum Request {
     #[serde(rename = "neighbors.set_announce")]
     NeighborsSetAnnounce(neighbors::AnnounceRequest),
 
+    /// The PC's routes and its adapters' forwarding. Every `routing.*`
+    /// request replies [`Reply::RoutingState`].
+    #[serde(rename = "routing.state")]
+    RoutingState,
+    #[serde(rename = "routing.add")]
+    RoutingAdd(routing::RouteSettings),
+    #[serde(rename = "routing.update")]
+    RoutingUpdate(routing::UpdateRouteRequest),
+    #[serde(rename = "routing.remove")]
+    RoutingRemove(routing::RouteSettings),
+    /// Turns forwarding on or off for an adapter and sets its metric.
+    #[serde(rename = "routing.set_interface")]
+    RoutingSetInterface(routing::SetInterfaceRequest),
+
+    /// Every Windows Firewall rule. Each request about rules replies
+    /// [`Reply::FirewallRules`].
+    #[serde(rename = "firewall.rules")]
+    FirewallRules,
+    #[serde(rename = "firewall.add_rule")]
+    FirewallAddRule(firewall::Rule),
+    #[serde(rename = "firewall.update_rule")]
+    FirewallUpdateRule(Box<firewall::UpdateRuleRequest>),
+    #[serde(rename = "firewall.enable_rule")]
+    FirewallEnableRule(firewall::EnableRuleRequest),
+    #[serde(rename = "firewall.remove_rule")]
+    FirewallRemoveRule(firewall::Rule),
+
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
     QuickFix(quick::FixRequest),
@@ -354,6 +382,14 @@ impl Request {
             | SpeedServerStop
             | SharingStart(_)
             | SharingStop
+            | RoutingAdd(_)
+            | RoutingUpdate(_)
+            | RoutingRemove(_)
+            | RoutingSetInterface(_)
+            | FirewallAddRule(_)
+            | FirewallUpdateRule(_)
+            | FirewallEnableRule(_)
+            | FirewallRemoveRule(_)
             | QuickFix(_) => true,
             ServiceStatus
             | RunningServers
@@ -362,6 +398,8 @@ impl Request {
             | IpConfigPresets
             | FirewallPing
             | FirewallState
+            | FirewallRules
+            | RoutingState
             | SyslogState
             | SyslogMessages
             | DhcpState
@@ -488,6 +526,11 @@ pub enum Reply {
 
     #[serde(rename = "neighbors.state")]
     NeighborsState(neighbors::NeighborsState),
+
+    #[serde(rename = "routing.state")]
+    RoutingState(routing::RoutingState),
+    #[serde(rename = "firewall.rules")]
+    FirewallRules(firewall::RulesReply),
 
     #[serde(rename = "quick.fixed")]
     QuickFixed(quick::FixReply),

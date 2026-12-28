@@ -3,15 +3,15 @@
   Builds the Microsoft Store version of MaTools: an x64 MSIX package.
 
 .DESCRIPTION
-  Builds the desktop app and the MaTools Service, adds iperf3 (the same pinned
-  build as the setup program) and the tile pictures, fills in the version in
+  Builds the desktop app (this version has no MaTools Service, see ADR 0007),
+  adds iperf3 (the same pinned build as the setup program) and the tile pictures, fills in the version in
   packaging/msix/AppxManifest.xml and packs it all into
   target\msix\MaTools_<version>_x64.msix.
 
   The package goes to Partner Center unsigned: the Store signs it. To install
   it on this PC first, add -TestSign: the package is then signed with a test
   certificate made here for the Store publisher name. Windows only installs it
-  once that certificate is trusted (see scripts/test-msix.ps1).
+  once that certificate is trusted.
 
 .EXAMPLE
   scripts/build-msix.ps1
@@ -48,7 +48,6 @@ $packageVersion = "$version.0"
 
 Push-Location $root
 try {
-  Invoke-Checked { cargo build -p matools-service --release } 'Building the service'
   Push-Location (Join-Path $root 'app')
   try {
     Invoke-Checked { npm run tauri -- build --no-bundle } 'Building the desktop app'
@@ -58,7 +57,7 @@ try {
 
   if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
   New-Item -ItemType Directory -Force (Join-Path $layout 'Assets'), (Join-Path $layout 'iperf3') | Out-Null
-  Copy-Item (Join-Path $root 'target\release\matools.exe'), (Join-Path $root 'target\release\matools-service.exe') $layout
+  Copy-Item (Join-Path $root 'target\release\matools.exe') $layout
   Copy-Item (Join-Path $root 'LICENSE') $layout
 
   # The same iperf3 as the setup program (ci.yml), pinned by version and checksum.

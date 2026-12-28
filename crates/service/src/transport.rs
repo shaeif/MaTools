@@ -114,6 +114,18 @@ pub async fn serve(
     Ok(())
 }
 
+/// Serves an app in this same process over `stream`, until it hangs up.
+/// It has the rights of the process: Windows checks each change itself.
+pub fn attach<S>(service: &Arc<Service>, stream: S)
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    // Subscribe before spawning so no event is missed.
+    let events = service.subscribe();
+    let caller: FindCaller = Box::new(|| Caller::Service);
+    tokio::spawn(serve_connection(service.clone(), stream, caller, events));
+}
+
 /// Who is asking on a connection, found once the app has sent something.
 type FindCaller = Box<dyn FnOnce() -> Caller + Send>;
 

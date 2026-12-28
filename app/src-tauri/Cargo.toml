@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 matools-protocol.workspace = true
 matools-client.workspace = true
 matools-desktop.workspace = true
+matools-host.workspace = true
+matools-service.workspace = true
 matools-logging.workspace = true
 serde.workspace = true
 serde_json.workspace = true

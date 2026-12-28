@@ -15,6 +15,8 @@ pub mod pings;
 pub mod ports;
 pub mod presets;
 pub mod quick;
+pub mod routing;
+pub mod rules;
 pub mod scanner;
 pub mod sharing;
 pub mod speed;

@@ -11,7 +11,7 @@
   import ServiceNotice from '../ui/ServiceNotice.svelte';
   import WidgetFrame from '../ui/WidgetFrame.svelte';
   import WidgetOptions from '../ui/WidgetOptions.svelte';
-  import { themeColours, themeStyle, watchWindowsDark } from './theme';
+  import { isDark, themeColours, themeStyle, watchWindowsDark } from './theme';
 
   /** How often each widget checks the service is still there. */
   const STATUS_POLL_MS = 3_000;
@@ -44,7 +44,11 @@
 
   const windowsTheme = watchWindowsDark((dark) => (windowsDark = dark));
   let windowsDark = $state(windowsTheme.dark);
-  const colours = $derived(themeStyle(themeColours(preferences, windowsDark)));
+  // color-scheme: the browser draws scrollbars and open lists itself.
+  const colours = $derived(
+    `color-scheme: ${isDark(preferences, windowsDark) ? 'dark' : 'light'}; ` +
+      themeStyle(themeColours(preferences, windowsDark)),
+  );
 
   /** How long the border flashes when the widget is brought to the front. */
   const FLASH_MS = 900;

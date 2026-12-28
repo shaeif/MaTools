@@ -158,6 +158,14 @@ pub(crate) async fn start(
     service: &Service,
     request: StartRequest,
 ) -> Result<SharingState, ErrorReply> {
+    if service.host().asks_permission() {
+        // Windows' own calls for it need administrator rights throughout,
+        // and the notes to undo it must outlive the app (ADR 0007).
+        return Err(ErrorReply {
+            code: "sharing_unavailable".into(),
+            detail: "Internet Sharing needs the MaTools Service".into(),
+        });
+    }
     let _changing = service.sharing.changing.lock().await;
     if request.from.eq_ignore_ascii_case(&request.to) {
         return Err(ErrorReply {

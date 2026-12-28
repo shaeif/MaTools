@@ -10,15 +10,26 @@ use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::NetworkManagement::IpHelper::FlushIpNetTable2;
 use windows::Win32::Networking::WinSock::AF_INET;
 
-use super::WindowsHost;
+use super::{WindowsHost, elevated};
 use crate::Fixes;
+use crate::elevation::{Script, system_program};
 
 impl Fixes for WindowsHost {
     fn flush_dns(&self) -> io::Result<()> {
+        if self.asks {
+            let mut script = Script::new();
+            script.run("ipconfig", &["/flushdns"]);
+            return elevated::run(&script);
+        }
         run("ipconfig", &["/flushdns"])
     }
 
     fn clear_arp_cache(&self) -> io::Result<()> {
+        if self.asks {
+            let mut script = Script::new();
+            script.run("netsh", &["interface", "ipv4", "delete", "arpcache"]);
+            return elevated::run(&script);
+        }
         // SAFETY: plain values; interface 0 means every interface.
         let result = unsafe { FlushIpNetTable2(AF_INET, 0) };
         if result == ERROR_SUCCESS {
@@ -29,6 +40,19 @@ impl Fixes for WindowsHost {
     }
 
     fn reset_network(&self) -> io::Result<()> {
+        if self.asks {
+            let mut script = Script::new();
+            script.run("netsh", &["winsock", "reset"]).step(
+                "netsh int ip reset",
+                // As `ip_reset_outcome`: one refused item is harmless.
+                format!(
+                    "$o=& {} int ip reset;if($LASTEXITCODE -ne 0 -and \
+                     ($o -join ' ') -notmatch 'Restart the computer'){{throw 'failed'}}",
+                    system_program("netsh")
+                ),
+            );
+            return elevated::run(&script);
+        }
         run("netsh", &["winsock", "reset"])?;
         let (success, said) = output("netsh", &["int", "ip", "reset"])?;
         let denied = ip_reset_outcome(success, &said)?;

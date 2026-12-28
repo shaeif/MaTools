@@ -54,14 +54,14 @@ pub(crate) async fn set(
     let host = service.host_handle();
     let now = blocking(move || {
         let host = host.as_ref();
-        host.remove_firewall_rules_named(IPV4_RULE)?;
-        host.remove_firewall_rules_named(IPV6_RULE)?;
+        let mut rules = Vec::new();
         if wanted.allowed {
-            host.add_firewall_rule(&rule(IPV4_RULE, RuleProtocol::IcmpV4Echo, profiles))?;
+            rules.push(rule(IPV4_RULE, RuleProtocol::IcmpV4Echo, profiles));
             if wanted.ipv6 {
-                host.add_firewall_rule(&rule(IPV6_RULE, RuleProtocol::IcmpV6Echo, profiles))?;
+                rules.push(rule(IPV6_RULE, RuleProtocol::IcmpV6Echo, profiles));
             }
         }
+        host.replace_firewall_rules(&[IPV4_RULE.into(), IPV6_RULE.into()], &rules)?;
         let choice = Choice {
             version: 1,
             profiles,
@@ -117,6 +117,7 @@ fn rule(name: &str, protocol: RuleProtocol, profiles: NetworkProfiles) -> Inboun
             public: profiles.public,
         },
         interface: None,
+        program: None,
     }
 }
 

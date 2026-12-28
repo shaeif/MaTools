@@ -142,6 +142,7 @@ async fn shows_which_profiles_answer_pings_now() {
             public: false,
         },
         interface: None,
+        program: None,
     })
     .unwrap();
     let service = Service::new(host);

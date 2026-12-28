@@ -22,6 +22,11 @@ export class ServiceState {
     this.allChangesNeedApproval = allChangesNeedApproval;
   }
 
+  /** MaTools runs without its service: the Microsoft Store version (ADR 0007). */
+  get inApp(): boolean {
+    return this.status?.state === 'connected' && this.status.inApp === true;
+  }
+
   /**
    * Whether this Windows account still needs an administrator's approval
    * before the service changes the PC for it (ADR 0005).

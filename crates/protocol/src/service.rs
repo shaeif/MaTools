@@ -16,6 +16,10 @@ pub struct StatusReply {
     /// change the PC.
     #[serde(default)]
     pub permission: Permission,
+    /// MaTools runs without its service (the Microsoft Store version):
+    /// Windows asks before each change, and servers stop with the app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_app: bool,
 }
 
 /// What an account may have the service change: requests for which

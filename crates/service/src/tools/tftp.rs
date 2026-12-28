@@ -297,28 +297,32 @@ pub(crate) async fn start(service: &Service, caller: &Caller) -> Result<TftpStat
             detail: error.to_string(),
         }
     };
+    let protocols = match protocol {
+        FileProtocol::Tftp => vec![RuleProtocol::Udp(port)],
+        FileProtocol::Ftp => vec![
+            RuleProtocol::Tcp(port),
+            RuleProtocol::TcpRange(PASSIVE_PORTS.0, PASSIVE_PORTS.1),
+        ],
+        FileProtocol::Sftp | FileProtocol::Http => vec![RuleProtocol::Tcp(port)],
+    };
+    let opening = Opening {
+        protocols,
+        interface: Some(adapter.name.clone()),
+    };
+    servers::before_opening(service, ServerName::Tftp, &opening).await?;
     let host = service.host();
-    let (protocols, serve): (Vec<RuleProtocol>, servers::Serve) = match protocol {
+    let serve: servers::Serve = match protocol {
         FileProtocol::Tftp => {
             let socket = host
                 .bind_udp(SocketAddr::from((address, port)))
                 .map_err(in_use)?;
-            (
-                vec![RuleProtocol::Udp(port)],
-                Box::pin(serve(socket, address, serving)),
-            )
+            Box::pin(serve(socket, address, serving))
         }
         FileProtocol::Ftp => {
             let listener = host
                 .bind_tcp(SocketAddr::from((address, port)))
                 .map_err(in_use)?;
-            (
-                vec![
-                    RuleProtocol::Tcp(port),
-                    RuleProtocol::TcpRange(PASSIVE_PORTS.0, PASSIVE_PORTS.1),
-                ],
-                Box::pin(ftp::serve(listener, address, serving)),
-            )
+            Box::pin(ftp::serve(listener, address, serving))
         }
         FileProtocol::Sftp => {
             // Making the keys the first time takes a moment (RSA).
@@ -337,19 +341,13 @@ pub(crate) async fn start(service: &Service, caller: &Caller) -> Result<TftpStat
             let listener = host
                 .bind_tcp(SocketAddr::from((address, port)))
                 .map_err(in_use)?;
-            (
-                vec![RuleProtocol::Tcp(port)],
-                Box::pin(sftp::serve(listener, keys, serving)),
-            )
+            Box::pin(sftp::serve(listener, keys, serving))
         }
         FileProtocol::Http => {
             let listener = host
                 .bind_tcp(SocketAddr::from((address, port)))
                 .map_err(in_use)?;
-            (
-                vec![RuleProtocol::Tcp(port)],
-                Box::pin(http::serve(listener, serving)),
-            )
+            Box::pin(http::serve(listener, serving))
         }
     };
     {
@@ -358,17 +356,7 @@ pub(crate) async fn start(service: &Service, caller: &Caller) -> Result<TftpStat
         shared.serving_as = serving_as.clone();
     }
     tracing::info!(?protocol, %address, port, as_user = ?serving_as, "File Server starting");
-    if let Err(error) = servers::start(
-        service,
-        ServerName::Tftp,
-        Opening {
-            protocols,
-            interface: Some(adapter.name.clone()),
-        },
-        serve,
-    )
-    .await
-    {
+    if let Err(error) = servers::start(service, ServerName::Tftp, opening, serve).await {
         service.tftp.lock().address = None;
         return Err(error);
     }

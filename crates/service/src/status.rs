@@ -17,5 +17,6 @@ pub(crate) fn status(service: &Service, caller: &Caller) -> StatusReply {
         protocol_version: PROTOCOL_VERSION,
         uptime_seconds: uptime.as_secs(),
         permission: caller.permission(service),
+        in_app: service.host().asks_permission(),
     }
 }
