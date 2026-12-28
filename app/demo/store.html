@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MaTools Store screenshots</title>
+    <!-- Microsoft Store screenshots (1920×1080): packaging/msix/store/screenshot-*.png.
+         #toolbox (light), #dark and #routing (both in Windows' dark mode). -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+        color: #1b1b1b;
+        background: linear-gradient(150deg, #dfe9f8, #f6f9fd);
+      }
+      .dark,
+      .dark body {
+        color: #fff;
+        background: linear-gradient(150deg, #1c2333, #0c0f17);
+      }
+      .pitch {
+        position: absolute;
+        left: 130px;
+        top: 0;
+        width: 640px;
+        height: 1080px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      h1 {
+        margin: 0 0 14px;
+        font-size: 72px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        font-size: 34px;
+        line-height: 1.38;
+      }
+      iframe {
+        position: absolute;
+        border: 0;
+        transform-origin: top left;
+        filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.3));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pitch">
+      <h1></h1>
+      <p></p>
+    </div>
+    <iframe></iframe>
+    <script>
+      const shots = {
+        toolbox: {
+          title: 'MaTools',
+          words:
+            'Every network tool from one Toolbox: IP settings, DHCP, file and syslog servers, scanning, routing, speed tests and switch-port discovery.',
+          widget: ['toolbox', 376, 608, 1.55, 1010],
+        },
+        dark: {
+          title: 'Light and dark',
+          words:
+            'Follows your Windows theme and accent colour. MaTools runs with your normal rights: Windows asks before each change that needs an administrator.',
+          widget: ['toolbox', 376, 608, 1.55, 1010],
+        },
+        routing: {
+          title: 'Routing',
+          words:
+            'See, add, edit and delete routes, turn on forwarding for each adapter, and manage Windows Firewall rules.',
+          widget: ['routing', 680, 600, 1.5, 830],
+        },
+      };
+      const name = location.hash.slice(1) || 'toolbox';
+      const { title, words, widget } = shots[name];
+      const [tool, width, height, scale, left] = widget;
+      if (name !== 'toolbox') document.documentElement.className = 'dark';
+      document.querySelector('h1').textContent = title;
+      document.querySelector('p').textContent = words;
+      const frame = document.querySelector('iframe');
+      frame.style.cssText = `width: ${width}px; height: ${height}px; left: ${left}px; top: ${(1080 - height * scale) / 2}px; transform: scale(${scale})`;
+      frame.src = `widget.html?store#/w/${tool}/large`;
+    </script>
+  </body>
+</html>

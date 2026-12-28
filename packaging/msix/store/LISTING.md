@@ -72,6 +72,9 @@ Notes:
 **Screenshots** (Desktop):
 1. `screenshot-1-toolbox.png`, caption: Every network tool from one Toolbox
 2. `screenshot-2-dark.png`, caption: Light and dark, following Windows
+3. `screenshot-3-routing.png`, caption: Routes, forwarding and firewall rules without a command line
+
+They are captures of `app/demo/store.html` (`npm run dev`).
 
 **Store logos:** `poster-art-1440x2160.png` (9:16 poster), `box-art-2160.png` (1:1 box art), `tile-300.png`, `tile-150.png`, `tile-71.png` (app tile icons). No trailers.
 
