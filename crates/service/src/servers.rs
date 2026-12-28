@@ -12,7 +12,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 
 use matools_host::Host;
-use matools_host::firewall::{InboundRule, NetworkProfiles, RuleProtocol};
+use matools_host::firewall::{InboundRule, NetworkProfiles, RuleProgram, RuleProtocol};
 use matools_protocol::service::{Server, ServerChange};
 use matools_protocol::{ErrorReply, Event};
 use tokio::sync::broadcast;
@@ -92,6 +92,64 @@ impl Servers {
     }
 }
 
+/// The rules a server gets for `opening`. Where Windows asks before each
+/// change, they stay when the server stops, so they are for its program
+/// only: with the server stopped, they let nothing in.
+fn rules(host: &dyn Host, server: Server, opening: &Opening) -> Vec<InboundRule> {
+    let program = host.asks_permission().then_some(match server {
+        Server::Iperf => RuleProgram::Iperf3,
+        _ => RuleProgram::MaTools,
+    });
+    opening
+        .protocols
+        .iter()
+        .map(|&protocol| InboundRule {
+            name: rule_name(server).into(),
+            description: description(server).into(),
+            protocol,
+            profiles: NetworkProfiles::ALL,
+            interface: opening.interface.clone(),
+            program,
+        })
+        .collect()
+}
+
+/// Makes sure the server's firewall rules are there. Where Windows asks
+/// before each change, it asks only if they aren't yet.
+async fn let_in(service: &Service, server: Server, opening: &Opening) -> Result<(), ErrorReply> {
+    let host = service.host_handle();
+    let rules = rules(host.as_ref(), server, opening);
+    blocking(host, move |host| {
+        if host.asks_permission() && (rules.is_empty() || host.has_firewall_rules(&rules)?) {
+            return Ok(());
+        }
+        // A rule left behind by a run that ended badly would double up.
+        host.replace_firewall_rules(&[rule_name(server).to_owned()], &rules)
+    })
+    .await
+    .map_err(|error| {
+        tracing::warn!(%error, ?server, "could not add the server's firewall rule");
+        ErrorReply {
+            code: "firewall_failed".into(),
+            detail: error.to_string(),
+        }
+    })
+}
+
+/// To call before a server opens its port. Without the service, Windows
+/// would show its own firewall question the moment a port opens that no
+/// rule covers; with it, [`start`] adds the rule and this does nothing.
+pub(crate) async fn before_opening(
+    service: &Service,
+    server: Server,
+    opening: &Opening,
+) -> Result<(), ErrorReply> {
+    if service.host().asks_permission() {
+        let_in(service, server, opening).await?;
+    }
+    Ok(())
+}
+
 /// Starts `server`: adds its firewall rule for `opening`, then runs `serve`
 /// on the runtime. The server must not be running (stop it first).
 pub(crate) async fn start(
@@ -101,32 +159,7 @@ pub(crate) async fn start(
     serve: impl Future<Output = io::Result<()>> + Send + 'static,
 ) -> Result<(), ErrorReply> {
     let host = service.host_handle();
-    let rules: Vec<InboundRule> = opening
-        .protocols
-        .iter()
-        .map(|&protocol| InboundRule {
-            name: rule_name(server).into(),
-            description: description(server).into(),
-            protocol,
-            profiles: NetworkProfiles::ALL,
-            interface: opening.interface.clone(),
-        })
-        .collect();
-    blocking(host.clone(), move |host| {
-        // A rule left behind by a run that ended badly would double up.
-        host.remove_firewall_rules_named(rule_name(server))?;
-        rules
-            .iter()
-            .try_for_each(|rule| host.add_firewall_rule(rule))
-    })
-    .await
-    .map_err(|error| {
-        tracing::warn!(%error, ?server, "could not add the server's firewall rule");
-        ErrorReply {
-            code: "firewall_failed".into(),
-            detail: error.to_string(),
-        }
-    })?;
+    let_in(service, server, &opening).await?;
 
     let servers = service.servers.clone();
     let events = service.events_handle();
@@ -188,6 +221,9 @@ pub(crate) async fn stop(service: &Service, server: Server) {
 /// a service that was stopped abruptly. Called as the service starts.
 pub(crate) fn remove_leftover_rules(service: &Service) {
     let host = service.host();
+    if host.asks_permission() {
+        return; // They stay, see `rules`.
+    }
     let names = match host.firewall_rule_names() {
         Ok(names) => names,
         Err(error) => {
@@ -212,6 +248,9 @@ pub(crate) fn remove_leftover_rules(service: &Service) {
 }
 
 async fn remove_rule(host: Arc<dyn Host>, server: Server) {
+    if host.asks_permission() {
+        return; // It stays, see `rules`.
+    }
     let name = rule_name(server);
     if let Err(error) = blocking(host, move |host| host.remove_firewall_rules_named(name)).await {
         tracing::warn!(%error, ?server, "could not remove the server's firewall rule");

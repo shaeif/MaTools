@@ -81,3 +81,61 @@ pub struct FirewallState {
     /// By protocol, then port.
     pub open_ports: Vec<OpenPort>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleDirection {
+    Inbound,
+    Outbound,
+}
+
+/// A Windows Firewall rule. Ports and addresses are in Windows' notation
+/// (`80,443`, `5000-5010`, `LocalSubnet`, `192.168.1.0/24`); `*` or empty
+/// for any.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rule {
+    pub name: String,
+    pub description: String,
+    /// Windows' own notation for the group the rule belongs to. Rules that
+    /// came with Windows have one that starts with `@`: they can only be
+    /// switched on and off.
+    pub group: String,
+    pub direction: RuleDirection,
+    pub allow: bool,
+    pub enabled: bool,
+    /// IP protocol number (1 ICMP, 6 TCP, 17 UDP); 256 for any.
+    pub protocol: i32,
+    pub local_ports: String,
+    pub remote_ports: String,
+    pub local_addresses: String,
+    pub remote_addresses: String,
+    pub program: String,
+    pub service: String,
+    pub profiles: NetworkProfiles,
+}
+
+impl Rule {
+    /// Whether the rule came with Windows (or an app package).
+    pub fn built_in(&self) -> bool {
+        self.group.starts_with('@')
+    }
+}
+
+/// Every rule on the PC. Reply to the requests about rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RulesReply {
+    pub rules: Vec<Rule>,
+}
+
+/// Makes the rule `from` say what `to` says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRuleRequest {
+    pub from: Rule,
+    pub to: Rule,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnableRuleRequest {
+    pub rule: Rule,
+    pub enabled: bool,
+}

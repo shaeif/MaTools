@@ -307,6 +307,15 @@ pub(crate) async fn start(service: &Service, check: bool) -> Result<DhcpState, E
         })?;
 
     servers::stop(service, ServerName::Dhcp).await;
+    servers::before_opening(
+        service,
+        ServerName::Dhcp,
+        &Opening {
+            protocols: vec![RuleProtocol::Udp(SERVER_PORT)],
+            interface: Some(adapter.name.clone()),
+        },
+    )
+    .await?;
     if check {
         let ours: Vec<Ipv4Addr> = adapter.addresses.iter().map(|a| a.address).collect();
         let mac = adapter

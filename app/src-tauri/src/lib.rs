@@ -8,6 +8,7 @@
 
 mod commands;
 mod devices;
+mod engine;
 mod relay;
 mod status;
 mod tray;
@@ -100,6 +101,7 @@ pub fn run() {
                 api.prevent_exit();
             } else {
                 app.state::<Desktop>().quit();
+                engine::close();
             }
         }
     });
@@ -113,6 +115,7 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     if let Err(error) = app.global_shortcut().register(TOGGLE_SHORTCUT) {
         tracing::warn!(%error, "could not set up Ctrl+Alt+M");
     }
+    engine::start();
     relay::start(app.clone());
     updates::start(app);
 

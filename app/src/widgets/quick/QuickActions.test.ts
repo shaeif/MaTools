@@ -58,7 +58,7 @@ describe('Quick Actions: fix network', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Flush DNS/ }));
 
     await waitFor(() =>
-      expect(status()).toMatch(/^That did not work\. Details are in the MaTools Service log\./),
+      expect(status()).toMatch(/^That did not work\. Details are in the MaTools log\./),
     );
   });
 

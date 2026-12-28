@@ -3,6 +3,7 @@
 
 mod adapters;
 mod clock;
+mod elevated;
 mod files;
 mod firewall;
 mod fixes;
@@ -11,6 +12,7 @@ mod hosts_file;
 mod iperf;
 mod listeners;
 mod probes;
+mod routing;
 mod sharing;
 mod sockets;
 mod storage;
@@ -27,13 +29,24 @@ pub(crate) fn system_tool(name: &str) -> std::path::PathBuf {
         .join(format!("{name}.exe"))
 }
 
-/// The PC the service is running on.
+/// The PC MaTools is running on.
 #[derive(Debug, Default)]
-pub struct WindowsHost;
+pub struct WindowsHost {
+    /// Runs as the signed-in user, so each change goes through Windows'
+    /// permission prompt ([`crate::elevation`]).
+    asks: bool,
+}
 
 impl WindowsHost {
+    /// For the MaTools Service, which has the rights to make changes itself.
     pub fn new() -> Self {
-        WindowsHost
+        WindowsHost { asks: false }
+    }
+
+    /// For MaTools without its service (the Microsoft Store version): runs
+    /// with the user's own rights, and Windows asks before each change.
+    pub fn asking() -> Self {
+        WindowsHost { asks: true }
     }
 }
 

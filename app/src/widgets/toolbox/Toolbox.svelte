@@ -14,7 +14,7 @@
   import { tiles, type Tile } from './tiles';
 
   // WidgetHost checks the service and shows the not-running and
-  // version-mismatch notices; the Toolbox only adds the connected line.
+  // version-mismatch notices; About MaTools says what it is connected to.
   const service = useServiceState();
   const client = useServiceClient();
   const window = useWidgetWindow();
@@ -60,15 +60,6 @@
 </script>
 
 <div class="top">
-  <div class="service-status" role="status">
-    {#if service.status === undefined}
-      <span class="dot" aria-hidden="true"></span>
-      <span>{text.service.connecting}</span>
-    {:else if service.status.state === 'connected'}
-      <span class="dot ok" aria-hidden="true"></span>
-      <span>{text.service.connected(service.status.version)}</span>
-    {/if}
-  </div>
   <button class="about" onclick={() => window.openWidget('about', 'large')}>{text.toolbox.about}</button>
 </div>
 
@@ -76,7 +67,7 @@
 <TrayTip />
 
 <ul class="tiles" aria-label={text.toolbox.tools}>
-  {#each tiles as tile (tile.id)}
+  {#each tiles.filter((tile) => !(tile.needsService && service.inApp)) as tile (tile.id)}
     {@const built = tile.id in tools}
     <li>
       <button
@@ -112,27 +103,7 @@
 <style>
   .top {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .service-status {
-    flex: 1;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--sub);
-  }
-  .dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    margin-top: 5px;
-    border-radius: 50%;
-    background: var(--off);
-  }
-  .dot.ok {
-    background: var(--ok);
+    justify-content: flex-end;
   }
   .tiles {
     list-style: none;

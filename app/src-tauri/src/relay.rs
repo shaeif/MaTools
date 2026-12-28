@@ -6,11 +6,10 @@
 
 use std::time::Duration;
 
-use matools_client::Client;
-use matools_protocol::{DEFAULT_ENDPOINT, Event, Reply, Request};
+use matools_protocol::{Event, Reply, Request};
 use tauri::{AppHandle, Emitter};
 
-use crate::tray;
+use crate::{engine, tray};
 
 /// Read by `app/src/lib/service/tauri-client.ts`.
 pub const SERVICE_EVENT: &str = "service-event";
@@ -21,7 +20,7 @@ const RETRY: Duration = Duration::from_secs(2);
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
-            if let Ok(mut client) = Client::connect(DEFAULT_ENDPOINT).await {
+            if let Ok(mut client) = engine::connect().await {
                 tracing::info!("listening for MaTools Service events");
                 tray::set_running(&app, running_now().await);
                 loop {
@@ -49,7 +48,7 @@ pub fn start(app: AppHandle) {
 
 /// The servers running now, asked on a connection of its own.
 async fn running_now() -> Vec<matools_protocol::service::Server> {
-    let Ok(mut client) = Client::connect(DEFAULT_ENDPOINT).await else {
+    let Ok(mut client) = engine::connect().await else {
         return Vec::new();
     };
     match client.request(Request::RunningServers).await {

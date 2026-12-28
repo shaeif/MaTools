@@ -155,6 +155,15 @@ pub(crate) async fn start(
     if let Ok(files) = caller.files(service) {
         service.syslog.lock().saving_as = Some(files);
     }
+    servers::before_opening(
+        service,
+        Server::Syslog,
+        &Opening {
+            protocols: vec![RuleProtocol::Udp(PORT)],
+            interface: Some(adapter.name.clone()),
+        },
+    )
+    .await?;
     let socket = service
         .host()
         .bind_udp(SocketAddr::from((address, PORT)))

@@ -2,9 +2,72 @@ use std::io;
 
 use super::FakeHost;
 use crate::Firewall;
-use crate::firewall::{InboundRule, NetworkProfiles};
+use crate::firewall::{FirewallRule, FirewallRuleChange, InboundRule, NetworkProfiles};
 
 impl Firewall for FakeHost {
+    fn windows_firewall_rules(&self) -> io::Result<Vec<FirewallRule>> {
+        self.fails("windows_firewall_rules")?;
+        Ok(self.state().full_rules.clone())
+    }
+
+    fn change_firewall_rule(&self, change: &FirewallRuleChange) -> io::Result<()> {
+        self.fails("change_firewall_rule")?;
+        let mut state = self.state();
+        let rules = &mut state.full_rules;
+        let position = |wanted: &FirewallRule| {
+            rules
+                .iter()
+                .position(|rule| {
+                    *wanted
+                        == FirewallRule {
+                            enabled: wanted.enabled,
+                            ..rule.clone()
+                        }
+                })
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        };
+        match change {
+            FirewallRuleChange::Add(rule) => rules.push(rule.clone()),
+            FirewallRuleChange::Update { from, to } => {
+                let at = position(from)?;
+                rules[at] = (**to).clone();
+            }
+            FirewallRuleChange::Enable(rule, on) => {
+                let at = position(rule)?;
+                rules[at].enabled = *on;
+            }
+            FirewallRuleChange::Remove(rule) => {
+                let at = position(rule)?;
+                rules.remove(at);
+            }
+        }
+        Ok(())
+    }
+
+    fn replace_firewall_rules(&self, remove: &[String], add: &[InboundRule]) -> io::Result<()> {
+        self.fails("replace_firewall_rules")?;
+        self.state().prompts += 1;
+        for name in remove {
+            self.remove_firewall_rules_named(name)?;
+        }
+        add.iter().try_for_each(|rule| self.add_firewall_rule(rule))
+    }
+
+    fn has_firewall_rules(&self, rules: &[InboundRule]) -> io::Result<bool> {
+        let state = self.state();
+        Ok(rules.iter().all(|rule| {
+            state
+                .firewall_rules
+                .iter()
+                .any(|(name, _)| *name == rule.name)
+                && state
+                    .firewall_rule_additions
+                    .iter()
+                    .rfind(|added| added.name == rule.name && added.protocol == rule.protocol)
+                    == Some(rule)
+        }))
+    }
+
     fn firewall_rule_names(&self) -> io::Result<Vec<String>> {
         Ok(self.firewall_rules())
     }
@@ -68,6 +131,26 @@ impl Firewall for FakeHost {
 }
 
 impl FakeHost {
+    /// Runs as MaTools without its service: Windows asks before changes.
+    pub fn set_asks_permission(&self, asks: bool) {
+        self.state().asks = asks;
+    }
+
+    pub(super) fn asks(&self) -> bool {
+        self.state().asks
+    }
+
+    /// How many times firewall rules were replaced: a prompt each, where
+    /// Windows asks.
+    pub fn recorded_firewall_prompts(&self) -> usize {
+        self.state().prompts
+    }
+
+    /// Replaces the PC's full firewall rules.
+    pub fn set_windows_firewall_rules(&self, rules: Vec<FirewallRule>) {
+        self.state().full_rules = rules;
+    }
+
     /// Replaces the PC's firewall rules with rules of these names, for every
     /// Network profile.
     pub fn set_firewall_rules<S: Into<String>>(&self, names: impl IntoIterator<Item = S>) {

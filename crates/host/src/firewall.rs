@@ -61,9 +61,72 @@ pub struct InboundRule {
     /// "Ethernet"), to any of its addresses, broadcasts included; `None` for
     /// every adapter.
     pub interface: Option<String>,
+    /// Only traffic to this program; `None` for any.
+    pub program: Option<RuleProgram>,
+}
+
+/// A program MaTools adds rules for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleProgram {
+    /// This program, which runs the servers itself.
+    MaTools,
+    /// The iperf3 that comes with MaTools.
+    Iperf3,
+}
+
+/// Which way the traffic a rule is about goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Inbound,
+    Outbound,
+}
+
+/// A Windows Firewall rule in full, as Windows Firewall shows it. Text
+/// fields hold Windows' own notation (`80,443`, `LocalSubnet`, `*`), empty
+/// where the rule doesn't say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirewallRule {
+    pub name: String,
+    pub description: String,
+    pub group: String,
+    pub direction: Direction,
+    pub allow: bool,
+    pub enabled: bool,
+    /// IP protocol number (1 ICMP, 6 TCP, 17 UDP); 256 for any.
+    pub protocol: i32,
+    pub local_ports: String,
+    pub remote_ports: String,
+    pub local_addresses: String,
+    pub remote_addresses: String,
+    pub program: String,
+    pub service: String,
+    pub profiles: NetworkProfiles,
+}
+
+/// Any protocol, in [`FirewallRule::protocol`].
+pub const ANY_PROTOCOL: i32 = 256;
+
+/// A change to one rule. A rule is found by everything it says except
+/// whether it is enabled, as Windows lets several rules share a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FirewallRuleChange {
+    Add(FirewallRule),
+    /// Makes `from` say what `to` says.
+    Update {
+        from: Box<FirewallRule>,
+        to: Box<FirewallRule>,
+    },
+    Enable(FirewallRule, bool),
+    Remove(FirewallRule),
 }
 
 pub trait Firewall {
+    /// Every rule on the PC, in the order Windows lists them.
+    fn windows_firewall_rules(&self) -> io::Result<Vec<FirewallRule>>;
+
+    /// Changes one rule; [`io::ErrorKind::NotFound`] if it isn't there.
+    fn change_firewall_rule(&self, change: &FirewallRuleChange) -> io::Result<()>;
+
     /// The names of every firewall rule on the PC, in the order Windows lists
     /// them. A name appears once per rule, so it can repeat.
     fn firewall_rule_names(&self) -> io::Result<Vec<String>>;
@@ -74,6 +137,19 @@ pub trait Firewall {
 
     /// Adds an enabled inbound rule that allows the traffic in.
     fn add_firewall_rule(&self, rule: &InboundRule) -> io::Result<()>;
+
+    /// Removes every rule with one of the names in `remove`, then adds the
+    /// rules in `add`, as one change (one prompt, where Windows asks).
+    fn replace_firewall_rules(&self, remove: &[String], add: &[InboundRule]) -> io::Result<()> {
+        remove
+            .iter()
+            .try_for_each(|name| self.remove_firewall_rules_named(name))?;
+        add.iter().try_for_each(|rule| self.add_firewall_rule(rule))
+    }
+
+    /// Whether exactly these rules are there, enabled, and no others by
+    /// their names. `false` when not sure.
+    fn has_firewall_rules(&self, rules: &[InboundRule]) -> io::Result<bool>;
 
     /// The Network profiles the rules with this name cover together, or
     /// `None` if there are no such rules.

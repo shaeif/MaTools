@@ -16,7 +16,8 @@ export type ApprovalResult = 'approved' | 'cancelled' | 'failed';
 /** Whether the desktop app can reach the MaTools Service. */
 export type ServiceStatus =
   /** `permission` is missing from services before 0.2.11 (any account could change the PC). */
-  | { state: 'connected'; version: string; permission?: Permission }
+  /** `inApp`: MaTools runs without its service, and Windows asks before each change (ADR 0007). */
+  | { state: 'connected'; version: string; permission?: Permission; inApp?: boolean }
   | { state: 'not_running' }
   /** The service speaks a different protocol version: changes are blocked. */
   | { state: 'version_mismatch'; version: string; appVersion: string };

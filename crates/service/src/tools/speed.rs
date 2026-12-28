@@ -257,6 +257,15 @@ pub(crate) async fn server_start(
         tracing::warn!(%error, "could not save the iperf3 server's port");
     }
     servers::stop(service, Server::Iperf).await;
+    servers::before_opening(
+        service,
+        Server::Iperf,
+        &Opening {
+            protocols: vec![RuleProtocol::Tcp(port), RuleProtocol::Udp(port)],
+            interface: None,
+        },
+    )
+    .await?;
     let process = service
         .host()
         .run_iperf(&server_arguments(port))

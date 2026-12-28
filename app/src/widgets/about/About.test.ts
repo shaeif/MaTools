@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { renderWidgetWindow } from '../../test/render-widget';
+import { FakeServiceClient } from '../../lib/service/fake-client';
+import type { ServiceStatus } from '../../lib/service/client';
 import { tools } from '../registry';
 import { version } from '../../../package.json';
 
@@ -27,6 +29,28 @@ describe('About MaTools', () => {
     expect(screen.getByRole('button', { name: 'Shaeif Thajudheen' })).toBeInTheDocument();
   });
 
+  it.each<[ServiceStatus, string]>([
+    [{ state: 'connected', version: '1.2.3' }, 'Connected to MaTools Service v1.2.3'],
+    [
+      { state: 'connected', version: '1.2.3', inApp: true },
+      'Windows asks before each change that needs an administrator',
+    ],
+    [{ state: 'not_running' }, 'MaTools Service is not running'],
+  ])('says how MaTools makes its changes: %j', async (status, words) => {
+    renderWidgetWindow(tools.about, 'large', { service: new FakeServiceClient(status) });
+
+    expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+
+  it('has no service logs without the service', async () => {
+    const service = new FakeServiceClient({ state: 'connected', version: '1.2.3', inApp: true });
+    renderWidgetWindow(tools.about, 'large', { service });
+
+    await screen.findByText(/^Windows asks/);
+    expect(screen.queryByRole('button', { name: /^Service logs folder/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^App logs folder/ })).toBeInTheDocument();
+  });
+
   it('opens each project page in the browser', async () => {
     const user = userEvent.setup();
     const window = open();
@@ -47,11 +71,11 @@ describe('About MaTools', () => {
     ]);
   });
 
-  it('opens the MaTools Service log', async () => {
+  it('opens the MaTools log', async () => {
     const user = userEvent.setup();
     const window = open();
 
-    await user.click(screen.getByRole('button', { name: /^MaTools Service log/ }));
+    await user.click(screen.getByRole('button', { name: /^MaTools log/ }));
 
     expect(window.serviceLogOpens).toBe(1);
   });

@@ -69,6 +69,15 @@ pub fn run_at_sign_in(exe: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
+/// Whether this is the Microsoft Store version, which runs from a package
+/// and has no service.
+pub fn packaged() -> bool {
+    #[cfg(windows)]
+    return windows::packaged();
+    #[cfg(not(windows))]
+    false
+}
+
 /// How asking an administrator to approve this account ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Approval {

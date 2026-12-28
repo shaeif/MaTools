@@ -75,6 +75,17 @@ impl Client {
         })
     }
 
+    /// Talks to an engine at the other end of `stream`, in this process.
+    pub fn over(stream: impl AsyncRead + AsyncWrite + Send + 'static) -> Self {
+        let (reader, writer) = tokio::io::split(stream);
+        Client {
+            lines: BufReader::new(Box::new(reader) as Reader).lines(),
+            writer: Box::new(writer),
+            next_id: 1,
+            pending_events: VecDeque::new(),
+        }
+    }
+
     /// Sends a request and waits for its reply.
     pub async fn request(&mut self, request: Request) -> Result<Reply, ClientError> {
         let id = self.next_id;

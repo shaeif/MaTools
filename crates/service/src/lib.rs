@@ -59,6 +59,24 @@ pub async fn run(
     served
 }
 
+/// Starts MaTools' engine inside the desktop app, without the service (the
+/// Microsoft Store version, ADR 0007): with the user's own rights, on a
+/// `host` that has Windows ask before each change. Apps connect with
+/// [`transport::attach`]. Call [`close`] before the program ends. Needs a
+/// Tokio runtime.
+pub fn open_in_app(host: Arc<dyn Host>) -> Arc<Service> {
+    let service = Service::new(host);
+    service.start_up();
+    service
+}
+
+/// Stops the servers of an engine started with [`open_in_app`]. Firewall
+/// rules stay as they are: changing them would ask the user.
+pub async fn close(service: &Service) {
+    service.stop_servers().await;
+    service.shutdown();
+}
+
 /// Who a request came from. It decides whose rights the service has when it
 /// works with files in a folder the request chose (the File Server's root,
 /// where Syslog saves).
@@ -114,6 +132,19 @@ impl Caller {
                      approved it (Network Configuration Operators)"
                 .into(),
         })
+    }
+}
+
+/// A change the user said No to at Windows' prompt gets one code, whatever
+/// the tool calls its failures.
+fn declined(error: ErrorReply) -> ErrorReply {
+    if error.detail.contains(matools_host::elevation::DECLINED) {
+        ErrorReply {
+            code: "permission_declined".into(),
+            ..error
+        }
+    } else {
+        error
     }
 }
 
@@ -184,7 +215,7 @@ impl Service {
     ) -> Result<Reply, ErrorReply> {
         let method = request.method();
         let started = std::time::Instant::now();
-        let reply = self.answer(caller, request).await;
+        let reply = self.answer(caller, request).await.map_err(declined);
         log_request(&method, started.elapsed(), &reply);
         reply
     }
@@ -351,6 +382,32 @@ impl Service {
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),
             Request::WifiDisconnect => tools::wifi::disconnect(self).await.map(Reply::WifiState),
+            Request::RoutingState => tools::routing::state(self).await.map(Reply::RoutingState),
+            Request::RoutingAdd(route) => tools::routing::add(self, route)
+                .await
+                .map(Reply::RoutingState),
+            Request::RoutingUpdate(request) => tools::routing::update(self, request)
+                .await
+                .map(Reply::RoutingState),
+            Request::RoutingRemove(route) => tools::routing::remove(self, route)
+                .await
+                .map(Reply::RoutingState),
+            Request::RoutingSetInterface(request) => tools::routing::set_interface(self, request)
+                .await
+                .map(Reply::RoutingState),
+            Request::FirewallRules => tools::rules::list(self).await.map(Reply::FirewallRules),
+            Request::FirewallAddRule(rule) => tools::rules::add(self, rule)
+                .await
+                .map(Reply::FirewallRules),
+            Request::FirewallUpdateRule(request) => tools::rules::update(self, *request)
+                .await
+                .map(Reply::FirewallRules),
+            Request::FirewallEnableRule(request) => tools::rules::enable(self, request)
+                .await
+                .map(Reply::FirewallRules),
+            Request::FirewallRemoveRule(rule) => tools::rules::remove(self, rule)
+                .await
+                .map(Reply::FirewallRules),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),
@@ -467,7 +524,8 @@ impl Service {
 /// Requests the widgets send over and over to show what is going on (and
 /// which change nothing): logged only at `trace`, so the log keeps to what
 /// was done.
-const READS: [&str; 13] = [
+const READS: [&str; 14] = [
+    "rules",
     "status",
     "servers",
     "state",

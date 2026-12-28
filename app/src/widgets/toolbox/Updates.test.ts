@@ -22,7 +22,7 @@ describe('Toolbox: updates', () => {
   it('shows nothing when MaTools is up to date', async () => {
     open(null);
 
-    await screen.findByText('Connected to MaTools Service v0.1.0');
+    await screen.findByRole('list', { name: 'Tools' });
     expect(screen.queryByText(/Update available/)).not.toBeInTheDocument();
   });
 
@@ -34,7 +34,7 @@ describe('Toolbox: updates', () => {
 
   it('shows a newer version found while it is open', async () => {
     const { window } = open(null);
-    await screen.findByText('Connected to MaTools Service v0.1.0');
+    await screen.findByRole('list', { name: 'Tools' });
 
     window.announceUpdate(update);
 

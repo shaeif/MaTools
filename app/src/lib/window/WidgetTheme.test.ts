@@ -27,6 +27,17 @@ describe('Widget theme', () => {
     expect(colour('accent')).toBe('#60CDFF');
   });
 
+  it('has Windows draw scrollbars and lists in the same theme', async () => {
+    const windows = fakeColorScheme(false);
+    renderWidgetWindow(sampleTool, 'large');
+    const drawn = () =>
+      screen.getByRole('region', { name: 'Sample widget' }).style.getPropertyValue('color-scheme');
+
+    expect(drawn()).toBe('light');
+    windows.setDark(true);
+    await vi.waitFor(() => expect(drawn()).toBe('dark'));
+  });
+
   it("uses the user's theme over Windows', until they pick Match Windows again", async () => {
     const user = userEvent.setup();
     fakeColorScheme(false);

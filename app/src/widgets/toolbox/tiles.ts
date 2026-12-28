@@ -12,6 +12,8 @@ export interface Tile {
   icon: string;
   /** The server this tool runs in the MaTools Service, if any. */
   server?: ServerName;
+  /** Works only with the MaTools Service, so not in the Store version (ADR 0007). */
+  needsService?: boolean;
 }
 
 export const tiles: Tile[] = [
@@ -66,11 +68,16 @@ export const tiles: Tile[] = [
   { id: 'speed-test', icon: '<path d="M4 18a9 9 0 1 1 16 0"></path><path d="M12 14l4-5"></path>' },
   {
     id: 'sharing',
+    needsService: true,
     icon: '<circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="18" cy="18" r="2.5"></circle><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"></path>',
   },
   {
     id: 'neighbors',
     server: 'neighbors',
     icon: '<rect x="2" y="9" width="7" height="6" rx="1"></rect><rect x="15" y="9" width="7" height="6" rx="1"></rect><path d="M9 12h6"></path><path d="M5.5 9V5h13v4"></path>',
+  },
+  {
+    id: 'routing',
+    icon: '<path d="M3 12h6l6-7h6M9 12l6 7h6"></path><path d="M18 2l3 3-3 3M18 16l3 3-3 3"></path>',
   },
 ];

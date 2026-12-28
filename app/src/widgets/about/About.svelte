@@ -1,12 +1,15 @@
 <script lang="ts">
   // About MaTools: the version running, who made it, the project's pages
-  // and the open-source parts it ships with. Works without the service.
+  // and the open-source parts it ships with. Works without the service,
+  // and says whether MaTools is connected to it.
   import { version } from '../../../package.json';
   import { text } from '../../lib/text';
+  import { useServiceState } from '../../lib/service/state.svelte';
   import { useWidgetWindow } from '../../lib/window/context';
   import type { ProjectPage } from '../../lib/window/widget-window';
 
   const window = useWidgetWindow();
+  const service = useServiceState();
   const t = text.about;
   const pages: Exclude<ProjectPage, 'author'>[] = [
     'website',
@@ -15,6 +18,22 @@
     'privacy',
     'licence',
   ];
+
+  const logFolders = $derived<['service' | 'app', string][]>([
+    ...(service.inApp ? [] : ([['service', t.serviceLogs]] as ['service', string][])),
+    ['app', t.appLogs],
+  ]);
+
+  const connection = $derived.by(() => {
+    const status = service.status;
+    if (status === undefined) return text.service.connecting;
+    if (status.state === 'not_running') return text.service.notRunning;
+    if (status.state === 'version_mismatch')
+      return text.service.versionMismatch(status.version, status.appVersion);
+    return status.inApp
+      ? text.service.connectedInApp
+      : text.service.connected(status.version);
+  });
 
   let logProblem = $state<string | undefined>();
 
@@ -48,6 +67,11 @@
     <span>{t.version(version)}</span>
   </span>
 </div>
+
+<p class="connection" role="status">
+  <span class="dot" class:ok={service.status?.state === 'connected'} aria-hidden="true"></span>
+  {connection}
+</p>
 
 <p class="summary">
   {t.madeBy}
@@ -96,7 +120,7 @@
       >
     </button>
   </li>
-  {#each [['service', t.serviceLogs], ['app', t.appLogs]] as const as [program, name] (program)}
+  {#each logFolders as [program, name] (program)}
     <li>
       <button onclick={() => openLogFolder(program)} title={t.logsHint}>
         <span class="link">{name}</span>
@@ -155,6 +179,24 @@
     font-size: 20px;
     font-weight: 600;
     color: var(--text);
+  }
+  .connection {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--off);
+  }
+  .dot.ok {
+    background: var(--ok);
   }
   .summary {
     margin: 0;

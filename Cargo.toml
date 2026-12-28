@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.12"
+version = "0.2.13"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -23,6 +23,7 @@ matools-client = { path = "crates/client" }
 matools-logging = { path = "crates/logging" }
 matools-netlogic = { path = "crates/netlogic" }
 matools-desktop = { path = "crates/desktop" }
+matools-service = { path = "crates/service" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

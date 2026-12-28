@@ -61,20 +61,31 @@ async fn renew_all(service: &Service) -> Result<Vec<String>, ErrorReply> {
     }
     let mut renewed = Vec::new();
     let mut failures = Vec::new();
-    for adapter in renewing {
-        let host = service.host_handle();
-        let id = adapter.id.clone();
-        let result = blocking(move || {
-            host.release_lease(&id)?;
-            host.renew_lease(&id)
-        })
-        .await;
+    let ids: Vec<String> = renewing.iter().map(|a| a.id.clone()).collect();
+    let host = service.host_handle();
+    let results = blocking(move || Ok(host.new_leases(&ids)))
+        .await
+        .map_err(|error| ErrorReply {
+            code: "fix_failed".into(),
+            detail: error.to_string(),
+        })?;
+    for (adapter, result) in renewing.into_iter().zip(results) {
         match result {
             Ok(()) => renewed.push(adapter.name),
             Err(error) => failures.push(format!("{}: {error}", adapter.name)),
         }
     }
     let _ = super::ip_config::announce_now(service).await;
+    if renewed.is_empty()
+        && failures
+            .iter()
+            .all(|f| f.contains(matools_host::elevation::DECLINED))
+    {
+        return Err(ErrorReply {
+            code: "permission_declined".into(),
+            detail: failures.join("; "),
+        });
+    }
     if !failures.is_empty() {
         return Err(ErrorReply {
             code: "renew_failed".into(),

@@ -14,6 +14,7 @@ mod hosts_file;
 mod iperf;
 mod listeners;
 mod probes;
+mod routing;
 mod sharing;
 mod sockets;
 mod storage;
@@ -70,6 +71,15 @@ struct State {
     iperf: iperf::Iperf3,
     ics: sharing::Ics,
     link: frames::Link,
+    /// Every rule in full, apart from the names above.
+    full_rules: Vec<crate::firewall::FirewallRule>,
+    routing: routing::Table,
+    /// Whether Windows asks the user before each change.
+    asks: bool,
+    /// The user answers No when asked.
+    declining: bool,
+    /// How many changes Windows would have asked about.
+    prompts: usize,
 }
 
 impl FakeHost {
@@ -104,6 +114,11 @@ impl FakeHost {
                 iperf: Default::default(),
                 ics: Default::default(),
                 link: Default::default(),
+                full_rules: Vec::new(),
+                routing: Default::default(),
+                asks: false,
+                declining: false,
+                prompts: 0,
             }),
             udp: Default::default(),
             tcp: Default::default(),

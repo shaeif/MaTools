@@ -11,6 +11,8 @@ import type { DhcpState, LeaseInfo } from '../widgets/dhcp/dhcp';
 import type { TftpState, Transfer } from '../widgets/tftp/tftp';
 import type { Device, ScanState } from '../widgets/scanner/scanner';
 import type { NeighborsState } from '../widgets/neighbors/neighbors';
+import type { RoutingState } from '../widgets/routing/routing';
+import { newRule, type Rule } from '../widgets/routing/rules';
 import '../app.css';
 
 const now = Date.now();
@@ -147,13 +149,47 @@ const neighbors: NeighborsState = {
   ],
 };
 
+const route = {
+  gateway: null,
+  interface: 7,
+  metric: 256,
+  persistent: false,
+  kind: 'system' as const,
+};
+const routing: RoutingState = {
+  interfaces: [
+    { interface: 1, adapter_id: null, name: 'Loopback Pseudo-Interface 1', connected: true, forwarding: false, metric: 75, automatic_metric: true },
+    { interface: 7, adapter_id: LAB, name: 'Ethernet 2', connected: true, forwarding: true, metric: 25, automatic_metric: true },
+    { interface: 16, adapter_id: '{wifi}', name: 'Wi-Fi', connected: true, forwarding: true, metric: 30, automatic_metric: false },
+  ],
+  routes: [
+    { ...route, destination: '0.0.0.0', prefix: 0, gateway: '10.0.0.1', interface: 16, metric: 0, kind: 'dhcp' },
+    { ...route, destination: '10.0.0.0', prefix: 24, interface: 16 },
+    { ...route, destination: '10.0.0.23', prefix: 32, interface: 16 },
+    { ...route, destination: '10.20.0.0', prefix: 16, gateway: '192.168.50.100', metric: 1, persistent: true, kind: 'manual' },
+    { ...route, destination: '127.0.0.0', prefix: 8, interface: 1 },
+    { ...route, destination: '172.16.40.0', prefix: 24, gateway: '192.168.50.100', metric: 5, kind: 'manual' },
+    { ...route, destination: '192.168.50.0', prefix: 24 },
+    { ...route, destination: '192.168.50.1', prefix: 32 },
+    { ...route, destination: '224.0.0.0', prefix: 4 },
+  ],
+};
+const rules: Rule[] = [
+  { ...newRule(), name: 'Core Networking - DHCP (DHCP-In)', group: '@', protocol: 17, local_ports: '68' },
+  { ...newRule(), name: 'Remote Desktop - User Mode (TCP-In)', group: '@', local_ports: '3389', enabled: false },
+  { ...newRule(), name: 'Web test', local_ports: '8080' },
+  { ...newRule(), name: 'Block old printer', direction: 'outbound', allow: false, protocol: 256, remote_addresses: '192.168.50.121' },
+];
+
 /** With `?play`: the scan, a download and the switch arrive over a few seconds. */
 const playing = new URLSearchParams(location.search).has('play');
 
 function demoService(): FakeServiceClient {
   const service = new FakeServiceClient({
     state: 'connected',
-    version: '0.2.12',
+    version: '0.2.13',
+    // ?store: as the Microsoft Store version, which has no service.
+    inApp: new URLSearchParams(location.search).has('store'),
     permission: 'administrator',
   });
   service.setServerRunning('dhcp', true);
@@ -175,6 +211,8 @@ function demoService(): FakeServiceClient {
   service.respond('tftp.state', files);
   service.respond('scanner.state', scan);
   service.respond('neighbors.state', neighbors);
+  service.respond('routing.state', routing);
+  service.respond('firewall.rules', { rules });
   if (playing) play(service);
   return service;
 }
