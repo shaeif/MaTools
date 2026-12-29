@@ -1,10 +1,11 @@
 //! The tray icon, home of the widgets. A left click (or Ctrl+Alt+M) hides
-//! every widget, or shows them when hidden. The menu also opens the
+//! every widget, or shows them in front when hidden or behind other apps. The menu also opens the
 //! Toolbox or About MaTools, switches restoring widgets at sign-in, says which servers are
 //! running, and quits. While any server runs the icon carries a green dot.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use matools_protocol::service::Server;
 use serde::Deserialize;
@@ -124,12 +125,13 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         )
     });
 
+    let double_click = AtomicBool::new(false);
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip(&text.tooltip)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "toggle" => toggle_widgets(app),
+            "toggle" => follow_menu(app),
             "toolbox" => {
                 widgets::open_toolbox(app);
                 refresh(app);
@@ -150,15 +152,20 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             }
             _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(move |tray, event| match event {
+            // Its second release would undo what the first click did.
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => double_click.store(true, Ordering::SeqCst),
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
+            } if !double_click.swap(false, Ordering::SeqCst) => {
                 toggle_widgets(tray.app_handle());
             }
+            _ => {}
         });
     if let Some(icon) = &icon {
         tray = tray.icon(icon.clone());
@@ -179,9 +186,24 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Hides every widget, or shows them all when none is showing.
+/// Hides every widget, or shows them all in front when they are hidden or
+/// behind another app.
 pub fn toggle_widgets(app: &AppHandle) {
     widgets::toggle_all(app);
+    refresh(app);
+}
+
+/// Does what the menu's first item says: Hide widgets or Show widgets.
+fn follow_menu(app: &AppHandle) {
+    let says_hide = app.try_state::<Tray>().is_some_and(|tray| {
+        let shown = tray.shown.lock().unwrap_or_else(|e| e.into_inner());
+        shown.as_ref().is_some_and(|(in_view, ..)| *in_view)
+    });
+    if says_hide {
+        widgets::hide_all(app);
+    } else {
+        widgets::show_all(app);
+    }
     refresh(app);
 }
 
@@ -214,7 +236,7 @@ pub fn refresh(app: &AppHandle) {
     let Some(tray) = app.try_state::<Tray>() else {
         return;
     };
-    let visible = widgets::any_visible(app);
+    let in_view = widgets::in_view(app);
     let restore = app.state::<Desktop>().restore_at_sign_in();
     let running: Vec<Server> = {
         let set = tray.running.lock().unwrap_or_else(|e| e.into_inner());
@@ -223,7 +245,7 @@ pub fn refresh(app: &AppHandle) {
             .filter(|s| set.contains(s))
             .collect()
     };
-    let now = (visible, restore, running);
+    let now = (in_view, restore, running);
     {
         let mut shown = tray.shown.lock().unwrap_or_else(|e| e.into_inner());
         if shown.as_ref() == Some(&now) {
@@ -231,11 +253,11 @@ pub fn refresh(app: &AppHandle) {
         }
         *shown = Some(now.clone());
     }
-    let (visible, restore, running) = now;
+    let (in_view, restore, running) = now;
     let text = &tray.text;
     let _ = tray
         .toggle
-        .set_text(if visible { &text.hide } else { &text.show });
+        .set_text(if in_view { &text.hide } else { &text.show });
     let _ = tray.restore.set_checked(restore);
     let names = running
         .iter()

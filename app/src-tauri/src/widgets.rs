@@ -347,16 +347,29 @@ pub fn snap_settled(app: &AppHandle) {
     }
 }
 
-/// Whether any widget is showing.
-pub fn any_visible(app: &AppHandle) -> bool {
+/// Whether the widgets are in view: some are showing, and none is behind
+/// another app's window.
+pub fn in_view(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    return matools_desktop::in_view(&handles(app));
+    #[cfg(not(windows))]
     app.webview_windows()
         .values()
         .any(|w| w.is_visible().unwrap_or(false))
 }
 
-/// Hides every widget if any is showing, else shows them all.
+/// Every widget's window handle.
+#[cfg(windows)]
+fn handles(app: &AppHandle) -> Vec<isize> {
+    app.webview_windows()
+        .values()
+        .filter_map(|w| Some(w.hwnd().ok()?.0 as isize))
+        .collect()
+}
+
+/// Hides every widget if they are in view, else shows them all in front.
 pub fn toggle_all(app: &AppHandle) {
-    if any_visible(app) {
+    if in_view(app) {
         hide_all(app);
     } else {
         show_all(app);
@@ -381,7 +394,8 @@ pub fn open_tool(app: &AppHandle, tool: &str) {
     }
 }
 
-/// Opens a Toolbox widget when none is open, else shows every widget.
+/// Opens a Toolbox widget when none is open, else shows every widget, in
+/// front of other apps.
 pub fn show_all(app: &AppHandle) {
     let windows = app.webview_windows();
     if windows.is_empty() {
@@ -401,6 +415,16 @@ pub fn show_all(app: &AppHandle) {
     for window in windows.values() {
         let _ = window.show();
     }
+    #[cfg(windows)]
+    matools_desktop::bring_forward(&handles(app), |front| {
+        let front = windows
+            .values()
+            .find(|w| w.hwnd().is_ok_and(|h| h.0 as isize == front));
+        if let Some(window) = front {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    });
 }
 
 pub fn hide_all(app: &AppHandle) {
