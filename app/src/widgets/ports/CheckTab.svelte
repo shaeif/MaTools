@@ -3,6 +3,7 @@
   // each port shows as open, closed or filtered with what it is. The check
   // runs in the MaTools Service.
   import { onMount } from 'svelte';
+  import { isText, keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -32,6 +33,19 @@
   let protocolDraft: Transport | undefined = $state();
   let busy = $state(false);
   let error: string | undefined = $state();
+  keep('ports.host', () => hostDraft ?? check?.host ?? undefined, (kept) => (hostDraft = kept), isText);
+  keep(
+    'ports.ports',
+    () => portsDraft ?? (check?.ports.length ? check.ports.join(', ') : undefined),
+    (kept) => (portsDraft = kept),
+    isText,
+  );
+  keep(
+    'ports.protocol',
+    () => protocolDraft ?? (check?.host ? check.protocol : undefined),
+    (kept) => (protocolDraft = kept),
+    oneOf('tcp', 'udp'),
+  );
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(check?.running ?? false);

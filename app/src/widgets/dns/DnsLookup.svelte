@@ -1,6 +1,7 @@
 <script lang="ts">
   // The DNS Lookup widget: asks the PC's DNS server and public ones the
   // same question at once, and marks answers that differ.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -38,6 +39,18 @@
   let error: string | undefined = $state();
   let reply: LookupReply | undefined = $state();
   let note: string | undefined = $state();
+  keep('dns.name', () => name, (kept) => (name = kept));
+  keep('dns.type', () => recordType, (kept) => (recordType = kept), oneOf(...RECORD_TYPES));
+  keep('dns.system', () => askSystem, (kept) => (askSystem = kept));
+  keep(
+    'dns.servers',
+    () => servers,
+    (kept) => (servers = kept),
+    (kept) =>
+      Array.isArray(kept) &&
+      kept.length <= MAX_SERVERS &&
+      kept.every((s) => typeof s?.address === 'string' && typeof s?.on === 'boolean'),
+  );
 
   const connected = $derived(service.status?.state === 'connected');
   const chosen = $derived(servers.filter((s) => s.on).map((s) => s.address));

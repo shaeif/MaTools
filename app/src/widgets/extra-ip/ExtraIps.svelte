@@ -2,6 +2,7 @@
   // The Extra IPs widget: more fixed addresses on an adapter whose main
   // address is fixed. The main address is locked here; IP Config changes it.
   import { onMount } from 'svelte';
+  import { isText, keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -17,6 +18,7 @@
 
   let list: Adapter[] | undefined = $state();
   let chosenId: string | undefined = $state();
+  keep('extra-ip.adapter', () => chosenId, (kept) => (chosenId = kept), isText);
   let address = $state('');
   let mask = $state('24');
   let busy = $state(false);

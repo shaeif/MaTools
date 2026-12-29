@@ -55,8 +55,9 @@ Notes:
 
 **What's new in this version:**
 
-- Click the MaTools icon by the clock, or press Ctrl+Alt+M, and widgets behind other apps come to the front.
-- When the widgets are already in view, the same click hides them. A double-click counts as one click.
+- Tools come back as you left them after closing a widget, quitting MaTools or an update: the tab, filters, adapter and what you typed.
+- Ping keeps its targets and interval. They come back stopped, so nothing is pinged until you press start.
+- Passwords and changes you hadn't applied are not kept.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -100,7 +101,7 @@ Store version has no service and doesn't ask for them; see
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.15 is a small update to 0.2.14: a click on the tray icon brings widgets behind other apps to the front. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+MaTools 0.2.16 is a small update to 0.2.15: each tool remembers its tab, filters and typed fields on the PC, and Ping keeps its list of targets. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 

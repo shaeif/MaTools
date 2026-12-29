@@ -246,3 +246,61 @@ async fn a_removed_target_is_no_longer_pinged() {
         before
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn targets_and_interval_come_back_paused_after_a_restart() {
+    let host = Arc::new(FakeHost::new());
+    host.set_echo_reply(ip("192.168.50.1"), Duration::from_millis(1));
+    let before = Service::new(host.clone());
+    add(&before, "192.168.50.1").await;
+    let removed = add(&before, "10.0.0.9").await;
+    let set = Request::PingSetInterval(SetInterval { interval_ms: 500 });
+    ping(&before, set).await.unwrap();
+    let remove = Request::PingRemove(RemoveTarget { id: removed.id });
+    ping(&before, remove).await.unwrap();
+    drop(before);
+
+    let after = Service::new(host);
+    let mut events = after.subscribe();
+    let state = ping(&after, Request::PingState).await.unwrap();
+
+    assert!(!state.running, "nothing is pinged until the user asks");
+    assert_eq!(state.interval_ms, 500);
+    assert_eq!(state.targets.len(), 1);
+    assert_eq!(state.targets[0].target, "192.168.50.1");
+    assert_eq!(state.targets[0].sent, 0);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(events.try_recv().is_err(), "no ping was sent");
+
+    let start = Request::PingSetRunning(SetRunning { running: true });
+    let id = ping(&after, start).await.unwrap().targets[0].id;
+    assert_eq!(next_result(&mut events, id).await.0.last_ms, Some(1.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn adding_a_target_after_a_restart_starts_the_others_too() {
+    let host = Arc::new(FakeHost::new());
+    add(&Service::new(host.clone()), "192.168.50.1").await;
+
+    let after = Service::new(host);
+    let mut events = after.subscribe();
+    add(&after, "10.0.0.9").await;
+
+    let state = ping(&after, Request::PingState).await.unwrap();
+    assert!(state.running);
+    next_result(&mut events, state.targets[0].id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_host_name_is_looked_up_again_after_a_restart() {
+    let host = Arc::new(FakeHost::new());
+    host.set_dns("printer.lab", &[ip("10.0.0.5")]);
+    add(&Service::new(host.clone()), "printer.lab").await;
+    host.set_dns("printer.lab", &[ip("10.0.0.6")]);
+
+    let after = Service::new(host);
+    let start = Request::PingSetRunning(SetRunning { running: true });
+    let state = ping(&after, start).await.unwrap();
+
+    assert_eq!(state.targets[0].address, ip("10.0.0.6"));
+}

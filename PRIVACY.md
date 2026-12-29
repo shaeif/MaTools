@@ -6,8 +6,12 @@ no telemetry, and it sends nothing to the MaTools project or its authors.
 ## What stays on your PC
 
 - Widget settings, in `%APPDATA%\io.github.shaeif.matools`.
+- What you last picked and typed in a tool, so it comes back as you left it: tabs,
+  filters, the chosen adapter, and addresses or names in Ping & Traceroute, Port Check,
+  DNS Lookup, Speed Test, Subnet Calc and Wake-on-LAN. It is in
+  `%LOCALAPPDATA%\io.github.shaeif.matools`. Passwords are not part of it.
 - What the MaTools Service keeps (saved Presets, DHCP leases and reservations,
-  server settings, traffic totals), in `%ProgramData%\MaTools\data`. That
+  server settings, ping targets, traffic totals), in `%ProgramData%\MaTools\data`. That
   includes the File Server's user name and password (FTP, SFTP, HTTP), if you set
   one, and its SFTP key.
 - The Microsoft Store version has no MaTools Service and keeps the same things in

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Windows Firewall's rules: find, switch, add, edit and delete. Those
   // that came with Windows are only switched.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
@@ -42,6 +43,9 @@
   let search = $state('');
   let direction: '' | Rule['direction'] = $state('');
   let onlyOn = $state(false);
+  keep('routing.rule-search', () => search, (kept) => (search = kept));
+  keep('routing.rule-direction', () => direction, (kept) => (direction = kept), oneOf('', 'inbound', 'outbound'));
+  keep('routing.rules-on', () => onlyOn, (kept) => (onlyOn = kept));
   let editing: Rule | 'new' | undefined = $state.raw();
   let deleting: Rule | undefined = $state.raw();
   let form: Rule = $state(newRule());
