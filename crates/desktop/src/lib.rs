@@ -6,6 +6,7 @@
 //!   start, and when to look for updates.
 //! - [`appearance`]: the Windows accent colour and keeping widgets on screen.
 //! - [`layout`]: snapping dragged widgets and placing new ones.
+//! - [`in_view`] and [`bring_forward`]: widgets behind other apps' windows.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
 //! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
 //! - [`on_session_end`]: lets the app end its own way when Windows ends it.
@@ -17,6 +18,7 @@ pub mod layout;
 #[cfg(windows)]
 mod session_end;
 pub mod settings;
+mod stacking;
 #[cfg(windows)]
 mod windows;
 
@@ -28,6 +30,8 @@ pub use settings::{
     DesktopSettings, Extent, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
     ThemeChoice, UPDATE_CHECK_EVERY, update_check_due,
 };
+#[cfg(windows)]
+pub use stacking::{bring_forward, in_view};
 
 /// The argument Windows passes when it starts the app at sign-in.
 pub const AUTOSTARTED: &str = "--autostarted";

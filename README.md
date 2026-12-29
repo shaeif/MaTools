@@ -75,9 +75,9 @@ profile (domain, private, public) and for IPv6.
 ## Using MaTools
 
 - **The tray icon is home.** Click the MaTools icon by the clock, or press **Ctrl+Alt+M**
-  anywhere, to hide every widget or bring them all back where they were. Right-click it for
-  Open Toolbox, About MaTools, restore at sign-in, and which servers are running. A green dot
-  on the icon means a server is running.
+  anywhere, to bring every widget to the front, or to hide them when they are already in view.
+  Right-click it for Open Toolbox, About MaTools, restore at sign-in, and which servers are
+  running. A green dot on the icon means a server is running.
 - **Widgets** open beside the Toolbox in a free place. Some come in small, medium and large
   sizes (from the widget's ⋯ menu); any widget can be dragged bigger from an edge or corner,
   and MaTools remembers that size. Pin a widget to keep it on top. Dragged near a screen edge
