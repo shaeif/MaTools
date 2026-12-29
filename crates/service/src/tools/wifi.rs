@@ -4,6 +4,7 @@
 //! the apps when anything changed.
 
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -21,10 +22,21 @@ use crate::Service;
 #[derive(Default)]
 pub(crate) struct State {
     last: Mutex<Option<WifiState>>,
+    /// The log says that Windows refuses the location.
+    refusal_noted: AtomicBool,
 }
 
 pub(crate) async fn state(service: &Service) -> Result<WifiState, ErrorReply> {
-    let now = read(service).await?;
+    let now = read(service).await;
+    let refused = matches!(&now, Err(error) if error.code == "location_denied");
+    if service.wifi.refusal_noted.swap(refused, Ordering::Relaxed) != refused {
+        if refused {
+            tracing::warn!("Windows does not let MaTools use the location, so not see the Wi-Fi");
+        } else {
+            tracing::info!("the Wi-Fi can be read again");
+        }
+    }
+    let now = now?;
     announce_if_changed(service, &now);
     Ok(now)
 }
