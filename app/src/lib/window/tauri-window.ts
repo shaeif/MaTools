@@ -74,6 +74,10 @@ export class TauriWidgetWindow implements WidgetWindow {
     return invoke('open_npcap_download');
   }
 
+  openLocationSettings(): Promise<void> {
+    return invoke('open_location_settings');
+  }
+
   openProjectPage(page: ProjectPage): Promise<void> {
     return invoke('open_project_page', { page });
   }

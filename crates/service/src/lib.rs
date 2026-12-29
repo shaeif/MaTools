@@ -408,6 +408,9 @@ impl Service {
             Request::FirewallRemoveRule(rule) => tools::rules::remove(self, rule)
                 .await
                 .map(Reply::FirewallRules),
+            Request::FirewallRemoveIdleRules => tools::rules::remove_idle(self)
+                .await
+                .map(Reply::FirewallRules),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),

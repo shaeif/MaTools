@@ -24,9 +24,15 @@ Configuration Operators; an administrator can remove it there.
 In the Microsoft Store version, Windows' own prompt asks before each change that
 needs administrator rights. MaTools never sees a password typed there.
 
+The Wi-Fi tool shows the networks around you. Those can tell where a PC is, so
+Windows only shows them to apps that may use the location; the Microsoft Store
+version is asked about when you first open the tool. MaTools shows the networks on
+your screen. It doesn't work out your location, and doesn't save the list or send
+it anywhere.
+
 Uninstalling removes the program, the MaTools Service and its firewall rules.
 The Microsoft Store version can leave firewall rules named "MaTools – …"; delete
-them in its Routing tool or in Windows Firewall.
+them in its Routing tool, before uninstalling, or in Windows Firewall.
 The folders above can stay behind; delete them if you want them gone.
 
 ## What goes over the network

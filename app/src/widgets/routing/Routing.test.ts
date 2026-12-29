@@ -18,6 +18,7 @@ import {
 import {
   ADD_RULE,
   ENABLE_RULE,
+  REMOVE_IDLE,
   REMOVE_RULE,
   RULES,
   UPDATE_RULE,
@@ -251,6 +252,27 @@ describe('Routing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(sent(service, ADD_RULE)).toEqual([{ ...newRule(), name: 'SSH', local_ports: '22' }]);
+  });
+
+  it('removes the rules of stopped servers in one go', async () => {
+    const service = open();
+    service.respond(RULES, { rules: [web], idle: ['MaTools – Syslog', 'MaTools – iperf3'] });
+    service.respond(REMOVE_IDLE, { rules: [web], idle: [] });
+    await userEvent.click(screen.getByRole('tab', { name: 'Firewall rules' }));
+
+    expect(await screen.findByText(/Syslog, iperf3/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+
+    expect(sent(service, REMOVE_IDLE)).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(/Syslog, iperf3/)).not.toBeInTheDocument());
+  });
+
+  it('says nothing about stopped servers when they left no rules', async () => {
+    open();
+    await userEvent.click(screen.getByRole('tab', { name: 'Firewall rules' }));
+    await screen.findByRole('switch', { name: 'Web test' });
+
+    expect(screen.queryByRole('button', { name: 'Remove them' })).toBeNull();
   });
 
   it('reads destinations the ways people write them', () => {

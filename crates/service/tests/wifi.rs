@@ -201,7 +201,7 @@ async fn disconnecting_leaves_the_network() {
 async fn the_apps_hear_when_the_signal_changes() {
     let (host, service) = lab();
     service.start_watching();
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    wifi(&service, Request::WifiState).await.unwrap();
     let mut events = service.subscribe();
 
     host.set_wifi(Some(connected_to_lab(41)));
@@ -215,4 +215,36 @@ async fn the_apps_hear_when_the_signal_changes() {
         .collect();
     assert_eq!(changes.len(), 1, "once per change");
     assert_eq!(changes[0].connection.as_ref().unwrap().signal, 41);
+}
+
+#[tokio::test]
+async fn windows_keeping_the_location_to_itself_is_told_apart() {
+    for refused in ["wifi_status", "wifi_networks"] {
+        let (host, service) = lab();
+        host.set_failing(refused);
+        assert_eq!(
+            wifi(&service, Request::WifiState).await.unwrap_err().code,
+            "location_denied"
+        );
+    }
+    let (host, service) = lab();
+    host.set_failing("wifi_scan");
+    assert_eq!(
+        wifi(&service, Request::WifiScan).await.unwrap_err().code,
+        "location_denied"
+    );
+}
+
+/// Windows asks for the location at the first look, so MaTools must not
+/// look before someone opens the Wi-Fi tool.
+#[tokio::test(start_paused = true)]
+async fn the_wifi_is_not_read_until_someone_looks() {
+    let (host, service) = lab();
+    service.start_watching();
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(host.recorded_wifi_reads(), 0);
+
+    wifi(&service, Request::WifiState).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(host.recorded_wifi_reads() > 1);
 }

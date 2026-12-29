@@ -13,7 +13,7 @@ use matools_protocol::firewall::{
 };
 
 use super::ip_config::blocking;
-use crate::Service;
+use crate::{Service, servers};
 
 /// The longest name, port list or other text a rule may have here.
 const MAX_TEXT: usize = 1000;
@@ -26,9 +26,36 @@ pub(crate) async fn list(service: &Service) -> Result<RulesReply, ErrorReply> {
             code: "rules_unavailable".into(),
             detail: error.to_string(),
         })?;
+    let idle = servers::idle_rule_names(service)
+        .into_iter()
+        .filter(|name| rules.iter().any(|rule| rule.name == *name))
+        .map(str::to_owned)
+        .collect();
     Ok(RulesReply {
         rules: rules.into_iter().map(from_host).collect(),
+        idle,
     })
+}
+
+/// Removes the rules of servers that aren't running, all in one change, so
+/// that Windows asks at most once.
+pub(crate) async fn remove_idle(service: &Service) -> Result<RulesReply, ErrorReply> {
+    let names = list(service).await?.idle;
+    if !names.is_empty() {
+        let host = service.host_handle();
+        let removing = names.clone();
+        blocking(move || host.replace_firewall_rules(&removing, &[]))
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "the stopped servers' rules could not be removed");
+                ErrorReply {
+                    code: "change_failed".into(),
+                    detail: error.to_string(),
+                }
+            })?;
+        tracing::info!(?names, "removed the rules of stopped servers");
+    }
+    list(service).await
 }
 
 pub(crate) async fn add(service: &Service, rule: Rule) -> Result<RulesReply, ErrorReply> {

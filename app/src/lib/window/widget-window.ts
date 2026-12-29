@@ -93,6 +93,8 @@ export interface WidgetWindow {
   openLogFolder(program: 'service' | 'app'): Promise<void>;
   /** Opens Npcap's official download page in the browser. */
   openNpcapDownload(): Promise<void>;
+  /** Opens Windows' settings for which apps may use the location. */
+  openLocationSettings(): Promise<void>;
   /** Opens one of the project's own pages (About MaTools) in the browser. */
   openProjectPage(page: ProjectPage): Promise<void>;
   setRestoreAtSignIn(on: boolean): Promise<void>;

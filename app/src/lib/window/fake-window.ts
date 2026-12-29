@@ -32,6 +32,8 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedOpenedFolders: string[] = [];
   hostsFileOpens = 0;
   npcapDownloadOpens = 0;
+  /** How often Windows' location settings were opened. */
+  locationSettingsOpens = 0;
   serviceLogOpens = 0;
   recordedLogFolders: ('service' | 'app')[] = [];
   /** Every project page opened in the browser, in order. */
@@ -102,6 +104,10 @@ export class FakeWidgetWindow implements WidgetWindow {
 
   async openNpcapDownload(): Promise<void> {
     this.npcapDownloadOpens += 1;
+  }
+
+  async openLocationSettings(): Promise<void> {
+    this.locationSettingsOpens += 1;
   }
 
   async openProjectPage(page: ProjectPage): Promise<void> {

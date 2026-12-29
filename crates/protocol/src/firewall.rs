@@ -125,6 +125,9 @@ impl Rule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesReply {
     pub rules: Vec<Rule>,
+    /// The names of rules kept for MaTools' servers that aren't running.
+    #[serde(default)]
+    pub idle: Vec<String>,
 }
 
 /// Makes the rule `from` say what `to` says.

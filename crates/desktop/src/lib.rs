@@ -8,17 +8,22 @@
 //! - [`layout`]: snapping dragged widgets and placing new ones.
 //! - [`start_service`]: asks Windows to start the MaTools Service.
 //! - [`run_at_sign_in`]: has Windows start the app when the user signs in.
+//! - [`on_session_end`]: lets the app end its own way when Windows ends it.
 //! - [`approve_this_account`]: asks an administrator to approve a standard
 //!   account for changes (ADR 0005).
 
 pub mod appearance;
 pub mod layout;
+#[cfg(windows)]
+mod session_end;
 pub mod settings;
 #[cfg(windows)]
 mod windows;
 
 pub use appearance::{Accent, Area, on_screen};
 pub use layout::Rect;
+#[cfg(windows)]
+pub use session_end::on_session_end;
 pub use settings::{
     DesktopSettings, Extent, Launch, OpenWidget, Position, SETTINGS_VERSION, SettingsFile, TOOLBOX,
     ThemeChoice, UPDATE_CHECK_EVERY, update_check_due,

@@ -31,7 +31,7 @@ pub(crate) async fn state(service: &Service) -> Result<WifiState, ErrorReply> {
 
 pub(crate) async fn scan(service: &Service) -> Result<WifiState, ErrorReply> {
     let host = service.host_handle();
-    blocking(move || host.wifi_scan()).await.map_err(failed)?;
+    blocking(move || host.wifi_scan()).await.map_err(unread)?;
     tokio::time::sleep(Duration::from_millis(SCAN_MS)).await;
     state(service).await
 }
@@ -91,6 +91,11 @@ pub(crate) fn watch(service: &Arc<Service>) {
             let Some(service) = service.upgrade() else {
                 return;
             };
+            // Windows asks the user for the location at the first look, so
+            // wait until an app shows the Wi-Fi.
+            if service.wifi.last.lock().expect("wifi").is_none() {
+                continue;
+            }
             if let Ok(now) = read(&service).await {
                 announce_if_changed(&service, &now);
             }
@@ -109,7 +114,7 @@ async fn read(service: &Service) -> Result<WifiState, ErrorReply> {
         Ok((status, heard))
     })
     .await
-    .map_err(failed)?;
+    .map_err(unread)?;
     Ok(build(status, heard))
 }
 
@@ -218,6 +223,18 @@ fn no_wifi() -> ErrorReply {
         code: "no_wifi".into(),
         detail: "the PC has no Wi-Fi adapter".into(),
     }
+}
+
+/// Why the Wi-Fi couldn't be read. What is around tells where the PC is, so
+/// Windows refuses it to apps that may not use the location.
+fn unread(error: io::Error) -> ErrorReply {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        return ErrorReply {
+            code: "location_denied".into(),
+            detail: error.to_string(),
+        };
+    }
+    failed(error)
 }
 
 fn failed(error: io::Error) -> ErrorReply {
