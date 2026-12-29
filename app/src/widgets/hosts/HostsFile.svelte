@@ -2,6 +2,7 @@
   // The Hosts File widget: the entries as a list to switch on and off,
   // remove and add to. Nothing is written until Save, which backs the file
   // up first and can flush DNS afterwards. Revert reads the file again.
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -32,6 +33,8 @@
   let name = $state('');
   let addProblem: string | undefined = $state();
   let flushDns = $state(true);
+  keep('hosts.search', () => query, (kept) => (query = kept));
+  keep('hosts.flush', () => flushDns, (kept) => (flushDns = kept));
   let saving = $state(false);
   let status: { text: string; tone: 'ok' | 'warn' | 'error' } | undefined = $state();
 

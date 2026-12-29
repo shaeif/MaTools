@@ -1,12 +1,14 @@
 <script lang="ts">
   // The large Port Check widget: check ports on a host, or list the ports
   // this PC listens on.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import CheckTab from './CheckTab.svelte';
   import ListenTab from './ListenTab.svelte';
 
   const t = text.ports;
   let tab: 'check' | 'listen' = $state('check');
+  keep('ports.tab', () => tab, (kept) => (tab = kept), oneOf('check', 'listen'));
 </script>
 
 <div class="widget">

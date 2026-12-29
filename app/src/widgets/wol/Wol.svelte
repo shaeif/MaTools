@@ -2,6 +2,7 @@
   // The Wake-on-LAN widget: saved devices, shared by everyone on the PC,
   // each woken in one click; and a form to wake or save another.
   import { onMount } from 'svelte';
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -35,6 +36,7 @@
   let error: string | undefined = $state();
   let sent: string | undefined = $state();
   let now = $state(Date.now());
+  keep('wol.new', () => ({ name, mac, port }), (kept) => ({ name, mac, port } = kept));
 
   const connected = $derived(service.status?.state === 'connected');
   const canChange = $derived(service.canChange && !busy && wol !== undefined);

@@ -2,6 +2,7 @@
   // The Listening on this PC tab: every TCP port waiting for connections
   // and UDP port bound, with its address and the program (and services)
   // that own it. Filter by port or program; refresh on demand.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
@@ -17,6 +18,8 @@
   let loading = $state(false);
   let filter = $state('');
   let show: 'both' | 'tcp' | 'udp' = $state('both');
+  keep('ports.filter', () => filter, (kept) => (filter = kept));
+  keep('ports.show', () => show, (kept) => (show = kept), oneOf('both', 'tcp', 'udp'));
 
   const connected = $derived(service.status?.state === 'connected');
   const shown = $derived(

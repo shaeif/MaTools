@@ -2,6 +2,7 @@
   // The Traceroute tab: trace a target with a hop limit and see each hop's
   // address, name and time; hops that don't answer show as no reply.
   import { onMount } from 'svelte';
+  import { isNumber, isText, keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -28,6 +29,8 @@
   let busy = $state(false);
   let error: string | undefined = $state();
   let copied = $state(false);
+  keep('ping.trace-target', () => draft ?? trace?.target ?? undefined, (kept) => (draft = kept), isText);
+  keep('ping.trace-hops', () => maxHops, (kept) => (maxHops = kept), isNumber);
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(trace?.running ?? false);

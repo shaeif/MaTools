@@ -1,11 +1,13 @@
 <script lang="ts">
   // The large Ping & Traceroute widget: two tabs.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import PingTab from './PingTab.svelte';
   import TraceTab from './TraceTab.svelte';
 
   const t = text.ping;
   let tab: 'ping' | 'trace' = $state('ping');
+  keep('ping.tab', () => tab, (kept) => (tab = kept), oneOf('ping', 'trace'));
 </script>
 
 <div class="widget">

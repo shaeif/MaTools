@@ -1,5 +1,6 @@
 <script lang="ts">
   // The Subnet Calculator: works offline, entirely in the widget.
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { details, ipText, parseTyped, split, splitChoices } from './subnet';
 
@@ -8,6 +9,7 @@
 
   let typed = $state('192.168.50.10/24');
   let into = $state(26);
+  keep('subnet', () => ({ typed, into }), (kept) => ({ typed, into } = kept));
 
   const parsed = $derived(parseTyped(typed));
   const prefix = $derived(parsed?.prefix ?? 24);

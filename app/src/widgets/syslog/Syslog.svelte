@@ -5,6 +5,7 @@
   // only change this view. Saving to files happens in the MaTools Service,
   // so it, like the receiver, keeps going while this widget is closed.
   import { onMount } from 'svelte';
+  import { isText, keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -60,6 +61,9 @@
   });
   let device = $state('');
   let search = $state('');
+  keep('syslog.adapter', () => pickedId, (kept) => (pickedId = kept), isText);
+  keep('syslog.levels', () => groups, (kept) => (groups = kept));
+  keep('syslog.search', () => search, (kept) => (search = kept));
   /** While paused, the view stops at this message id. */
   let pausedAt: number | undefined = $state();
   /** Messages up to this id were cleared from the view. */
