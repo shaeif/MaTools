@@ -26,6 +26,9 @@ use crate::widgets::Desktop;
 
 /// How often moved widgets are saved and the Windows accent colour checked.
 const HOUSEKEEPING: Duration = Duration::from_secs(1);
+/// How long Windows ending the app may wait for it: Windows allows 5 s.
+#[cfg(windows)]
+const SESSION_END: Duration = Duration::from_secs(4);
 /// Hides or shows every widget, like a left click on the tray icon.
 const TOGGLE_SHORTCUT: &str = "ctrl+alt+m";
 /// How often a dragged widget is checked for having been let go, to snap it.
@@ -76,6 +79,7 @@ pub fn run() {
             commands::log_ui_error,
             commands::open_log_folder,
             commands::open_npcap_download,
+            commands::open_location_settings,
             commands::open_project_page,
             commands::save_file,
             devices::open_device,
@@ -107,6 +111,31 @@ pub fn run() {
     });
 }
 
+/// Saves and stops the servers when Windows ends the app (sign-out, or to
+/// update or remove it), then ends the process: see
+/// [`matools_desktop::on_session_end`].
+#[cfg(windows)]
+fn end_with_the_session(app: &AppHandle) {
+    let app = app.clone();
+    let hooked = matools_desktop::on_session_end(move || {
+        tracing::info!("Windows is ending MaTools");
+        // On its own thread, with a limit: this one may be in the middle of
+        // something that holds what saving needs.
+        let (done, finished) = std::sync::mpsc::channel();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            app.state::<Desktop>().quit();
+            engine::close();
+            let _ = done.send(());
+        });
+        let _ = finished.recv_timeout(SESSION_END);
+        std::process::exit(0);
+    });
+    if let Err(error) = hooked {
+        tracing::warn!(%error, "cannot tell when Windows ends the app");
+    }
+}
+
 fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Error>> {
     let settings = SettingsFile::load(app.path().app_config_dir()?.join("settings.json"));
     app.manage(Desktop::new(settings));
@@ -115,6 +144,8 @@ fn start(app: &AppHandle, launch: Launch) -> Result<(), Box<dyn std::error::Erro
     if let Err(error) = app.global_shortcut().register(TOGGLE_SHORTCUT) {
         tracing::warn!(%error, "could not set up Ctrl+Alt+M");
     }
+    #[cfg(windows)]
+    end_with_the_session(app);
     engine::start();
     relay::start(app.clone());
     updates::start(app);

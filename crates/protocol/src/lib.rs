@@ -329,6 +329,9 @@ pub enum Request {
     FirewallEnableRule(firewall::EnableRuleRequest),
     #[serde(rename = "firewall.remove_rule")]
     FirewallRemoveRule(firewall::Rule),
+    /// Removes the rules kept for MaTools' servers that aren't running.
+    #[serde(rename = "firewall.remove_idle_rules")]
+    FirewallRemoveIdleRules,
 
     /// Runs a network fix (Quick Actions). Replies [`Reply::QuickFixed`].
     #[serde(rename = "quick.fix")]
@@ -390,6 +393,7 @@ impl Request {
             | FirewallUpdateRule(_)
             | FirewallEnableRule(_)
             | FirewallRemoveRule(_)
+            | FirewallRemoveIdleRules
             | QuickFix(_) => true,
             ServiceStatus
             | RunningServers

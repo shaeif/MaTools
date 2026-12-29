@@ -62,7 +62,7 @@ Open any tool from the **Network Toolbox** as its own widget.
 | Subnet Calc | Network, broadcast and host range, and splitting into subnets. |
 | DNS Lookup | Ask several DNS servers at once and spot differences. |
 | Traffic | Live throughput and totals per adapter, and your public IP on click. |
-| Wi-Fi | Nearby networks, channels and signal, with a crowded-channel hint. |
+| Wi-Fi | Nearby networks, channels and signal, with a crowded-channel hint. The Store version asks to use your location first. |
 | Hosts File | Edit the hosts file safely, with a backup. |
 | Speed Test | iperf3 client and server. |
 | Internet Sharing | Share one adapter's internet connection with another. |

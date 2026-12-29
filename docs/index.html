@@ -95,7 +95,7 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">0.2.13: routes and firewall rules</a>
+      <a class="badge" href="#new">0.2.14: fixes, and routes without a command line</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
       <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
@@ -114,8 +114,9 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.13 adds the Routing tool. 0.2.12 added HTTP to the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.14 fixes the File Server, Wi-Fi and closing. 0.2.13 added the Routing tool, 0.2.12 HTTP in the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>Fixes in 0.2.14</h3><p>The File Server always serves the folder shown on screen, also when you start it straight after typing one. MaTools closes cleanly when Windows ends it for an update or at sign-out.</p></div>
       <div class="tool"><h3>Routing without a command line</h3><p>See this PC's IPv4 routes and where each comes from. Add, edit and delete routes, look at one adapter's table on its own, and turn on forwarding to route between adapters.</p></div>
       <div class="tool"><h3>Every firewall rule</h3><p>Search Windows Firewall's rules, switch them on and off, and add, edit or delete your own. Rules that came with Windows can be switched but not deleted.</p></div>
       <div class="tool"><h3>File Server: HTTP</h3><p>Pick HTTP and devices, browsers and curl fetch files from <code>http://</code> the server's address on TCP 80, with folder listings. With uploads on, the page has an Upload button and <code>curl -T</code> works too. Same root folder, sign-in and Transfers list as the other protocols.</p></div>

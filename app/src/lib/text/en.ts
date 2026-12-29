@@ -781,6 +781,9 @@ export const en = {
     noRules: 'No rules match.',
     moreRules: (shown: number, all: number) =>
       `Showing ${shown} of ${all} rules. Type in the search box to find others.`,
+    idleRules: (names: string[]) =>
+      `Kept for servers that are stopped: ${names.map((name) => name.replace('MaTools – ', '')).join(', ')}. They let nothing in while the server is stopped, and save a Windows prompt at the next start.`,
+    removeIdle: 'Remove them',
     readingRules: 'Reading Windows Firewall’s rules…',
     errors: {
       invalid_route:
@@ -932,6 +935,11 @@ export const en = {
     },
     noWifi: 'This PC has no Wi-Fi adapter.',
     unavailable: 'The Wi-Fi could not be read.',
+    locationAsking: 'Windows may be asking to share your location. Choose Yes to see the Wi-Fi.',
+    locationDenied: 'Allow MaTools to use your location to see the Wi-Fi.',
+    locationWhy:
+      'The networks around you show where you are, so Windows asks first. MaTools only shows them here: it does not work out your location or send it anywhere.',
+    locationOpen: 'Open location settings',
   },
   hosts: {
     title: 'Hosts File',

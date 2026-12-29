@@ -408,6 +408,9 @@ impl Service {
             Request::FirewallRemoveRule(rule) => tools::rules::remove(self, rule)
                 .await
                 .map(Reply::FirewallRules),
+            Request::FirewallRemoveIdleRules => tools::rules::remove_idle(self)
+                .await
+                .map(Reply::FirewallRules),
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),
@@ -547,6 +550,11 @@ fn log_request(method: &str, took: std::time::Duration, reply: &Result<Reply, Er
         .rsplit_once('.')
         .is_some_and(|(_, action)| READS.contains(&action));
     match reply {
+        // Asked again every few seconds until it is allowed; the Wi-Fi tool
+        // notes it once.
+        Err(error) if error.code == "location_denied" => {
+            tracing::trace!(method, ms, "request refused")
+        }
         Err(error) => tracing::warn!(
             method,
             ms,

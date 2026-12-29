@@ -53,7 +53,12 @@ Notes:
 - Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
 - Internet Sharing is only in the version from the MaTools website.
 
-**What's new in this version:** First release in the Microsoft Store.
+**What's new in this version:**
+
+- File Server always serves the folder shown on screen, also when you start it straight after typing one.
+- Wi-Fi explains why Windows asks for your location, and Windows asks only when you open that tool.
+- Routing can remove the firewall rules kept for stopped servers, all at once.
+- MaTools closes cleanly when Windows ends it for an update or at sign-out.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -90,18 +95,18 @@ They are captures of `app/demo/store.html` (`npm run dev`).
 
 ## Submission options
 
-0.2.10 and 0.2.11 failed certification (21 and 27 December 2026, policy 10.6.3):
+0.2.13 passed certification on 28 December 2026. 0.2.10 and 0.2.11 failed certification (21 and 27 December 2026, policy 10.6.3):
 Microsoft refused `packagedServices` and `localSystemServices`. From 0.2.13 the
 Store version has no service and doesn't ask for them; see
 [SERVICE-REVIEW.md](SERVICE-REVIEW.md).
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.13 answers the certification report of 27 Dec 2026 (policy 10.6.3) by removing what was refused. The package no longer contains a Windows service and no longer declares packagedServices or localSystemServices. runFullTrust is the only restricted capability.
+MaTools 0.2.14 is an update with fixes to 0.2.13, which passed certification. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 
-Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. Neighbor Discovery (CDP/LLDP) needs Npcap, which is optional and not included.
+Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. The Wi-Fi tool lists nearby networks, so Windows asks for the location when you first open it; the app does not store or send the location or the networks. Neighbor Discovery (CDP/LLDP) needs Npcap, which is optional and not included.
 
 Support contact: shaeifaj@gmail.com. Website: https://shaeif.github.io/MaTools/. Source: https://github.com/shaeif/MaTools.
 

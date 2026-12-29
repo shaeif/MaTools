@@ -4,6 +4,7 @@
 //! the apps when anything changed.
 
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -21,17 +22,28 @@ use crate::Service;
 #[derive(Default)]
 pub(crate) struct State {
     last: Mutex<Option<WifiState>>,
+    /// The log says that Windows refuses the location.
+    refusal_noted: AtomicBool,
 }
 
 pub(crate) async fn state(service: &Service) -> Result<WifiState, ErrorReply> {
-    let now = read(service).await?;
+    let now = read(service).await;
+    let refused = matches!(&now, Err(error) if error.code == "location_denied");
+    if service.wifi.refusal_noted.swap(refused, Ordering::Relaxed) != refused {
+        if refused {
+            tracing::warn!("Windows does not let MaTools use the location, so not see the Wi-Fi");
+        } else {
+            tracing::info!("the Wi-Fi can be read again");
+        }
+    }
+    let now = now?;
     announce_if_changed(service, &now);
     Ok(now)
 }
 
 pub(crate) async fn scan(service: &Service) -> Result<WifiState, ErrorReply> {
     let host = service.host_handle();
-    blocking(move || host.wifi_scan()).await.map_err(failed)?;
+    blocking(move || host.wifi_scan()).await.map_err(unread)?;
     tokio::time::sleep(Duration::from_millis(SCAN_MS)).await;
     state(service).await
 }
@@ -91,6 +103,11 @@ pub(crate) fn watch(service: &Arc<Service>) {
             let Some(service) = service.upgrade() else {
                 return;
             };
+            // Windows asks the user for the location at the first look, so
+            // wait until an app shows the Wi-Fi.
+            if service.wifi.last.lock().expect("wifi").is_none() {
+                continue;
+            }
             if let Ok(now) = read(&service).await {
                 announce_if_changed(&service, &now);
             }
@@ -109,7 +126,7 @@ async fn read(service: &Service) -> Result<WifiState, ErrorReply> {
         Ok((status, heard))
     })
     .await
-    .map_err(failed)?;
+    .map_err(unread)?;
     Ok(build(status, heard))
 }
 
@@ -218,6 +235,18 @@ fn no_wifi() -> ErrorReply {
         code: "no_wifi".into(),
         detail: "the PC has no Wi-Fi adapter".into(),
     }
+}
+
+/// Why the Wi-Fi couldn't be read. What is around tells where the PC is, so
+/// Windows refuses it to apps that may not use the location.
+fn unread(error: io::Error) -> ErrorReply {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        return ErrorReply {
+            code: "location_denied".into(),
+            detail: error.to_string(),
+        };
+    }
+    failed(error)
 }
 
 fn failed(error: io::Error) -> ErrorReply {

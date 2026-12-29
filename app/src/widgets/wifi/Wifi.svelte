@@ -8,6 +8,7 @@
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
   import { WifiLive } from './live.svelte';
+  import LocationNote from './LocationNote.svelte';
   import SignalBars from './SignalBars.svelte';
   import {
     band,
@@ -106,7 +107,9 @@
 </script>
 
 <div class="wifi">
-  {#if live.failed}
+  {#if live.denied || live.waiting}
+    <LocationNote denied={live.denied} />
+  {:else if live.failed}
     <p class="empty" role="alert">{t.unavailable}</p>
   {:else if live.state && !live.state.adapter}
     <p class="empty" role="status">{t.noWifi}</p>
