@@ -1,6 +1,7 @@
 <script lang="ts">
   // The route table: read, add, edit and delete. Choosing one adapter shows
   // that adapter's own table.
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { useServiceClient } from '../../lib/service/context';
   import { useServiceState } from '../../lib/service/state.svelte';
@@ -35,6 +36,7 @@
 
   let only: number | undefined = $state();
   let hideSystem = $state(false);
+  keep('routing.hide-system', () => hideSystem, (kept) => (hideSystem = kept));
   /** The route being edited, `'new'`, or nothing. */
   let editing: Route | 'new' | undefined = $state();
   let deleting: string | undefined = $state();

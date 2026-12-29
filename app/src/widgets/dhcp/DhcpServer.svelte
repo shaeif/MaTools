@@ -4,6 +4,7 @@
   // server runs in the MaTools Service and keeps going while this widget is
   // closed.
   import { onMount } from 'svelte';
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -61,7 +62,10 @@
   let starting = $state(false);
   let error: string | undefined = $state();
   let toast: string | undefined = $state();
-  let tab: 'settings' | 'options' | 'leases' = $state(takeShowRequest() ?? 'settings');
+  const asked = takeShowRequest();
+  let tab: 'settings' | 'options' | 'leases' = $state('settings');
+  keep('dhcp.tab', () => tab, (kept) => (tab = kept), oneOf('settings', 'options', 'leases'));
+  if (asked) tab = asked;
   let leases: LeaseInfo[] = $state([]);
   let now = $state(Date.now());
   /** The option being added: a common code, or 'other'. */

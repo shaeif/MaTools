@@ -6,6 +6,7 @@
   // device. The scan runs in the MaTools Service and keeps going while this
   // widget is closed.
   import { onMount } from 'svelte';
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -53,6 +54,7 @@
     unknownVendor: false,
     search: '',
   });
+  keep('scanner.filters', () => filters, (kept) => (filters = kept));
   let exported: string | undefined = $state();
   /** The chosen device's address. */
   let selected: string | undefined = $state();

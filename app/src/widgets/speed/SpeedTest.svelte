@@ -1,11 +1,13 @@
 <script lang="ts">
   // The Speed Test widget (iperf3): two tabs.
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import ClientTab from './ClientTab.svelte';
   import ServerTab from './ServerTab.svelte';
 
   const t = text.speed;
   let tab: 'client' | 'server' = $state('client');
+  keep('speed.tab', () => tab, (kept) => (tab = kept), oneOf('client', 'server'));
 </script>
 
 <div class="widget">

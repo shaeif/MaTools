@@ -414,10 +414,9 @@ impl Service {
             Request::QuickFix(request) => tools::quick::fix(self, request.fix)
                 .await
                 .map(Reply::QuickFixed),
-            Request::PingSetRunning(request) => Ok(Reply::PingState(tools::pings::set_running(
-                self,
-                request.running,
-            ))),
+            Request::PingSetRunning(request) => Ok(Reply::PingState(
+                tools::pings::set_running(self, request.running).await,
+            )),
         }
     }
 

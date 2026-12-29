@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import { KeptMap } from '../state/remember.svelte';
 import type { WidgetSize, WidgetWindow } from './widget-window';
 
 const KEY = Symbol('widget-window');
@@ -37,14 +38,14 @@ export function useResize(): ((size: WidgetSize) => void) | undefined {
 
 const MEMORY_KEY = Symbol('widget-memory');
 
-/** Called by WidgetHost: what screens remember while their window is open. */
+/** Called by WidgetHost: what the screens of a widget share. */
 export function provideWidgetMemory(): void {
-  setContext(MEMORY_KEY, new Map<string, unknown>());
+  setContext(MEMORY_KEY, new KeptMap());
 }
 
 /**
- * What screens of this widget remember across size changes (e.g. the
- * adapter picked in IP Config), until the window closes. Use keys starting
+ * What screens of this widget remember across size changes and the next
+ * time it opens (e.g. the adapter picked in IP Config). Use keys starting
  * with the tool id.
  */
 export function useWidgetMemory(): Map<string, unknown> {

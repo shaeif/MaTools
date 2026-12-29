@@ -85,6 +85,9 @@ profile (domain, private, public) and for IPv6.
   anywhere, to bring every widget to the front, or to hide them when they are already in view.
   Right-click it for Open Toolbox, About MaTools, restore at sign-in, and which servers are
   running. A green dot on the icon means a server is running.
+- **Tools come back as you left them**, after closing a widget, quitting MaTools or an
+  update: the tab, filters, adapter and what you typed. Ping targets come back stopped, so
+  nothing is pinged until you press start. Passwords and changes you hadn't applied aren't kept.
 - **Widgets** open beside the Toolbox in a free place. Some come in small, medium and large
   sizes (from the widget's ⋯ menu); any widget can be dragged bigger from an edge or corner,
   and MaTools remembers that size. Pin a widget to keep it on top. Dragged near a screen edge

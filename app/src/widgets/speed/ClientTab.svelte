@@ -2,6 +2,7 @@
   // Speed Test, "Test to a server": runs iperf3 from this PC through the
   // service and follows it second by second.
   import { onMount } from 'svelte';
+  import { keep } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -35,7 +36,12 @@
   let reverse = $state(false);
   let problem: string | undefined = $state();
   let note: string | undefined = $state();
-  let filled = false;
+  /** Whether the settings are the user's own, not to be filled in from the latest test. */
+  let filled = keep(
+    'speed.client',
+    () => ({ server, port, protocol, seconds, streams, reverse }),
+    (kept) => ({ server, port, protocol, seconds, streams, reverse } = kept),
+  );
 
   const connected = $derived(service.status?.state === 'connected');
   const running = $derived(isRunning(test));

@@ -2,6 +2,7 @@
   // The Routing widget: this PC's routes, forwarding between its adapters
   // and Windows Firewall's rules, each on its own tab.
   import { onMount } from 'svelte';
+  import { keep, oneOf } from '../../lib/state/remember.svelte';
   import { text } from '../../lib/text';
   import { ServiceError } from '../../lib/service/client';
   import { useServiceClient } from '../../lib/service/context';
@@ -23,6 +24,7 @@
   const tabs = ['routes', 'interfaces', 'rules'] as const;
 
   let tab: (typeof tabs)[number] = $state('routes');
+  keep('routing.tab', () => tab, (kept) => (tab = kept), oneOf(...tabs));
   let now: RoutingState | undefined = $state();
   let busy = $state(false);
   let error: string | undefined = $state();
