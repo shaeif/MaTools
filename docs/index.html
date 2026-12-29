@@ -47,6 +47,7 @@
   .buttons { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .button { display: inline-block; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 600; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   .button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .store { display: inline-block; line-height: 0; border-radius: 6px; }
   .small { font-size: 13px; color: var(--muted); margin-top: 14px; }
   .shot { justify-self: center; width: 100%; max-width: 390px; }
   .shot img { width: 100%; border-radius: 9px; box-shadow: 0 16px 40px rgba(0, 0, 0, .18); display: block; }
@@ -75,6 +76,7 @@
   @media (max-width: 520px) {
     header.top nav { margin-left: 0; width: 100%; }
     .buttons .button { flex: 1 1 100%; text-align: center; }
+    .buttons .store { flex: 1 1 100%; text-align: center; }
   }
 </style>
 </head>
@@ -100,6 +102,12 @@
       <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
       <div class="buttons">
         <a class="button primary" href="https://github.com/shaeif/MaTools/releases/latest">Download for Windows 11</a>
+        <a class="store" href="https://apps.microsoft.com/detail/9NJ2VX8MB3N8">
+          <picture>
+            <source srcset="https://get.microsoft.com/images/en-us%20light.svg" media="(prefers-color-scheme: dark)">
+            <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download from the Microsoft Store" width="161" height="44">
+          </picture>
+        </a>
         <a class="button" href="https://github.com/shaeif/MaTools">Source code</a>
       </div>
       <p class="small">Free and open source (GPL-3.0). Windows 11, x64.</p>
@@ -180,6 +188,7 @@
 
   <section id="install">
     <h2>Install</h2>
+    <p class="sub">Get MaTools from the <a href="https://apps.microsoft.com/detail/9NJ2VX8MB3N8">Microsoft Store</a>, which also keeps it up to date, or use the setup program. The Store version has no background service: Windows asks before each change that needs an administrator. Internet Sharing is only in the setup program's version.</p>
     <ol class="steps">
       <li>Download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a>.</li>
       <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.</li>

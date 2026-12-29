@@ -22,6 +22,13 @@ Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
 
 ## Install
 
+Get MaTools from the [Microsoft Store](https://apps.microsoft.com/detail/9NJ2VX8MB3N8), which also
+keeps it up to date, or use the setup program. The Store version has no background service:
+Windows asks before each change that needs an administrator. Internet Sharing is only in the
+setup program's version.
+
+With the setup program:
+
 1. Download `MaTools_<version>_x64-setup.exe` from the
    [latest release](https://github.com/shaeif/MaTools/releases/latest) (Windows 11, x64).
 2. Run it and approve the administrator prompt. It installs MaTools for all users, with the
