@@ -55,10 +55,8 @@ Notes:
 
 **What's new in this version:**
 
-- File Server always serves the folder shown on screen, also when you start it straight after typing one.
-- Wi-Fi explains why Windows asks for your location, and Windows asks only when you open that tool.
-- Routing can remove the firewall rules kept for stopped servers, all at once.
-- MaTools closes cleanly when Windows ends it for an update or at sign-out.
+- Click the MaTools icon by the clock, or press Ctrl+Alt+M, and widgets behind other apps come to the front.
+- When the widgets are already in view, the same click hides them. A double-click counts as one click.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -102,7 +100,7 @@ Store version has no service and doesn't ask for them; see
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.14 is an update with fixes to 0.2.13, which passed certification. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+MaTools 0.2.15 is a small update to 0.2.14: a click on the tray icon brings widgets behind other apps to the front. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 
