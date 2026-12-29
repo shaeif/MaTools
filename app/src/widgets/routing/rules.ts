@@ -8,6 +8,7 @@ export const ADD_RULE = 'firewall.add_rule';
 export const UPDATE_RULE = 'firewall.update_rule';
 export const ENABLE_RULE = 'firewall.enable_rule';
 export const REMOVE_RULE = 'firewall.remove_rule';
+export const REMOVE_IDLE = 'firewall.remove_idle_rules';
 
 export interface Rule {
   name: string;
@@ -27,18 +28,22 @@ export interface Rule {
   profiles: { domain: boolean; private: boolean; public: boolean };
 }
 
-type RulesReply = { rules: Rule[] };
+export interface RulesReply {
+  rules: Rule[];
+  /** Names of rules kept for MaTools' servers that aren't running. */
+  idle?: string[];
+}
 
-export const readRules = async (client: ServiceClient) =>
-  (await client.request<RulesReply>(RULES)).rules;
-export const addRule = async (client: ServiceClient, rule: Rule) =>
-  (await client.request<RulesReply>(ADD_RULE, rule)).rules;
-export const updateRule = async (client: ServiceClient, from: Rule, to: Rule) =>
-  (await client.request<RulesReply>(UPDATE_RULE, { from, to })).rules;
-export const enableRule = async (client: ServiceClient, rule: Rule, enabled: boolean) =>
-  (await client.request<RulesReply>(ENABLE_RULE, { rule, enabled })).rules;
-export const removeRule = async (client: ServiceClient, rule: Rule) =>
-  (await client.request<RulesReply>(REMOVE_RULE, rule)).rules;
+export const readRules = (client: ServiceClient) => client.request<RulesReply>(RULES);
+export const addRule = (client: ServiceClient, rule: Rule) =>
+  client.request<RulesReply>(ADD_RULE, rule);
+export const updateRule = (client: ServiceClient, from: Rule, to: Rule) =>
+  client.request<RulesReply>(UPDATE_RULE, { from, to });
+export const enableRule = (client: ServiceClient, rule: Rule, enabled: boolean) =>
+  client.request<RulesReply>(ENABLE_RULE, { rule, enabled });
+export const removeRule = (client: ServiceClient, rule: Rule) =>
+  client.request<RulesReply>(REMOVE_RULE, rule);
+export const removeIdleRules = (client: ServiceClient) => client.request<RulesReply>(REMOVE_IDLE);
 
 /** Rules that came with Windows can only be switched on and off. */
 export const builtIn = (rule: Rule) => rule.group.startsWith('@');

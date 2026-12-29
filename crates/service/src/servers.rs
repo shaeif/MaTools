@@ -231,12 +231,7 @@ pub(crate) fn remove_leftover_rules(service: &Service) {
             return;
         }
     };
-    let leftovers = ALL_SERVERS
-        .into_iter()
-        .filter(|&server| !service.servers.is_running(server))
-        .map(rule_name)
-        .chain(OLD_RULE_NAMES);
-    for name in leftovers {
+    for name in idle_rule_names(service) {
         if !names.iter().any(|n| n == name) {
             continue;
         }
@@ -245,6 +240,17 @@ pub(crate) fn remove_leftover_rules(service: &Service) {
             Err(error) => tracing::warn!(%error, rule = name, "could not remove a leftover rule"),
         }
     }
+}
+
+/// The names of the rules servers that aren't running would have. Where
+/// Windows asks before each change those rules stay, see `rules`.
+pub(crate) fn idle_rule_names(service: &Service) -> Vec<&'static str> {
+    ALL_SERVERS
+        .into_iter()
+        .filter(|&server| !service.servers.is_running(server))
+        .map(rule_name)
+        .chain(OLD_RULE_NAMES)
+        .collect()
 }
 
 async fn remove_rule(host: Arc<dyn Host>, server: Server) {

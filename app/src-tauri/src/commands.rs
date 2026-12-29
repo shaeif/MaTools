@@ -277,6 +277,17 @@ pub fn open_npcap_download() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Opens Windows' settings page for apps that may use the location, which
+/// reading the Wi-Fi needs.
+#[tauri::command]
+pub fn open_location_settings() -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg("ms-settings:privacy-location")
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// The address of one of the project's own pages, by the name the About
 /// widget uses. Only these open: the widget cannot send any other address.
 fn project_page_url(page: &str) -> Option<&'static str> {

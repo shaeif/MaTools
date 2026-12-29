@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { ServiceError } from '../../lib/service/client';
 import { FakeServiceClient } from '../../lib/service/fake-client';
+import { FakeWidgetWindow } from '../../lib/window/fake-window';
 import { renderWidgetWindow } from '../../test/render-widget';
 import { tools } from '../registry';
 import {
@@ -201,4 +202,49 @@ describe('crowded channels', () => {
     const fast = net('fast', 50, 5180, 36, 'open');
     expect(crowdedChannel([fast, fast, fast])).toBeNull();
   });
+});
+
+describe('Wi-Fi: the location permission', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('says what Windows is asking while it waits for the answer', async () => {
+    const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+    let answer: (state: WifiState) => void = () => {};
+    service.respond(STATE, () => new Promise<WifiState>((resolve) => (answer = resolve)));
+    renderWidgetWindow(tools.wifi, 'large', { service });
+
+    expect(
+      await screen.findByText(
+        /Windows may be asking to share your location/,
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+
+    answer(lab);
+    expect(await screen.findByText('Nearby networks')).toBeInTheDocument();
+    expect(screen.queryByText(/Windows may be asking/)).not.toBeInTheDocument();
+  });
+
+  it.each(['large', 'small'] as const)(
+    'explains a refusal, opens the setting and carries on once allowed (%s)',
+    async (size) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+      const window = new FakeWidgetWindow();
+      service.respond(STATE, () => {
+        throw new ServiceError('location_denied');
+      });
+      renderWidgetWindow(tools.wifi, size, { service, window });
+
+      expect(await screen.findByText(/Allow MaTools to use your location/)).toBeInTheDocument();
+      await fireEvent.click(screen.getByRole('button', { name: 'Open location settings' }));
+      expect(window.locationSettingsOpens).toBe(1);
+
+      service.respond(STATE, lab);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await screen.findAllByText('Lab-5G')).not.toHaveLength(0);
+      expect(screen.queryByText(/Allow MaTools/)).not.toBeInTheDocument();
+    },
+  );
 });

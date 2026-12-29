@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { ServiceError } from '../../lib/service/client';
 import { FakeServiceClient } from '../../lib/service/fake-client';
@@ -165,6 +165,26 @@ describe('File Server', () => {
     expect(service.recordedRequests).toContainEqual({
       method: SAVE_SETTINGS,
       params: { ...saved, root: 'E:\\Images' },
+    });
+  });
+
+  it('never starts with another folder or sign-in than it shows', async () => {
+    const service = serviceWith({ ...stopped, settings: { ...saved, protocol: 'http' } });
+    service.respond(START, running);
+    open(service);
+    await waitFor(() => expect(root().value).toBe('D:\\Firmware'));
+
+    // Changed and started without leaving the fields, as a screen reader can.
+    await fireEvent.input(root(), { target: { value: 'D:\\Boot' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'User name' }), {
+      target: { value: 'lab' },
+    });
+    await fireEvent.click(serverSwitch());
+
+    await waitFor(() => expect(service.recordedRequests.at(-1)).toEqual({ method: START }));
+    expect(service.recordedRequests.at(-2)).toEqual({
+      method: SAVE_SETTINGS,
+      params: { ...saved, protocol: 'http', root: 'D:\\Boot', user_name: 'lab' },
     });
   });
 

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use matools_client::Client;
 use matools_host::adapters::{Adapter as HostAdapter, Ipv4Interface, LinkStatus};
 use matools_host::fake::FakeHost;
-use matools_host::firewall::{RuleProgram, RuleProtocol};
-use matools_protocol::firewall::{ClosePort, OpenPort, PortProtocol};
+use matools_host::firewall::{Direction, FirewallRule, NetworkProfiles, RuleProgram, RuleProtocol};
+use matools_protocol::firewall::{ClosePort, OpenPort, PortProtocol, RulesReply};
 use matools_protocol::quick::{Fix, FixRequest};
 use matools_protocol::service::Permission;
 use matools_protocol::sharing;
@@ -181,4 +181,62 @@ async fn internet_sharing_is_left_to_the_version_with_the_service() {
         .unwrap_err();
 
     assert_eq!(refused.code, "sharing_unavailable");
+}
+
+/// A server's rule as Windows lists it.
+fn listed(name: &str) -> FirewallRule {
+    FirewallRule {
+        name: name.into(),
+        description: String::new(),
+        group: String::new(),
+        direction: Direction::Inbound,
+        allow: true,
+        enabled: true,
+        protocol: 17,
+        local_ports: String::new(),
+        remote_ports: String::new(),
+        local_addresses: String::new(),
+        remote_addresses: String::new(),
+        program: String::new(),
+        service: String::new(),
+        profiles: NetworkProfiles::ALL,
+    }
+}
+
+async fn rules(service: &Service, request: Request) -> RulesReply {
+    match service.handle(request).await.unwrap() {
+        Reply::FirewallRules(reply) => reply,
+        other => panic!("expected the rules, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_rules_of_stopped_servers_go_with_one_prompt() {
+    let host = host();
+    host.set_windows_firewall_rules(vec![
+        listed("MaTools – Syslog"),
+        listed("MaTools – iperf3"),
+        listed("MaTools – iperf3"),
+        listed("MaTools – File Server"),
+        listed("MaTools – Open TCP 8080: Web test"),
+        listed("Someone else's"),
+    ]);
+    let service = matools_service::open_in_app(host.clone());
+    service.handle(start_syslog()).await.unwrap();
+    let before = host.recorded_firewall_prompts();
+
+    let idle = rules(&service, Request::FirewallRules).await.idle;
+    assert_eq!(idle, ["MaTools – File Server", "MaTools – iperf3"]);
+    assert_eq!(
+        host.recorded_firewall_prompts(),
+        before,
+        "looking asks nothing"
+    );
+
+    rules(&service, Request::FirewallRemoveIdleRules).await;
+    assert_eq!(host.recorded_firewall_prompts(), before + 1);
+    let removed = host.recorded_firewall_rule_removals();
+    assert!(removed.ends_with(&["MaTools – File Server".into(), "MaTools – iperf3".into()]));
+
+    matools_service::close(&service).await;
 }

@@ -12,10 +12,12 @@
     matching,
     newRule,
     readRules,
+    removeIdleRules,
     removeRule,
     shown,
     updateRule,
     type Rule,
+    type RulesReply,
   } from './rules';
 
   let {
@@ -36,7 +38,7 @@
   const client = useServiceClient();
   const service = useServiceState();
 
-  let rules: Rule[] | undefined = $state.raw();
+  let reply: RulesReply | undefined = $state.raw();
   let search = $state('');
   let direction: '' | Rule['direction'] = $state('');
   let onlyOn = $state(false);
@@ -44,6 +46,8 @@
   let deleting: Rule | undefined = $state.raw();
   let form: Rule = $state(newRule());
 
+  const rules = $derived(reply?.rules);
+  const idle = $derived(reply?.idle ?? []);
   const connected = $derived(service.status?.state === 'connected');
   const canChange = $derived(service.canChange && !busy);
   const found = $derived(matching(rules ?? [], search, direction, onlyOn));
@@ -54,12 +58,12 @@
 
   $effect(() => {
     if (!connected) return;
-    readRules(client).then((next) => (rules = next), onproblem);
+    readRules(client).then((next) => (reply = next), onproblem);
   });
 
-  const change = (make: () => Promise<Rule[]>) =>
+  const change = (make: () => Promise<RulesReply>) =>
     run(async () => {
-      rules = await make();
+      reply = await make();
     });
 
   function edit(rule: Rule | 'new') {
@@ -200,6 +204,15 @@
       <button type="submit" class="primary" disabled={!canChange || !complete}>{t.save}</button>
     </div>
   </form>
+{/if}
+
+{#if idle.length > 0 && !editing}
+  <div class="bar">
+    <span class="grow quiet">{t.idleRules(idle)}</span>
+    <button class="button" disabled={!canChange} onclick={() => change(() => removeIdleRules(client))}
+      >{t.removeIdle}</button
+    >
+  </div>
 {/if}
 
 <div class="list">

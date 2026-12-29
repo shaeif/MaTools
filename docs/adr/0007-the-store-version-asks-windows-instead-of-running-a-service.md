@@ -6,7 +6,7 @@ In the Store version:
 
 - **The engine runs inside the desktop app** (`matools_service::open_in_app`), with the user's own rights. The app talks to it over an in-memory stream with the same protocol as the named pipe, so the widgets and every tool are the same code.
 - **Each change that needs administrator rights goes through Windows' prompt** (UAC). `WindowsHost::asking` turns the change into one short script for Windows' own PowerShell, started with the `runas` verb (`crates/host/src/elevation.rs`). One action is one prompt, however many steps it has. MaTools itself never runs as administrator, and the package needs only `runFullTrust`.
-- **A server's firewall rule stays when the server stops**, so starting it again doesn't ask again. To make that safe, the rule is for MaTools' own program (or iperf3), port and adapter: with the server stopped, it lets nothing in.
+- **A server's firewall rule stays when the server stops**, so starting it again doesn't ask again. To make that safe, the rule is for MaTools' own program (or iperf3), port and adapter: with the server stopped, it lets nothing in. The Routing tool names the rules of stopped servers and removes them together, with one prompt.
 - **Servers run while the app runs**, also with every widget closed (the tray icon stays). They stop on quit and at sign-out.
 - **Settings are the user's own**, in `%LOCALAPPDATA%\MaTools\data`. Those saved by the website version are read from `%ProgramData%\MaTools\data` until saved again.
 
@@ -21,4 +21,6 @@ In the Store version:
 - Internet Sharing is left out of the Store version: its undo information must outlive the app, and Windows' calls for it need administrator rights throughout.
 - No approval step (ADR 0005): on a standard account Windows' prompt asks for an administrator's password each time.
 - After uninstalling, "MaTools – …" firewall rules can remain. They name a program that is gone, except Allow ping and ports opened in Quick Actions, which stay until switched off. The Routing tool lists and deletes them.
+- Windows asks for the location the first time the Wi-Fi is read, because a Store app has its own location permission. So the engine doesn't read the Wi-Fi until the Wi-Fi tool is opened, and the tool says why Windows asks.
+- Windows ends the app itself to update or remove the package. The app answers that message before the window library does, which could crash when a window was closing at that moment (`crates/desktop/src/session_end.rs`).
 - Scripts call .NET, COM and System32 programs, and cmdlets only from Windows' own module folder. They take values only through one quoting function.

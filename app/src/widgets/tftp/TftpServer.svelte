@@ -124,10 +124,27 @@
 
   function toggle() {
     if (!settings) return;
-    const unsaved = !server?.settings;
+    // What the fields show, also when they were never left (a screen reader
+    // presses the switch without moving there): never serve another folder.
+    const wanted: TftpSettings = {
+      ...settings,
+      root: rootDraft ?? settings.root,
+      user_name: (userDraft ?? settings.user_name).trim(),
+      password: passwordDraft ?? settings.password,
+    };
+    const unsaved =
+      !server?.settings ||
+      wanted.root !== settings.root ||
+      wanted.user_name !== settings.user_name ||
+      wanted.password !== settings.password;
     run(async () => {
       if (running) return stopTftp(client);
-      if (unsaved) await saveSettings(client, settings);
+      if (unsaved) {
+        server = await saveSettings(client, wanted);
+        rootDraft = undefined;
+        userDraft = undefined;
+        passwordDraft = undefined;
+      }
       return startTftp(client);
     });
   }
