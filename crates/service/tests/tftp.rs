@@ -490,3 +490,22 @@ async fn a_port_another_program_holds_is_reported() {
 
     assert_eq!(refused.code, "port_in_use");
 }
+
+#[tokio::test]
+async fn one_client_cannot_start_transfers_without_end() {
+    let (host, service) = running_with(settings()).await;
+    host.set_file(ROOT, "boot.bin", &firmware(), FakeHost::start_time());
+    let client = Client::new(&host);
+
+    for _ in 0..100 {
+        client.send_to_port_69(request(Direction::Read, "boot.bin", &[("timeout", "255")]));
+    }
+    let mut ports = std::collections::HashSet::new();
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        ports.extend(host.recorded_udp_sent().iter().map(|d| d.from));
+    }
+
+    assert_eq!(ports.len(), 32, "transfers going on at once");
+    drop(service);
+}

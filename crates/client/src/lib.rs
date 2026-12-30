@@ -133,29 +133,9 @@ async fn open(endpoint: &str) -> io::Result<(Reader, Writer)> {
 
 #[cfg(windows)]
 async fn open(endpoint: &str) -> io::Result<(Reader, Writer)> {
-    use std::time::Duration;
-    use tokio::net::windows::named_pipe::ClientOptions;
-
-    /// Windows' ERROR_PIPE_BUSY: every pipe instance is taken; retry shortly.
-    const ERROR_PIPE_BUSY: i32 = 231;
-    /// Windows' SECURITY_IMPERSONATION: the service may act as this app's
-    /// user, and so reaches files with the user's rights rather than its own.
-    const SECURITY_IMPERSONATION: u32 = 0x0002_0000;
-
-    let mut attempts = 0;
-    let pipe = loop {
-        match ClientOptions::new()
-            .security_qos_flags(SECURITY_IMPERSONATION)
-            .open(endpoint)
-        {
-            Ok(pipe) => break pipe,
-            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 20 => {
-                attempts += 1;
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-            Err(e) => return Err(e),
-        }
-    };
-    let (reader, writer) = tokio::io::split(pipe);
+    let (reader, writer) = tokio::io::split(pipe::open(endpoint).await?);
     Ok((Box::new(reader), Box::new(writer)))
 }
+
+#[cfg(windows)]
+mod pipe;

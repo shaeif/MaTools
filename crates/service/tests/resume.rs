@@ -239,3 +239,29 @@ async fn a_file_server_remembered_by_an_older_service_stays_off() {
 
     assert!(running(&new).await.is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_record_nobody_saved_cannot_start_the_file_server_as_the_service() {
+    let host = host();
+    host.add_folder(ROOT);
+    let settings = serde_json::json!({ "version": 1, "settings": {
+        "adapter_id": LAB, "root": ROOT, "allow_uploads": true, "protocol": "http",
+    }});
+    let now = FakeHost::start_time()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    for (saved_at_ms, user) in [(now, None), (now + 86_400_000, Some(ALICE))] {
+        host.sign_in(ALICE);
+        host.set_document("tftp", &settings.to_string());
+        let record = serde_json::json!({
+            "version": 2, "saved_at_ms": saved_at_ms, "servers": ["tftp"], "file_server_user": user,
+        });
+        host.set_document("resume", &record.to_string());
+
+        let service = Service::new(host.clone());
+        service.resume_servers().await;
+
+        assert!(running(&service).await.is_empty(), "{record}");
+    }
+}

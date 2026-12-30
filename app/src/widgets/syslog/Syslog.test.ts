@@ -464,4 +464,20 @@ describe('Syslog saving to file', () => {
       'Messages can’t be saved here. Check you can write to this folder, or stop and start the receiver.',
     );
   });
+
+  it('asks for the messages only once the account is approved', async () => {
+    const service = serviceWith({ ...stopped, running: true }, [message(1, { text: 'Hello' })]);
+    service.setPermission('not_approved');
+    open(service);
+    const asked = () => service.recordedRequests.some((r) => r.method === MESSAGES);
+    await waitFor(() =>
+      expect(service.recordedRequests.some((r) => r.method === STATE)).toBe(true),
+    );
+    expect(asked()).toBe(false);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve…' }));
+
+    await waitFor(() => expect(asked()).toBe(true));
+    expect(await screen.findByText('Hello')).toBeInTheDocument();
+  });
 });

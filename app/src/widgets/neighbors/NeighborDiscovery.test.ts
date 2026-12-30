@@ -94,10 +94,14 @@ const heard: NeighborsState = {
   neighbors: [switchNeighbor, phone],
 };
 
-function open(state: NeighborsState = idle) {
+function open(
+  state: NeighborsState = idle,
+  permission: 'administrator' | 'not_approved' = 'administrator',
+) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+  service.setPermission(permission);
   service.respond(STATE, state);
   service.respond('ip_config.adapters', { adapters: [ethernet] });
   service.respond(START, { ...idle, listening: true, adapter_id: ETHERNET });
@@ -412,5 +416,12 @@ describe('Neighbor Discovery', () => {
       await waitFor(() => expect(button('Export')).toBeDisabled());
       expect(button('Copy summary')).toBeDisabled();
     });
+  });
+
+  it('only shows what is heard while the account is not approved', async () => {
+    open(heard, 'not_approved');
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Listening' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'LLDP' })).toBeDisabled();
   });
 });

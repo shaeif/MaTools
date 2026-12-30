@@ -18,6 +18,7 @@ use matools_protocol::tftp::{PASSIVE_PORTS, TftpSettings, Transfer, TransferDire
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
 use tokio::task::JoinSet;
 
+use super::places::Places;
 use super::{PROGRESS_EVERY, Serving, read_full, signs_in};
 
 /// A client that sends nothing for this long is signed off.
@@ -39,6 +40,7 @@ pub(super) async fn serve(
 ) -> io::Result<()> {
     // Dropped (ending every session) when the server stops.
     let mut sessions = JoinSet::new();
+    let places = Places::default();
     loop {
         let (stream, from) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -53,9 +55,14 @@ pub(super) async fn serve(
         let SocketAddr::V4(from) = from else {
             continue;
         };
+        let Some(place) = places.take(*from.ip()) else {
+            tracing::debug!(%from, "too many FTP connections at once");
+            continue;
+        };
         tracing::info!(%from, "FTP client connected");
         let session = Session::new(stream, *from.ip(), address, serving.clone());
         sessions.spawn(async move {
+            let _place = place;
             if let Err(error) = session.run().await {
                 tracing::debug!(%error, %from, "FTP session ended by an error");
             }
@@ -698,8 +705,9 @@ async fn send(
         if length == 0 {
             break;
         }
-        data.write_all(&chunk[..length])
+        tokio::time::timeout(IDLE, data.write_all(&chunk[..length]))
             .await
+            .map_err(|_| "The client stopped receiving".to_string())?
             .map_err(|_| "The client closed the connection".to_string())?;
         record.transferred += length as u64;
         if last_report.elapsed() >= PROGRESS_EVERY {
@@ -722,9 +730,9 @@ async fn receive(
     let mut chunk = vec![0u8; CHUNK];
     let mut last_report = tokio::time::Instant::now();
     loop {
-        let length = data
-            .read(&mut chunk)
+        let length = tokio::time::timeout(IDLE, data.read(&mut chunk))
             .await
+            .map_err(|_| "The client stopped sending".to_string())?
             .map_err(|_| "The connection broke".to_string())?;
         if length == 0 {
             return writer

@@ -11,7 +11,8 @@ export function csv(lines: string[][]): string {
 
 /** Quoted when needed; text a spreadsheet would run as a formula is defused. */
 function csvField(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
+  const number = /^-?\d+([.,]\d+)?$/.test(value);
+  const safe = /^[=+\-@\t\r]/.test(value) && !number ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

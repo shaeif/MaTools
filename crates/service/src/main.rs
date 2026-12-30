@@ -20,14 +20,39 @@ use matools_logging::Program;
 use matools_protocol::DEFAULT_ENDPOINT;
 
 fn main() -> ExitCode {
-    let _log = match matools_logging::init(Program::Service) {
-        Ok(guard) => Some(guard),
-        Err(error) => {
+    let argument = std::env::args().nth(1);
+    // Before anything is read or written there, the log included.
+    #[cfg(windows)]
+    let secured = (argument.as_deref() != Some("--console")).then(|| {
+        use matools_host::windows::{data_folder, storage};
+        data_folder::secure().and_then(|aside| storage::move_secrets().map(|()| aside))
+    });
+    #[cfg(windows)]
+    let log_to_file = !matches!(secured, Some(Err(_)));
+    #[cfg(not(windows))]
+    let log_to_file = true;
+    let _log = match log_to_file.then(|| matools_logging::init(Program::Service)) {
+        None => None,
+        Some(Ok(guard)) => Some(guard),
+        Some(Err(error)) => {
             eprintln!("could not open the log files: {error}");
             None
         }
     };
-    let argument = std::env::args().nth(1);
+    #[cfg(windows)]
+    match secured {
+        Some(Ok(aside)) if !aside.is_empty() => {
+            tracing::warn!(
+                ?aside,
+                "set aside files in the data folder that others made"
+            );
+        }
+        Some(Err(error)) => {
+            tracing::error!(%error, "could not secure the data folder; saved settings are not used");
+            eprintln!("matools-service: could not secure the data folder: {error}");
+        }
+        _ => {}
+    }
     let result = match argument.as_deref() {
         Some("--console") => run_in_console(),
         #[cfg(not(windows))]

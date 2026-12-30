@@ -197,3 +197,61 @@ async fn a_service_for_this_program_answers_it() {
 
     assert!(client.request(Request::ServiceStatus).await.is_ok());
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_signed_in_user_cannot_add_an_instance_of_the_pipe() {
+    // What the service grants signed-in users must not hold 0x4, the right
+    // to create instances. The owner, here this same user, has it.
+    let endpoint = unique_endpoint("instances");
+    let _listener = transport::Listener::bind(&endpoint).expect("bind endpoint");
+    let source = include_str!("../src/transport.rs");
+    let granted = source
+        .split("(A;;0x")
+        .nth(1)
+        .and_then(|rest| rest.split_once(";;;AU)"))
+        .map(|(mask, _)| u32::from_str_radix(mask, 16).unwrap())
+        .expect("the access of Authenticated Users");
+
+    assert_eq!(granted & 0x4, 0);
+    assert!(Client::connect(&endpoint).await.is_ok());
+}
+
+#[tokio::test]
+async fn events_with_secrets_go_only_to_accounts_that_may_change_the_pc() {
+    let host = Arc::new(FakeHost::new());
+    let endpoint = unique_endpoint("secrets");
+    #[cfg(windows)]
+    host.set_rights(&my_sid(), matools_host::Rights::ReadOnly);
+    let listener = transport::Listener::bind(&endpoint).expect("bind endpoint");
+    let service = Service::new(host.clone());
+    let serving = service.clone();
+    tokio::spawn(transport::serve(serving, listener, std::future::pending()));
+    let mut client = Client::connect(&endpoint).await.expect("connect");
+    client.request(Request::ServiceStatus).await.expect("reply");
+
+    service
+        .handle(Request::TftpSaveSettings(
+            matools_protocol::tftp::TftpSettings {
+                adapter_id: "{L}".into(),
+                root: r"D:\Firmware".into(),
+                allow_uploads: false,
+                allow_overwrite: false,
+                protocol: matools_protocol::tftp::FileProtocol::Http,
+                user_name: "tech".into(),
+                password: "secret".into(),
+            },
+        ))
+        .await
+        .unwrap();
+    let event = tokio::time::timeout(Duration::from_secs(5), client.next_event())
+        .await
+        .expect("event in time")
+        .expect("event");
+
+    let Event::TftpChanged(state) = event else {
+        panic!("expected the File Server's state, got {event:?}");
+    };
+    let expected = if cfg!(windows) { "" } else { "secret" };
+    assert_eq!(state.settings.unwrap().password, expected);
+}

@@ -5,11 +5,11 @@ MaTools' Speed Test runs iperf3, which comes in this folder with the
 Cygwin library it needs. Both are separate programs from MaTools, under
 their own licences.
 
-iperf3 3.22.1 (iperf3.exe)
+iperf3 3.22.2 (iperf3.exe)
   Licence:  BSD-style, see iperf3-LICENSE.txt
-  Source:   https://github.com/esnet/iperf (tag 3.22.1)
+  Source:   https://github.com/esnet/iperf (tag 3.22.2)
   Built for Windows by https://github.com/ar51an/iperf3-win-builds
-  (release 3.22.1, iperf-3.22.1-win64.zip)
+  (release 3.22.2, iperf-3.22.2-win64.zip)
 
 Cygwin 3.6.12 (cygwin1.dll)
   Licence:  GNU Lesser General Public License version 3 or later,
