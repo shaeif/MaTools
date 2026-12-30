@@ -7,7 +7,8 @@
 //! for a Foreign DHCP server first). A record older than [`FRESH_FOR`] is
 //! ignored, so a service stopped and started later by hand, or a PC
 //! restarted the next day, starts no server by itself. The record is used
-//! once.
+//! once. A Packet Capture isn't started again: it would be another file,
+//! with a gap nobody asked for.
 //!
 //! The File Server and Syslog work with files as the user of the app that
 //! started them ([`crate::Caller`]). They come back as that user, if they
@@ -48,7 +49,8 @@ const VERSION: u32 = 2;
 
 /// Remembers the servers running now, for the next start of the service.
 pub(crate) fn remember(service: &Service) -> Vec<Server> {
-    let servers = service.servers.running();
+    let mut servers = service.servers.running();
+    servers.retain(|server| *server != Server::Capture);
     save(
         service,
         &Record {
@@ -150,6 +152,8 @@ async fn start(
                 .await
                 .map(drop)
         }
+        // Never remembered.
+        Server::Capture => Ok(()),
     }
 }
 

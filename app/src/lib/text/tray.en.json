@@ -15,6 +15,7 @@
     "tftp": "File Server",
     "syslog": "Syslog",
     "neighbors": "Neighbors",
-    "iperf": "Speed Test"
+    "iperf": "Speed Test",
+    "capture": "Packet Capture"
   }
 }

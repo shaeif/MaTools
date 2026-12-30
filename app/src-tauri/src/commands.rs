@@ -220,6 +220,32 @@ pub async fn pick_folder(app: tauri::AppHandle, start: Option<String>) -> Option
         .map(|path| path.display().to_string())
 }
 
+/// Asks the technician to choose a file with one of these extensions (the
+/// `filter` type), starting in `start` if it exists. `None` if they
+/// cancelled.
+#[tauri::command]
+pub async fn pick_file(
+    app: tauri::AppHandle,
+    filter: String,
+    extensions: Vec<String>,
+    start: Option<String>,
+) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
+    let mut dialog = app.dialog().file().add_filter(filter, &extensions);
+    if let Some(start) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+        dialog = dialog.set_directory(start);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
+        .await
+        .ok()
+        .flatten()?;
+    picked
+        .into_path()
+        .ok()
+        .map(|path| path.display().to_string())
+}
+
 /// Asks where to save a file (suggesting `name`, of the `filter` type, e.g.
 /// "CSV" with extension "csv") and writes `contents` there. The path
 /// written, or `None` if they cancelled.
@@ -263,8 +289,8 @@ pub fn open_hosts_file() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Where Npcap is downloaded from (Neighbor Discovery needs it; MaTools may
-/// not bundle it, see ADR 0003).
+/// Where Npcap is downloaded from (Neighbor Discovery and Packet Capture need it;
+/// MaTools may not bundle it, see ADR 0003).
 const NPCAP_DOWNLOAD: &str = "https://npcap.com/#download";
 
 /// Opens Npcap's official download page in the default browser.

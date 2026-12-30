@@ -58,6 +58,11 @@ your network. Each of these happens only when you use the tool:
 - **Neighbor Discovery:** listens on your local network. If you turn on
   "Announce this PC" (off by default), it sends this PC's name, adapter name
   and address to the devices on that network.
+- **Packet Capture:** records the network traffic of the interface you choose,
+  from when you press Start until it stops. It can include other people's
+  traffic, so capture only where you are allowed to. It stays on this PC: in
+  memory until you clear it, start another capture or quit, and in the file you
+  choose to save. MaTools sends none of it anywhere.
 
 ## Updates
 

@@ -73,6 +73,7 @@ pub fn run() {
             commands::running_servers,
             commands::service_request,
             commands::pick_folder,
+            commands::pick_file,
             commands::open_folder,
             commands::open_hosts_file,
             commands::open_service_log,

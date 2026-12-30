@@ -71,6 +71,7 @@ describe('Toolbox', () => {
       'Internet Sharing',
       'Neighbors CDP/LLDP',
       'Routing',
+      'Packet Capture',
     ]);
   });
 

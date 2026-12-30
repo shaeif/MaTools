@@ -52,6 +52,8 @@ pub enum Server {
     Neighbors,
     /// The iperf3 server of Speed Test.
     Iperf,
+    /// A running Packet Capture.
+    Capture,
 }
 
 /// Reply to [`crate::Request::RunningServers`].

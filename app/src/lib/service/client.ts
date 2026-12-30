@@ -23,7 +23,7 @@ export type ServiceStatus =
   | { state: 'version_mismatch'; version: string; appVersion: string };
 
 /** A server the MaTools Service can run. Mirrors `Server` in crates/protocol. */
-export type ServerName = 'dhcp' | 'tftp' | 'syslog' | 'neighbors' | 'iperf';
+export type ServerName = 'dhcp' | 'tftp' | 'syslog' | 'neighbors' | 'iperf' | 'capture';
 
 /**
  * The service could not carry out a request. `code` is stable and

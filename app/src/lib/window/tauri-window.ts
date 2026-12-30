@@ -4,6 +4,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type {
   AvailableUpdate,
   DeviceOpen,
+  PickFile,
   Preferences,
   ProjectPage,
   SaveFile,
@@ -44,6 +45,10 @@ export class TauriWidgetWindow implements WidgetWindow {
 
   pickFolder(start?: string): Promise<string | null> {
     return invoke<string | null>('pick_folder', { start: start ?? null });
+  }
+
+  pickFile({ filter, extensions, start }: PickFile): Promise<string | null> {
+    return invoke<string | null>('pick_file', { filter, extensions, start: start ?? null });
   }
 
   saveFile(file: SaveFile): Promise<string | null> {

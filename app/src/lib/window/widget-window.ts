@@ -36,6 +36,16 @@ export interface SaveFile {
   contents: string;
 }
 
+/** Which files to choose from. */
+export interface PickFile {
+  /** What the type is called in the dialog, e.g. `Capture files`. */
+  filter: string;
+  /** Without the dot, e.g. `pcap`. */
+  extensions: string[];
+  /** The folder to start in, if it exists. */
+  start?: string;
+}
+
 /** A found device to open: its web page, an SSH session or Remote Desktop. */
 export type DeviceOpen =
   | { kind: 'browser'; address: string; port: number; secure: boolean }
@@ -73,6 +83,9 @@ export interface WidgetWindow {
    * exists. Resolves with its path, or `null` if they cancelled.
    */
   pickFolder(start?: string): Promise<string | null>;
+  /** Asks the technician to choose a file. Resolves with its path, or `null`
+   * if they cancelled. */
+  pickFile(choice: PickFile): Promise<string | null>;
   /**
    * Asks where to save a file, suggesting `file.name`, and writes
    * `file.contents` there. Resolves with the path written, or `null` if
