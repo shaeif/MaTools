@@ -50,8 +50,8 @@ const on: SharingState = {
   dhcp_paused: true,
 };
 
-function open(state: SharingState = off, dhcpOn = LAB) {
-  const service = new FakeServiceClient({ state: 'connected', version: '1.0.0' });
+function open(state: SharingState = off, dhcpOn = LAB, inApp = false) {
+  const service = new FakeServiceClient({ state: 'connected', version: '1.0.0', inApp });
   service.respond(STATE, state);
   service.respond('ip_config.adapters', { adapters });
   service.respond('dhcp.state', {
@@ -179,5 +179,28 @@ describe('Internet Sharing', () => {
     await user.click(screen.getByRole('button', { name: 'DHCP Server' }));
 
     expect(window.recordedOpens).toEqual([{ tool: 'dhcp', size: 'large' }]);
+  });
+
+  it('says to turn it off before uninstalling, only without the service', async () => {
+    const hint = /Turn it off before you uninstall MaTools/;
+    const first = open(on, LAB, true);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
+  });
+
+  it('has no such hint with the service', async () => {
+    open(on);
+    await screen.findByRole('button', { name: 'Turn off' });
+    expect(screen.queryByText(/before you uninstall/)).toBeNull();
+  });
+
+  it('says when the permission was not given', async () => {
+    const { service, user } = open(off, LAB, true);
+    service.respond(START, () => {
+      throw new ServiceError('permission_declined');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('permission');
   });
 });

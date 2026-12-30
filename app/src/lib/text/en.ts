@@ -1061,16 +1061,18 @@ export const en = {
     turnOff: 'Turn off',
     dhcpServer: 'DHCP Server',
     sameAdapter: 'Choose two different adapters.',
+    beforeUninstalling:
+      'Stays on after you quit MaTools. Turn it off before you uninstall MaTools.',
     problem: (code: string) =>
-      code === 'not_allowed'
-        ? 'Windows refused: Internet Sharing needs administrator rights.'
-        : code === 'same_adapter'
-          ? 'Choose two different adapters.'
-          : code === 'adapter_not_found'
-            ? 'That adapter is no longer there.'
-            : code === 'sharing_unavailable'
-              ? 'Windows did not say whether Internet Sharing is on.'
-              : 'Windows could not change Internet Sharing.',
+      (
+        ({
+          permission_declined: declined,
+          not_allowed: 'Windows refused: Internet Sharing needs administrator rights.',
+          same_adapter: 'Choose two different adapters.',
+          adapter_not_found: 'That adapter is no longer there.',
+          sharing_unavailable: 'Windows did not say whether Internet Sharing is on.',
+        }) as Record<string, string>
+      )[code] ?? 'Windows could not change Internet Sharing.',
   },
   neighbors: {
     title: 'Neighbor Discovery',

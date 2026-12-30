@@ -3,15 +3,18 @@ use std::io;
 use std::net::Ipv4Addr;
 
 use super::FakeHost;
-use crate::Sharing;
-use crate::adapters::Ipv4Interface;
+use crate::adapters::{Ipv4Interface, Ipv4Settings};
 use crate::sharing::SharingStatus;
+use crate::{Adapters, Sharing};
 
 /// The fake's Internet Sharing and the neighbors each adapter heard.
 #[derive(Debug, Default)]
 pub(super) struct Ics {
     status: SharingStatus,
     neighbors: HashMap<String, Vec<Ipv4Addr>>,
+    /// How often sharing was turned on or off (a prompt each, where
+    /// Windows asks).
+    changes: usize,
 }
 
 impl Sharing for FakeHost {
@@ -42,14 +45,22 @@ impl Sharing for FakeHost {
             from: Some(from.into()),
             to: Some(to.into()),
         };
+        state.ics.changes += 1;
         Ok(())
     }
 
-    fn stop_sharing(&self) -> io::Result<()> {
+    fn stop_sharing(&self, give_back: Option<(&str, &Ipv4Settings)>) -> io::Result<()> {
         self.fails("stop_sharing")?;
-        // Like Windows, the shared-to adapter keeps the shared address.
-        self.state().ics.status = SharingStatus::default();
-        Ok(())
+        {
+            // Like Windows, the shared-to adapter keeps the shared address
+            // until it is given its own back.
+            let mut state = self.state();
+            state.ics.status = SharingStatus::default();
+            state.ics.changes += 1;
+        }
+        give_back.map_or(Ok(()), |(adapter, settings)| {
+            self.set_ipv4(adapter, settings)
+        })
     }
 
     fn ipv4_neighbors(&self, adapter_id: &str) -> io::Result<Vec<Ipv4Addr>> {
@@ -67,6 +78,11 @@ impl FakeHost {
     /// Sharing as if turned on or off in Windows' own settings.
     pub fn set_sharing(&self, status: SharingStatus) {
         self.state().ics.status = status;
+    }
+
+    /// How often sharing was turned on or off.
+    pub fn recorded_sharing_changes(&self) -> usize {
+        self.state().ics.changes
     }
 
     /// The devices the adapter has heard from.

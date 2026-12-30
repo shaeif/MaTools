@@ -25,8 +25,7 @@ limits and common questions for every tool
 
 Get MaTools from the [Microsoft Store](https://apps.microsoft.com/detail/9NJ2VX8MB3N8), which also
 keeps it up to date, or use the setup program. The Store version has no background service:
-Windows asks before each change that needs an administrator. Internet Sharing is only in the
-setup program's version.
+Windows asks before each change that needs an administrator.
 
 With [winget](https://learn.microsoft.com/windows/package-manager/winget/), which runs the setup
 program for you (a new version can take a few days to appear there):
@@ -56,7 +55,8 @@ Server and Syslog saving only if the Windows user who started them is signed in.
 **Uninstalling:** Settings → Apps → MaTools. This removes the service, every firewall rule
 MaTools added, and turns off Internet Sharing that MaTools turned on (giving the adapter its
 earlier settings back). The Store version can leave rules named "MaTools – …" behind: delete them in
-its Routing tool first, or in Windows Firewall.
+its Routing tool first, or in Windows Firewall. It can't turn Internet Sharing off either, so turn
+that off in the widget first.
 
 ## The tools
 
@@ -178,7 +178,8 @@ The same tools and widgets, without the service
   is only for MaTools' own program, port and adapter, and lets nothing in while the server is
   stopped. The Routing tool removes these rules.
 - **The Store updates it**, so it doesn't contact GitHub.
-- **Internet Sharing** isn't included.
+- **Internet Sharing** (from 0.2.19) asks once to turn on and once to turn off, and stays on when you
+  quit. Turn it off before you uninstall.
 
 ### Where things are kept
 

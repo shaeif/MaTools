@@ -18,7 +18,11 @@ In the Store version:
 
 ## Consequences
 
-- Internet Sharing is left out of the Store version: its undo information must outlive the app, and Windows' calls for it need administrator rights throughout.
+- Internet Sharing was left out of the Store version up to 0.2.18, because its undo information must outlive the app and Windows' calls for it (`INetSharingManager`) need administrator rights also to read. Neither turned out to stand in the way, so it is in from 0.2.19:
+  - The note to undo it is a saved document like any other, so it outlives the app.
+  - The status is read from WMI (`HNet_ConnectionProperties` in `root\Microsoft\HomeNet`), without administrator rights.
+  - Turning it off and giving the adapter its settings back is one script, so one prompt.
+  - Sharing stays on when the app quits. A package can't clean up when it is uninstalled, and its note goes with it, so the widget says to turn sharing off first.
 - No approval step (ADR 0005): on a standard account Windows' prompt asks for an administrator's password each time.
 - After uninstalling, "MaTools – …" firewall rules can remain. They name a program that is gone, except Allow ping and ports opened in Quick Actions, which stay until switched off. The Routing tool lists and deletes them.
 - Windows asks for the location the first time the Wi-Fi is read, because a Store app has its own location permission. So the engine doesn't read the Wi-Fi until the Wi-Fi tool is opened, and the tool says why Windows asks.

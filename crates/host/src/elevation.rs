@@ -107,6 +107,12 @@ pub fn declined() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, DECLINED)
 }
 
+/// Whether this is the error for a prompt answered with No, so nothing was
+/// changed.
+pub fn was_declined(error: &io::Error) -> bool {
+    error.to_string().contains(DECLINED)
+}
+
 /// A System32 program by its full path, as a PowerShell expression.
 pub fn system_program(name: &str) -> String {
     format!(

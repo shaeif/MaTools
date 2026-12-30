@@ -33,7 +33,7 @@ use crate::Adapters;
 use crate::adapters::{
     Adapter, AddressSettings, ByteCounters, DnsSettings, Ipv4Interface, Ipv4Settings, LinkStatus,
 };
-use crate::elevation::{Script, quote};
+use crate::elevation::{Script, quote, system_program};
 
 impl Adapters for WindowsHost {
     fn adapters(&self) -> io::Result<Vec<Adapter>> {
@@ -314,6 +314,43 @@ pub(super) fn netsh_steps(script: &mut Script, commands: &[NetshCommand]) {
         arguments.extend(command.iter().cloned());
         script.run("netsh", &arguments);
     }
+}
+
+/// Steps that give an adapter its settings back after sharing, for the
+/// script that ends sharing. The adapter can be on DHCP again by then, if
+/// Windows put that back itself; netsh fails on that, and it is fine.
+pub(super) fn give_back_steps(
+    script: &mut Script,
+    adapter_id: &str,
+    settings: &Ipv4Settings,
+) -> io::Result<()> {
+    let mut found = find(adapter_id)?;
+    found.dhcp = false; // Sharing gives the adapter a fixed address.
+    let address = address_commands(&found, &[], settings.address);
+    match settings.address {
+        AddressSettings::Dhcp => {
+            script.step(
+                "turning DHCP on again",
+                format!(
+                    "$o=& {} interface ipv4 set address {} source=dhcp;\
+                     if($LASTEXITCODE -ne 0 -and [Microsoft.Win32.Registry]::GetValue({},\
+                     'EnableDHCP',0) -ne 1){{throw 'failed'}}",
+                    system_program("netsh"),
+                    quote(&format!("name={}", found.index)),
+                    quote(&format!(
+                        r"HKEY_LOCAL_MACHINE\{}",
+                        interface_key(adapter_id)
+                    )),
+                ),
+            );
+        }
+        AddressSettings::Static { .. } => {
+            netsh_steps(script, &address);
+            script.step("turning DHCP off", dhcp_off_step(adapter_id));
+        }
+    }
+    netsh_steps(script, &dns_commands(&found, &settings.dns));
+    Ok(())
 }
 
 fn delete_address(index: u32, address: Ipv4Addr) -> NetshCommand {

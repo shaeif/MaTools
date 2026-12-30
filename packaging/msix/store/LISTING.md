@@ -53,7 +53,7 @@ MaTools is free and open source under the GNU GPL v3. No accounts, no analytics,
 Notes:
 - Packet Capture and Neighbor Discovery (CDP/LLDP) need Npcap, installed separately. Capture files open without it.
 - Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
-- Internet Sharing is only in the version from the MaTools website.
+- Internet Sharing stays on when you quit MaTools. Turn it off before you uninstall.
 
 **What's new in this version:**
 

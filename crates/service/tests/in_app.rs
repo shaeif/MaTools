@@ -169,18 +169,78 @@ async fn a_change_the_user_said_no_to_is_named_as_that() {
 }
 
 #[tokio::test]
-async fn internet_sharing_is_left_to_the_version_with_the_service() {
-    let service = matools_service::open_in_app(host());
+async fn internet_sharing_asks_once_to_turn_on_and_once_to_turn_off() {
+    let host = host_with_internet();
+    let service = matools_service::open_in_app(host.clone());
 
-    let refused = service
-        .handle(Request::SharingStart(sharing::StartRequest {
-            from: "{OTHER}".into(),
-            to: LAB.into(),
-        }))
-        .await
-        .unwrap_err();
+    assert!(sharing(&service, share()).await.on);
+    assert_eq!(host.recorded_sharing_changes(), 1);
+    // MaTools can be closed in between: the note to undo it is saved.
+    matools_service::close(&service).await;
+    let again = matools_service::open_in_app(host.clone());
+    assert!(sharing(&again, Request::SharingState).await.on);
+    assert!(!sharing(&again, Request::SharingStop).await.on);
 
-    assert_eq!(refused.code, "sharing_unavailable");
+    assert_eq!(host.recorded_sharing_changes(), 2);
+    let changes = host.recorded_ipv4_changes();
+    assert_eq!(changes.len(), 1, "given back with the same prompt");
+    assert_eq!(changes[0].0, LAB);
+    let lab = host.adapters_now().into_iter().find(|a| a.id == LAB);
+    let address = lab.unwrap().addresses[0].address;
+    assert_eq!(address, Ipv4Addr::new(10, 0, 50, 1));
+}
+
+#[tokio::test]
+async fn sharing_stays_as_it_was_after_a_no() {
+    let host = host_with_internet();
+    let service = matools_service::open_in_app(host.clone());
+
+    host.set_declining(true);
+    let refused = service.handle(share()).await.unwrap_err();
+    assert_eq!(refused.code, "permission_declined");
+    assert!(!sharing(&service, Request::SharingState).await.on);
+
+    host.set_declining(false);
+    sharing(&service, share()).await;
+    host.set_declining(true);
+    for request in [Request::SharingStop, share()] {
+        let refused = service.handle(request).await.unwrap_err();
+        assert_eq!(refused.code, "permission_declined");
+        assert!(sharing(&service, Request::SharingState).await.on);
+    }
+
+    // The address to give back was not forgotten.
+    host.set_declining(false);
+    sharing(&service, Request::SharingStop).await;
+    assert_eq!(host.recorded_ipv4_changes().len(), 1);
+}
+
+const WIFI: &str = "{11111111-1111-1111-1111-111111111111}";
+
+fn host_with_internet() -> Arc<FakeHost> {
+    let host = host();
+    let mut adapters = host.adapters_now();
+    let mut wifi = adapters[0].clone();
+    wifi.id = WIFI.into();
+    wifi.name = "Wi-Fi".into();
+    wifi.dhcp = true;
+    adapters.push(wifi);
+    host.set_adapters(adapters);
+    host
+}
+
+fn share() -> Request {
+    Request::SharingStart(sharing::StartRequest {
+        from: WIFI.into(),
+        to: LAB.into(),
+    })
+}
+
+async fn sharing(service: &Service, request: Request) -> sharing::SharingState {
+    match service.handle(request).await.unwrap() {
+        Reply::SharingState(state) => state,
+        other => panic!("expected the sharing state, got {other:?}"),
+    }
 }
 
 /// A server's rule as Windows lists it.
