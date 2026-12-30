@@ -250,7 +250,7 @@ const playing = new URLSearchParams(location.search).has('play');
 function demoService(): FakeServiceClient {
   const service = new FakeServiceClient({
     state: 'connected',
-    version: '0.2.19',
+    version: '0.2.20',
     // ?store: as the Microsoft Store version, which has no service.
     inApp: new URLSearchParams(location.search).has('store'),
     permission: 'administrator',
