@@ -254,16 +254,15 @@ pub(crate) async fn interfaces(service: &Service) -> Result<InterfacesReply, Err
                 id: device.id,
             };
             // The PC's adapters as Windows lists them, then loopback, then
-            // the rest.
-            let place = match position {
-                Some(at) => at,
-                None if interface.loopback => adapters.len(),
-                None => adapters.len() + 1,
-            };
+            // the rest: connected ones first, and Windows' inner ones last.
+            let place = position.unwrap_or(adapters.len());
             (place, interface)
         })
         .collect();
-    interfaces.sort_by_key(|(place, interface)| (!interface.connected, *place));
+    interfaces.sort_by_key(|(place, interface)| {
+        let other = interface.name.is_none() && !interface.loopback;
+        (other, !interface.connected, *place)
+    });
     Ok(InterfacesReply {
         interfaces: interfaces.into_iter().map(|(_, i)| i).collect(),
     })

@@ -50,7 +50,7 @@ fn host() -> Arc<FakeHost> {
         dns_automatic: true,
     }]);
     host.set_capture_devices(vec![
-        device("{33333333}", "WAN Miniport (IP)", false, false),
+        device("{33333333}", "WAN Miniport (IP)", false, true),
         device(
             "Loopback",
             "Adapter for loopback traffic capture",
@@ -149,7 +149,7 @@ async fn lists_connected_adapters_first_by_their_windows_names() {
         [
             (Some("Ethernet"), Some("192.168.50.23"), true),
             (None, None, true),
-            (None, None, false),
+            (None, None, true),
         ]
     );
     assert!(reply.interfaces[1].loopback);

@@ -917,7 +917,9 @@ impl Out {
             for (option, value) in dhcp_options(data) {
                 let addresses = || {
                     value
-                        .chunks_exact(4)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
                         .filter_map(|a| ipv4(a, 0))
                         .map(|a| a.to_string())
                         .collect::<Vec<_>>()

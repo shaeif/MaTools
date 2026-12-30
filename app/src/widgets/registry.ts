@@ -5,6 +5,8 @@
 import { text } from '../lib/text';
 import About from './about/About.svelte';
 import AboutIcon from './about/AboutIcon.svelte';
+import Capture from './capture/Capture.svelte';
+import CaptureIcon from './capture/CaptureIcon.svelte';
 import DnsIcon from './dns/DnsIcon.svelte';
 import DnsLookup from './dns/DnsLookup.svelte';
 import ExtraIpIcon from './extra-ip/ExtraIpIcon.svelte';
@@ -197,6 +199,14 @@ export const tools: Record<string, Tool> = {
       small: { component: NeighborsSmall, width: 180, height: 180 },
       large: { component: NeighborDiscovery, width: 424, height: 700 },
     },
+  },
+  capture: {
+    id: 'capture',
+    title: text.capture.title,
+    label: text.capture.widgetLabel,
+    icon: CaptureIcon,
+    approval: 'all',
+    sizes: { large: { component: Capture, width: 860, height: 660 } },
   },
   subnet: {
     id: 'subnet',
