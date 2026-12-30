@@ -312,7 +312,7 @@ export function formatDuration(microseconds: number): string {
 }
 
 /** The colour group a packet is shown in. */
-export type Tone = 'bad' | 'warn' | 'name' | 'web' | 'link' | 'ping' | 'udp' | 'plain';
+export type Tone = 'bad' | 'warn' | 'name' | 'web' | 'neighbor' | 'ping' | 'udp' | 'plain';
 
 export function tone(packet: Packet): Tone {
   switch (packet.note) {
@@ -341,7 +341,7 @@ export function tone(packet: Packet): Tone {
     case 'CDP':
     case 'STP':
     case 'EAPOL':
-      return 'link';
+      return 'neighbor';
     case 'ICMP':
     case 'ICMPv6':
       return 'ping';

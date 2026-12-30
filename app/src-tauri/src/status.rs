@@ -80,9 +80,9 @@ mod tests {
     fn the_widgets_hear_that_the_app_runs_without_the_service() {
         let reply = StatusReply {
             in_app: true,
-            ..reply("0.2.17", 1)
+            ..reply("0.2.18", 1)
         };
-        let json = serde_json::to_value(from_reply(reply, "0.2.17", 1)).unwrap();
+        let json = serde_json::to_value(from_reply(reply, "0.2.18", 1)).unwrap();
         assert_eq!(json["inApp"], true);
     }
 
