@@ -138,3 +138,58 @@ async fn the_service_itself_may_change_the_pc() {
     );
     assert!(service.handle(allow_remote_desktop()).await.is_ok());
 }
+
+#[tokio::test]
+async fn an_account_that_only_reads_gets_no_password_and_no_messages() {
+    let host = Arc::new(FakeHost::new());
+    let service = Service::new(host.clone());
+    let settings = matools_protocol::tftp::TftpSettings {
+        adapter_id: "{L}".into(),
+        root: r"C:\Files".into(),
+        allow_uploads: false,
+        allow_overwrite: false,
+        protocol: matools_protocol::tftp::FileProtocol::Http,
+        user_name: "tech".into(),
+        password: "secret".into(),
+    };
+    service
+        .handle(Request::TftpSaveSettings(settings))
+        .await
+        .unwrap();
+    let password =
+        async |caller: &Caller| match service.handle_from(caller, Request::TftpState).await {
+            Ok(Reply::TftpState(state)) => state.settings.unwrap().password,
+            other => panic!("expected the File Server state, got {other:?}"),
+        };
+
+    let reader = standard_user(&host, Rights::ReadOnly);
+    assert_eq!(password(&reader).await, "");
+    let refused = service
+        .handle_from(&reader, Request::SyslogMessages)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "needs_approval");
+
+    let approved = standard_user(&host, Rights::Approved);
+    assert_eq!(password(&approved).await, "secret");
+    assert!(
+        service
+            .handle_from(&approved, Request::SyslogMessages)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn an_account_that_only_reads_cannot_start_neighbor_discovery() {
+    let host = Arc::new(FakeHost::new());
+    let service = Service::new(host.clone());
+    let reader = standard_user(&host, Rights::ReadOnly);
+    let start = Request::NeighborsStart(matools_protocol::neighbors::StartRequest {
+        adapter_id: "{L}".into(),
+    });
+
+    let refused = service.handle_from(&reader, start).await.unwrap_err();
+
+    assert_eq!(refused.code, "needs_approval");
+}

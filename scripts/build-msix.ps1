@@ -63,8 +63,8 @@ try {
   # The same iperf3 as the setup program (ci.yml), pinned by version and checksum.
   $zip = Join-Path ([IO.Path]::GetTempPath()) 'matools-iperf3.zip'
   $unpacked = Join-Path ([IO.Path]::GetTempPath()) 'matools-iperf3'
-  Invoke-WebRequest 'https://github.com/ar51an/iperf3-win-builds/releases/download/3.22.1/iperf-3.22.1-win64.zip' -OutFile $zip
-  $expected = 'E6E4121D5BFF91D13A07DC84C7CADF222CCA93A5ADCEC3DF21A03CA384604962'
+  Invoke-WebRequest 'https://github.com/ar51an/iperf3-win-builds/releases/download/3.22.2/iperf-3.22.2-win64.zip' -OutFile $zip
+  $expected = '9F72D0526CE9C8768A3EC5B3FC2E6ED4EC2A45412C5522A9E267941D429C25AF'
   if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'The iperf3 download does not match its checksum' }
   if (Test-Path $unpacked) { Remove-Item $unpacked -Recurse -Force }
   Expand-Archive $zip $unpacked

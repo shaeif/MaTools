@@ -204,7 +204,7 @@
         <select
           id="{id}-adapter"
           value={adapterId ?? ''}
-          disabled={busy || adapters.length === 0}
+          disabled={busy || !service.canChange || adapters.length === 0}
           onchange={(event) => changeAdapter(event.currentTarget.value)}
         >
           {#each adapters as adapter (adapter.id)}
@@ -217,7 +217,7 @@
         class="switch"
         aria-label={t.listening}
         aria-pressed={listening}
-        disabled={busy || !connected || !current || !adapterId}
+        disabled={busy || !service.canChange || !current || !adapterId}
         onclick={toggle}
       >
         <span aria-hidden="true">{listening ? t.listening : t.off}</span>
@@ -231,7 +231,7 @@
       <button
         class="chip"
         aria-pressed={current?.protocols.includes(protocol) ?? false}
-        disabled={!current}
+        disabled={!current || !service.canChange}
         onclick={() => flip(protocol)}>{protocolName(protocol)}</button
       >
     {/each}
@@ -292,7 +292,7 @@
   <button
     class="toggle"
     aria-pressed={current?.announce ?? false}
-    disabled={!current || !npcap}
+    disabled={!current || !npcap || !service.canChange}
     onclick={announce}
   >
     <span class="toggle-text">

@@ -17,6 +17,7 @@
 
 mod ftp;
 mod http;
+mod places;
 mod sftp;
 
 use std::collections::VecDeque;
@@ -48,6 +49,10 @@ const SETTINGS_DOCUMENT: &str = "tftp";
 const KEPT_TRANSFERS: usize = 20;
 /// Sends of one packet before a transfer gives up.
 const ATTEMPTS: u32 = 5;
+/// Room for an answer without file data, such as an error with its message.
+const SMALL_PACKET: usize = 1024;
+/// Windows' WSAEMSGSIZE: a datagram didn't fit the buffer.
+const MESSAGE_TOO_LONG: i32 = 10040;
 /// How often a running transfer reports progress.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
@@ -451,6 +456,7 @@ fn signs_in(settings: &TftpSettings, user_name: &str, password: &str) -> bool {
 async fn serve(socket: Box<dyn UdpSocket>, address: Ipv4Addr, serving: Serving) -> io::Result<()> {
     // Dropped (aborting every transfer) when the server stops.
     let mut transfers = JoinSet::new();
+    let places = places::Places::default();
     let mut buffer = vec![0u8; 65_536];
     loop {
         let (length, from) = socket.recv_from(&mut buffer).await?;
@@ -468,8 +474,14 @@ async fn serve(socket: Box<dyn UdpSocket>, address: Ipv4Addr, serving: Serving) 
                 let Some(settings) = serving.settings() else {
                     continue;
                 };
+                // No answer: the client asks again, and one that is flooding
+                // gets nothing back.
+                let Some(place) = places.take(*client.ip()) else {
+                    tracing::debug!(%from, "too many TFTP transfers at once");
+                    continue;
+                };
                 tracing::info!(%from, %file, ?direction, "TFTP request");
-                transfers.spawn(transfer(
+                let transfer = transfer(
                     Context {
                         serving: serving.clone(),
                         settings,
@@ -480,7 +492,11 @@ async fn serve(socket: Box<dyn UdpSocket>, address: Ipv4Addr, serving: Serving) 
                     direction,
                     file,
                     options,
-                ));
+                );
+                transfers.spawn(async move {
+                    transfer.await;
+                    drop(place);
+                });
             }
             // Anything else on port 69 belongs to no transfer.
             Some(_) => {
@@ -564,6 +580,7 @@ async fn transfer(
         socket: socket.as_ref(),
         peer,
         timeout: Duration::from_secs(u64::from(tftp::DEFAULT_TIMEOUT_SECONDS)),
+        largest: SMALL_PACKET,
     };
     let result = match direction {
         Direction::Read => send_file(&context, link, &mut record, &file, &options).await,
@@ -587,6 +604,8 @@ struct Link<'a> {
     socket: &'a dyn UdpSocket,
     peer: SocketAddr,
     timeout: Duration,
+    /// The longest packet the client has reason to send.
+    largest: usize,
 }
 
 impl Link<'_> {
@@ -597,7 +616,7 @@ impl Link<'_> {
         packet: &[u8],
         mut accept: impl FnMut(Packet) -> Option<Result<T, Failure>>,
     ) -> Result<T, Failure> {
-        let mut buffer = vec![0u8; 65_536];
+        let mut buffer = vec![0u8; self.largest];
         for _ in 0..ATTEMPTS {
             self.socket
                 .send_to(packet, self.peer)
@@ -608,6 +627,10 @@ impl Link<'_> {
                 let received =
                     tokio::time::timeout_at(deadline, self.socket.recv_from(&mut buffer)).await;
                 let Ok(received) = received else { break };
+                // Longer than anything the client should send: not its own.
+                if matches!(&received, Err(e) if e.raw_os_error() == Some(MESSAGE_TOO_LONG)) {
+                    continue;
+                }
                 let (length, from) = received.map_err(|e| Failure::quiet(e.to_string()))?;
                 if from != self.peer {
                     let _ = self
@@ -744,6 +767,8 @@ async fn receive_file(
         .filter(|&size| size > 0);
     context.report(record);
     link.timeout = Duration::from_secs(u64::from(agreed.timeout_seconds));
+    // The block after its 4-byte head; one byte more shows it is too long.
+    link.largest = SMALL_PACKET.max(agreed.block_size + 5);
 
     // A failed or stopped upload drops `writer`, which throws the new file
     // away: half a file never replaces a whole one.

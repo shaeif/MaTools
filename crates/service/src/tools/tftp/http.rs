@@ -18,11 +18,13 @@ use matools_protocol::tftp::{TftpSettings, TransferDirection};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 
+use super::places::Places;
 use super::{PROGRESS_EVERY, Serving, read_full, signs_in};
 
 /// How long a client has to send its request head.
 const HEAD_WAIT: Duration = Duration::from_secs(30);
-/// A connection that sends nothing for this long during an upload is cut.
+/// A connection on which nothing moves for this long during a transfer is
+/// cut.
 const IDLE: Duration = Duration::from_secs(60);
 /// How much is read from a file or connection at a time.
 const CHUNK: usize = 64 * 1024;
@@ -33,6 +35,7 @@ const WRONG_PASSWORD_DELAY: Duration = Duration::from_secs(1);
 pub(super) async fn serve(listener: Box<dyn TcpListener>, serving: Serving) -> io::Result<()> {
     // Dropped (ending every connection) when the server stops.
     let mut connections = JoinSet::new();
+    let places = Places::default();
     loop {
         let (stream, from) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -46,12 +49,17 @@ pub(super) async fn serve(listener: Box<dyn TcpListener>, serving: Serving) -> i
         let SocketAddr::V4(from) = from else {
             continue;
         };
+        let Some(place) = places.take(*from.ip()) else {
+            tracing::debug!(%from, "too many HTTP connections at once");
+            continue;
+        };
         let connection = Connection {
             stream,
             client: *from.ip(),
             serving: serving.clone(),
         };
         connections.spawn(async move {
+            let _place = place;
             if let Err(error) = connection.run().await {
                 tracing::debug!(%error, %from, "HTTP connection ended by an error");
             }
@@ -154,6 +162,14 @@ impl Connection {
             .serving
             .settings()
             .ok_or(Plain::new(500, "The File Server has no settings."))?;
+        let computer = self.serving.host.computer_name().unwrap_or_default();
+        if !http::names_this_pc(head.header("host"), &computer) {
+            return Err(Plain::new(
+                421,
+                "Use this PC's IP address, or its own name, in the address.",
+            )
+            .into());
+        }
         check_sign_in(self.client, &settings, head).await?;
         let (parts, folder_address) =
             http::path(&head.target).ok_or(Plain::new(400, "That name isn't allowed."))?;
@@ -213,13 +229,16 @@ impl Connection {
             }
         })?;
         let name = parts.last().map(String::as_str).unwrap_or_default();
-        let response = http::response_head(
-            200,
-            &[
-                ("Content-Type", http::content_type(name).into()),
-                ("Content-Length", size.to_string()),
-            ],
-        );
+        let mut headers = vec![
+            ("Content-Type", http::content_type(name).into()),
+            ("Content-Length", size.to_string()),
+        ];
+        if http::can_run_scripts(name) {
+            // Shown, but as a page of its own: whoever uploaded it gets no
+            // hold on the files or the sign-in of who opens it.
+            headers.push(("Content-Security-Policy", "sandbox".into()));
+        }
+        let response = http::response_head(200, &headers);
         self.stream.write_all(response.as_bytes()).await?;
         if head.method == "HEAD" {
             return Ok(self.stream.shutdown().await?);
@@ -243,8 +262,10 @@ impl Connection {
                     .await
                     .map_err(|_| "The client closed the connection".to_string());
             }
-            if self.stream.write_all(&chunk[..length]).await.is_err() {
-                break Err("The client closed the connection".to_string());
+            match tokio::time::timeout(IDLE, self.stream.write_all(&chunk[..length])).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => break Err("The client closed the connection".to_string()),
+                Err(_) => break Err("The client stopped receiving".to_string()),
             }
             record.transferred += length as u64;
             if last_report.elapsed() >= PROGRESS_EVERY {
@@ -292,6 +313,7 @@ impl Connection {
                 ("Content-Type", "text/html; charset=utf-8".into()),
                 ("Content-Length", page.len().to_string()),
                 ("Cache-Control", "no-store".into()),
+                ("X-Frame-Options", "DENY".into()),
             ],
         );
         self.stream.write_all(response.as_bytes()).await?;

@@ -3,6 +3,7 @@
 
 mod adapters;
 mod clock;
+pub mod data_folder;
 mod elevated;
 mod files;
 mod firewall;
@@ -15,7 +16,7 @@ mod probes;
 mod routing;
 mod sharing;
 mod sockets;
-mod storage;
+pub mod storage;
 pub mod users;
 mod wifi;
 

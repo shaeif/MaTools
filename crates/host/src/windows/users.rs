@@ -18,8 +18,9 @@ use windows::Win32::Security::{
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
 use windows::Win32::System::Threading::{
-    GetCurrentThread, OpenProcess, OpenThreadToken, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, SetThreadToken,
+    GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    SetThreadToken,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -159,11 +160,20 @@ fn sid_of(token: &Token) -> io::Result<String> {
     unsafe { sid_text(user.User.Sid) }
 }
 
+/// Whether this process is Windows itself (the installed service).
+pub(super) fn running_as_system() -> io::Result<bool> {
+    let mut token = HANDLE::default();
+    // SAFETY: `token` receives a handle owned below.
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }
+        .map_err(io::Error::other)?;
+    Ok(sid_of(&Token(token))? == SYSTEM)
+}
+
 /// A SID as `S-1-…`.
 ///
 /// # Safety
 /// `sid` must point to a valid SID.
-unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+pub(super) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
     let mut text = PWSTR::null();
     // SAFETY: `sid` is valid (see above); `text` is freed below.
     unsafe { ConvertSidToStringSidW(sid, &mut text) }.map_err(io::Error::other)?;
@@ -175,7 +185,9 @@ unsafe fn sid_text(sid: PSID) -> io::Result<String> {
 }
 
 /// The built-in Administrators group.
-const ADMINISTRATORS: &str = "S-1-5-32-544";
+pub(super) const ADMINISTRATORS: &str = "S-1-5-32-544";
+/// Windows itself, which the service runs as.
+pub(super) const SYSTEM: &str = "S-1-5-18";
 /// The built-in Network Configuration Operators group: members may change
 /// network settings without being administrators.
 const NETWORK_OPERATORS: &str = "S-1-5-32-556";

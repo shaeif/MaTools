@@ -397,6 +397,19 @@ describe('IP Scanner', () => {
       );
     });
 
+    it('defuses a formula that begins like a number', async () => {
+      const window = new FakeWidgetWindow();
+      open(
+        serviceWith({ ...finished, devices: [device({ web_title: "-2+3+cmd|' /C calc'!A0" })] }),
+        window,
+      );
+      await waitFor(() => expect(addresses()).toHaveLength(1));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+      expect(window.recordedSaves[0].contents).toContain(",'-2+3+cmd|' /C calc'!A0,");
+    });
+
     it('defuses text a spreadsheet would run as a formula', async () => {
       const window = new FakeWidgetWindow();
       open(

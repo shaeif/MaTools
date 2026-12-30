@@ -215,7 +215,7 @@
       <p>Go to Settings → Apps → MaTools. The setup version removes its service and every firewall rule it added. The Store version can leave rules named “MaTools – …” behind. Delete them on <a href="#routing">Routing</a>’s Firewall rules tab before you uninstall, or in Windows Firewall afterwards. It can’t turn <a href="#sharing">Internet Sharing</a> off either, so turn that off first.</p>
       <h3 id="install-faq">Questions</h3>
       <details><summary>Can I have both versions?</summary><p>They install side by side, but only one can run at a time. Keep one to avoid confusion.</p></details>
-      <details><summary>I switched to the Store version. Are my settings gone?</summary><p>No. It reads the setup version’s settings until you save your own.</p></details>
+      <details><summary>I switched to the Store version. Are my settings gone?</summary><p>No. It reads the setup version’s settings until you save your own. The File Server’s settings and SFTP keys are the exception: they are protected, so set the File Server up again.</p></details>
       <details><summary>Does it run on Windows 10 or on ARM?</summary><p>It is made for Windows 11 on x64. There is no ARM version of its own; ARM PCs run the x64 one through Windows’ emulation.</p></details>
     </article>
     <article id="using" tabindex="-1">
@@ -284,7 +284,7 @@
       <details><summary>Can I use it on a network that isn’t mine?</summary><p>Only with permission. Scanning, capturing, or running a DHCP server on someone else’s network can break rules or the network itself.</p></details>
       <details><summary>Does it replace Wireshark or Nmap?</summary><p>For everyday checks, often. For rare protocols or deep security scans, use the specialised tool. Packet Capture saves ordinary .pcap files that Wireshark opens.</p></details>
       <details><summary>Does it support IPv6?</summary><p>Partly. IP Scanner accepts IPv6 addresses, DNS Lookup asks for AAAA records and Packet Capture reads IPv6. Address settings, routes and the servers are IPv4 only.</p></details>
-      <details><summary>How do I back up my settings?</summary><p>Copy the data folder shown under <a href="#install">Install and versions</a>. If you set a File Server password, it is in there too, so keep the copy safe.</p></details>
+      <details><summary>How do I back up my settings?</summary><p>Copy the data folder shown under <a href="#install">Install and versions</a>. The File Server’s settings and password are in its <code>private</code> folder, which in the setup version only an administrator can open. Keep the copy safe.</p></details>
     </article>
     <article id="ip-config" tabindex="-1">
       <h2>IP Config</h2>
@@ -641,6 +641,8 @@
       <h3 id="tftp-limits">What it doesn’t do</h3>
       <ul>
         <li>One protocol, one folder and one interface at a time.</li>
+        <li>One device can have 32 transfers or connections at once, and all devices together 256.</li>
+        <li>Over HTTP it answers to this PC’s IP address or its own name, not to other names that lead to it.</li>
         <li>TFTP has no sign-in at all. FTP and HTTP send the password and files unencrypted. Use SFTP when that matters.</li>
         <li>No HTTPS or FTPS.</li>
         <li>Uploads can’t replace existing files unless you tick <b>Allow replacing and deleting files</b>.</li>
@@ -872,7 +874,7 @@
     <article id="neighbors" tabindex="-1">
       <h2>Neighbor Discovery</h2>
       <p class="lead">See which switch and port this PC is plugged into, with VLANs, PoE and more. The Toolbox shows it as Neighbors CDP/LLDP.</p>
-      <p class="facts"><span>Works on any account</span><span>Needs Npcap (not for MNDP)</span></p>
+      <p class="facts"><span>Reading works on any account; listening needs an administrator</span><span>Needs Npcap (not for MNDP)</span></p>
       <div class="tool">
       <picture class="shot">
         <source srcset="assets/docs/neighbors-dark.webp" media="(prefers-color-scheme: dark)">

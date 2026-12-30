@@ -36,10 +36,10 @@ struct Record {
     /// When it was remembered, in milliseconds since 1970.
     saved_at_ms: u64,
     servers: Vec<Server>,
-    /// The SID of the user the File Server worked as (None: the service).
+    /// The SID of the user the File Server worked as. None: it stays off.
     #[serde(default)]
     file_server_user: Option<String>,
-    /// The SID of the user Syslog saved as (None: the service).
+    /// The SID of the user Syslog saved as. None: it doesn't save.
     #[serde(default)]
     syslog_user: Option<String>,
 }
@@ -81,9 +81,10 @@ pub(crate) async fn resume(service: &Service) {
     }
     // Used once, whatever happens next.
     save(service, &Record::default());
-    let age = now_ms(service).saturating_sub(record.saved_at_ms);
-    if age > FRESH_FOR.as_millis() as u64 {
-        tracing::info!(?record.servers, age_ms = age, "remembered servers are too old to start again");
+    // One from the future is no record of ours.
+    let age = now_ms(service).checked_sub(record.saved_at_ms);
+    if age.is_none_or(|age| age > FRESH_FOR.as_millis() as u64) {
+        tracing::info!(?record.servers, age_ms = ?age, "remembered servers are too old to start again");
         return;
     }
     for &server in &record.servers {
@@ -103,7 +104,8 @@ fn caller_for(service: &Service, record: &Record, sid: Option<&String>) -> Calle
         return Caller::Unknown;
     }
     match sid {
-        None => Caller::Service,
+        // Never with the service's own rights.
+        None => Caller::Unknown,
         Some(sid) => match service.host().signed_in_user(sid) {
             Some(user) => Caller::User(user),
             None => {

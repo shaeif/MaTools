@@ -13,7 +13,8 @@ no telemetry, and it sends nothing to the MaTools project or its authors.
 - What the MaTools Service keeps (saved Presets, DHCP leases and reservations,
   server settings, ping targets, traffic totals), in `%ProgramData%\MaTools\data`. That
   includes the File Server's user name and password (FTP, SFTP, HTTP), if you set
-  one, and its SFTP key.
+  one, and its SFTP key; those are in its `private` folder, which only Windows and
+  administrators can read.
 - The Microsoft Store version has no MaTools Service and keeps the same things in
   `%LOCALAPPDATA%\MaTools\data`.
 - Log files, in `%ProgramData%\MaTools\logs` and `%LOCALAPPDATA%\MaTools\logs`.
@@ -46,9 +47,9 @@ your network. Each of these happens only when you use the tool:
 
 - **IP Scanner, Ping & Traceroute, Port Check, Wake-on-LAN:** the addresses you
   enter or scan.
-- **DHCP Server, File Server (TFTP, FTP, SFTP, HTTP), Syslog, Speed Test
-  server:** answer devices on the network adapter you choose, while you have
-  them turned on. FTP and HTTP send the password and files unencrypted, as
+- **DHCP Server, File Server (TFTP, FTP, SFTP, HTTP), Syslog:** answer devices on
+  the network adapter you choose, while you have them turned on. The Speed Test
+  server answers on every adapter. FTP and HTTP send the password and files unencrypted, as
   those protocols do; SFTP encrypts both.
 - **DNS Lookup:** the DNS servers you pick.
 - **Speed Test:** the iperf3 server you enter.

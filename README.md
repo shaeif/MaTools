@@ -188,7 +188,8 @@ In the Store version, the first two are in `%LOCALAPPDATA%\MaTools\data` and
 
 | What | Where |
 |---|---|
-| Service data: server settings, DHCP leases, presets, File Server keys | `%ProgramData%\MaTools\data\*.json` |
+| Service data: server settings, DHCP leases, presets | `%ProgramData%\MaTools\data\*.json` |
+| File Server settings with its password, and SFTP keys (administrators only) | `%ProgramData%\MaTools\data\private\*.json` |
 | Service logs and crash reports | `%ProgramData%\MaTools\logs` |
 | Your open widgets, theme, restore at sign-in | `%APPDATA%\io.github.shaeif.matools\settings.json` |
 | What you last picked and typed in each tool | `%LOCALAPPDATA%\io.github.shaeif.matools` |
