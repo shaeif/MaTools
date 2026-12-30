@@ -43,8 +43,8 @@ impl Updates {
 }
 
 /// Whether this build can check: an installed build whose configuration
-/// carries the update signing key's public half (added by the release
-/// workflow).
+/// carries the update signing key's public half (`tauri.release.conf.json`,
+/// used for the setup program only: the Store updates its own version).
 fn enabled<R: Runtime>(app: &AppHandle<R>) -> bool {
     let pubkey = app
         .config()
@@ -135,4 +135,21 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         })?;
     // Windows runs the setup program and ends this app; elsewhere, restart.
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    fn pubkey(config: &str) -> String {
+        let config: serde_json::Value = serde_json::from_str(config).unwrap();
+        config["plugins"]["updater"]["pubkey"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn only_the_setup_programs_build_looks_for_updates() {
+        assert!(!pubkey(include_str!("../tauri.release.conf.json")).is_empty());
+        assert!(pubkey(include_str!("../tauri.conf.json")).is_empty());
+    }
 }
