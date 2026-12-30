@@ -409,7 +409,7 @@ fn delete_expired(host: &dyn Host, shared: &mut Shared) {
 }
 
 /// `C:\Logs` or `\\server\share\logs`.
-fn is_full_windows_path(folder: &str) -> bool {
+pub(super) fn is_full_windows_path(folder: &str) -> bool {
     let bytes = folder.as_bytes();
     let drive = bytes.len() >= 3
         && bytes[0].is_ascii_alphabetic()

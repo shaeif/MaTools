@@ -80,4 +80,9 @@ export const tiles: Tile[] = [
     id: 'routing',
     icon: '<path d="M3 12h6l6-7h6M9 12l6 7h6"></path><path d="M18 2l3 3-3 3M18 16l3 3-3 3"></path>',
   },
+  {
+    id: 'capture',
+    server: 'capture',
+    icon: '<path d="M4 5h16l-6 7v6l-4 2v-8z"></path>',
+  },
 ];

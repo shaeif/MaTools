@@ -7,12 +7,12 @@
 
 Small desktop widgets for the everyday jobs of a network technician on Windows 11: change adapter
 addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check
-ports and see which switch port you're plugged into.
+ports, capture packets and see which switch port you're plugged into.
 
 **One app instead of a drawer of tools:** a DHCP server, a file server for configs and firmware
 (TFTP, FTP, SFTP or HTTP, where you'd use Tftpd64), an IP scanner (like Advanced IP Scanner), a
-syslog receiver, LLDP/CDP switch-port discovery, ping and traceroute, an iperf3 speed test, and
-one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
+syslog receiver, LLDP/CDP switch-port discovery, packet capture with tcpdump filters, ping and
+traceroute, an iperf3 speed test, and one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
 
 Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
 
@@ -33,7 +33,7 @@ With the setup program:
    [latest release](https://github.com/shaeif/MaTools/releases/latest) (Windows 11, x64).
 2. Run it and approve the administrator prompt. It installs MaTools for all users, with the
    MaTools Service.
-3. For CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install [Npcap](https://npcap.com).
+3. For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install [Npcap](https://npcap.com).
    Everything else works without it.
 
 Windows may warn about an unknown publisher, because the setup program isn't signed with a
@@ -79,6 +79,7 @@ Open any tool from the **Network Toolbox** as its own widget.
 | Internet Sharing | Share one adapter's internet connection with another. |
 | Neighbors | Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP. |
 | Routing | View, add, edit and delete IPv4 routes, turn forwarding on per adapter, and manage Windows Firewall rules. |
+| Packet Capture | Capture on any interface with tcpdump filters and limits, save `.pcap` files, and study them or any `.pcap`/`.pcapng` file: display filters, packet details, conversations, TCP problems and statistics. |
 
 The Toolbox also has the **Allow ping** switch: whether this PC answers pings, per network
 profile (domain, private, public) and for IPv6.

@@ -2,7 +2,7 @@
 
 Decision 0001 let any signed-in user, and any program running as them, have the MaTools Service change the network, because MaTools targets single-user technician PCs. Microsoft Store certification turned the service down on 21 December 2026, asking among other things for administrator authorization of privileged requests. A standard account on a shared or company PC shouldn't be able to reconfigure adapters, the firewall or the hosts file through MaTools when Windows itself wouldn't let it.
 
-So the service now carries out a request that **changes the PC** (`Request::changes_pc`: IP settings, presets, extra addresses, firewall, hosts file, starting or stopping servers, Internet Sharing, Quick Actions, and showing the saved Wi-Fi password) only for an account that is:
+So the service now carries out a request that **changes the PC** (`Request::changes_pc`: IP settings, presets, extra addresses, firewall, hosts file, starting or stopping servers, Internet Sharing, Quick Actions, and showing the saved Wi-Fi password or captured traffic) only for an account that is:
 
 - **an administrator**: in the Administrators group, also while working without elevation. The service sees the group in the app's token (enabled or deny-only), so an administrator gets no prompt, exactly as before; or
 - **approved**: in Windows' built-in **Network Configuration Operators** group, which exists for letting a standard user change network settings.

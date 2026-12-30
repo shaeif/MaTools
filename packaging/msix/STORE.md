@@ -76,3 +76,4 @@ administrator rights. Free and open source, with no accounts, analytics or telem
 - IP Scanner, Port Check, Ping & Trace, DNS Lookup
 - Speed Test (iperf3), Traffic, Wi-Fi channels
 - Neighbors: which switch and port you're on (CDP/LLDP and more)
+- Packet Capture with tcpdump filters, packet details, conversations and statistics

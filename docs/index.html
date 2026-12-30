@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MaTools – Network toolbox for Windows 11</title>
-<meta name="description" content="Open-source desktop widgets for everyday network work on Windows 11: IP settings, DHCP, file (TFTP, FTP, SFTP, HTTP) and syslog servers, IP scanner, ping, traceroute and switch-port discovery.">
+<meta name="description" content="Open-source desktop widgets for everyday network work on Windows 11: IP settings, DHCP, file (TFTP, FTP, SFTP, HTTP) and syslog servers, IP scanner, ping, traceroute, packet capture and switch-port discovery.">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="MaTools – Network toolbox for Windows 11">
-<meta property="og:description" content="Free, open-source desktop widgets for network technicians: DHCP server, TFTP/FTP/SFTP/HTTP file server, IP scanner, syslog, LLDP/CDP switch-port discovery, ping and iperf3.">
+<meta property="og:description" content="Free, open-source desktop widgets for network technicians: DHCP server, TFTP/FTP/SFTP/HTTP file server, IP scanner, syslog, packet capture, LLDP/CDP switch-port discovery, ping and iperf3.">
 <meta property="og:url" content="https://shaeif.github.io/MaTools/">
 <meta property="og:image" content="https://shaeif.github.io/MaTools/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -97,9 +97,9 @@
 
   <div class="hero">
     <div>
-      <a class="badge" href="#new">0.2.17: MaTools tells you about updates</a>
+      <a class="badge" href="#new">0.2.18: capture and study packets</a>
       <h1>The network toolbox for Windows&nbsp;11</h1>
-      <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports and see which switch port you're plugged into.</p>
+      <p class="lead">Small desktop widgets for the everyday jobs of a network technician: change adapter addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check ports, capture packets and see which switch port you're plugged into.</p>
       <div class="buttons">
         <a class="button primary" href="https://github.com/shaeif/MaTools/releases/latest">Download for Windows 11</a>
         <a class="store" href="https://apps.microsoft.com/detail/9NJ2VX8MB3N8">
@@ -122,8 +122,10 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.17 tells you when a newer version is out. 0.2.16 made each tool remember what you were doing. 0.2.15 brought widgets behind other apps to the front. 0.2.14 fixed the File Server, Wi-Fi and closing. 0.2.13 added the Routing tool, 0.2.12 HTTP in the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.18 adds the Packet Capture tool. 0.2.17 tells you when a newer version is out. 0.2.16 made each tool remember what you were doing. 0.2.15 brought widgets behind other apps to the front. 0.2.14 fixed the File Server, Wi-Fi and closing. 0.2.13 added the Routing tool, 0.2.12 HTTP in the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
+      <div class="tool"><h3>Packet Capture</h3><p>Pick an interface, set a tcpdump filter and when to stop, and watch packets arrive. Follow a conversation, find retransmissions and resets, and see what uses the network. Needs <a href="https://npcap.com">Npcap</a>, and no other program.</p></div>
+      <div class="tool"><h3>Capture files</h3><p>Opens .pcap and .pcapng files, from MaTools or other programs. Display filters such as <kbd>ip.addr == 10.0.0.1 &amp;&amp; dns</kbd> narrow them down, and you can save just the packets shown, or export them as CSV.</p></div>
       <div class="tool"><h3>Update notices</h3><p>MaTools installed with the setup program looks for a newer version once a day, and the Toolbox says when there is one. Nothing installs until you click. On 0.2.16 or older, install this version once yourself. The Store version is updated by the Store.</p></div>
       <div class="tool"><h3>Tools come back as you left them</h3><p>Close a widget, quit MaTools or update it, and each tool opens again on the same tab, with your filters, adapter and what you typed. Ping keeps its targets, stopped until you press start. Passwords and changes you hadn't applied aren't kept.</p></div>
       <div class="tool"><h3>Widgets come to the front</h3><p>Click the tray icon or press <kbd>Ctrl+Alt+M</kbd> and widgets behind other apps come to the front. Before, the click hid them where you couldn't see it. When they are already in view, it hides them.</p></div>
@@ -152,7 +154,7 @@
   </section>
 
   <section id="tools">
-    <h2>Nineteen tools, one toolbox</h2>
+    <h2>Twenty tools, one toolbox</h2>
     <p class="sub">Open any tool from the Toolbox as its own widget, in the size that suits you, and pin the ones you use most.</p>
     <div class="tools">
       <div class="tool"><h3>IP Config</h3><p>Every adapter, live. Switch between automatic and a fixed address, and save Presets.</p></div>
@@ -174,6 +176,7 @@
       <div class="tool"><h3>Internet Sharing</h3><p>Share one adapter's internet connection with another.</p></div>
       <div class="tool"><h3>Neighbors</h3><p>Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP.</p></div>
       <div class="tool"><h3>Routing</h3><p>View and change routes, forwarding between adapters, and Windows Firewall rules.</p></div>
+      <div class="tool"><h3>Packet Capture</h3><p>Capture with tcpdump filters, then look into packets, conversations and statistics. Opens and saves .pcap files.</p></div>
     </div>
   </section>
 
@@ -194,7 +197,7 @@
     <ol class="steps">
       <li>Download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a>.</li>
       <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.</li>
-      <li>For CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
+      <li>For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
     </ol>
     <p class="small">Windows may warn about an unknown publisher, because the setup program isn't signed with a publisher certificate. The Microsoft Store version doesn't show that warning.</p>
     <p class="small">Uninstall from Settings → Apps → MaTools.</p>

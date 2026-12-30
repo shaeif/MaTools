@@ -3,6 +3,7 @@
 //! the request's parameters and return its reply; `Service::handle` routes to
 //! them.
 
+pub mod capture;
 pub mod dhcp;
 pub mod dns;
 pub mod extra_ips;

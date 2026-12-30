@@ -1,6 +1,7 @@
 import type {
   AvailableUpdate,
   DeviceOpen,
+  PickFile,
   Preferences,
   ProjectPage,
   SaveFile,
@@ -46,6 +47,8 @@ export class FakeWidgetWindow implements WidgetWindow {
   recordedDeviceOpens: DeviceOpen[] = [];
   /** Where each folder picker started. */
   recordedFolderPicks: (string | undefined)[] = [];
+  recordedFilePicks: PickFile[] = [];
+  private pickedFile: string | null = null;
   private picked: string | null = null;
   /** Every file saved, in order. */
   recordedSaves: SaveFile[] = [];
@@ -69,6 +72,16 @@ export class FakeWidgetWindow implements WidgetWindow {
   async pickFolder(start?: string): Promise<string | null> {
     this.recordedFolderPicks.push(start);
     return this.picked;
+  }
+
+  /** The file the technician will choose (`null`: cancel). */
+  setPickedFile(path: string | null): void {
+    this.pickedFile = path;
+  }
+
+  async pickFile(choice: PickFile): Promise<string | null> {
+    this.recordedFilePicks.push(choice);
+    return this.pickedFile;
   }
 
   /** Where the technician will save files (`null`: cancel). */

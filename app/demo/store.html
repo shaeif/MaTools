@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <title>MaTools Store screenshots</title>
     <!-- Microsoft Store screenshots (1920×1080): packaging/msix/store/screenshot-*.png.
-         #toolbox (light), #dark and #routing (both in Windows' dark mode). -->
+         #toolbox (light), #dark, #routing and #capture (all in Windows' dark mode). -->
     <style>
       html,
       body {
@@ -25,7 +25,7 @@
         position: absolute;
         left: 130px;
         top: 0;
-        width: 640px;
+        width: 600px;
         height: 1080px;
         display: flex;
         flex-direction: column;
@@ -60,7 +60,7 @@
         toolbox: {
           title: 'MaTools',
           words:
-            'Every network tool from one Toolbox: IP settings, DHCP, file and syslog servers, scanning, routing, speed tests and switch-port discovery.',
+            'Every network tool from one Toolbox: IP settings, DHCP, file and syslog servers, scanning, routing, packet capture, speed tests and switch-port discovery.',
           widget: ['toolbox', 376, 608, 1.55, 1010],
         },
         dark: {
@@ -74,6 +74,12 @@
           words:
             'See, add, edit and delete routes, turn on forwarding for each adapter, and manage Windows Firewall rules.',
           widget: ['routing', 680, 600, 1.5, 830],
+        },
+        capture: {
+          title: 'Packet Capture',
+          words:
+            'Capture with tcpdump filters, then look into packets, whole conversations and statistics. Opens and saves .pcap files.',
+          widget: ['capture', 860, 660, 1.3, 760],
         },
       };
       const name = location.hash.slice(1) || 'toolbox';
