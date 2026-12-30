@@ -27,6 +27,13 @@ keeps it up to date, or use the setup program. The Store version has no backgrou
 Windows asks before each change that needs an administrator. Internet Sharing is only in the
 setup program's version.
 
+With [winget](https://learn.microsoft.com/windows/package-manager/winget/), which runs the setup
+program for you (a new version can take a few days to appear there):
+
+```powershell
+winget install shaeif.MaTools
+```
+
 With the setup program:
 
 1. Download `MaTools_<version>_x64-setup.exe` from the
