@@ -192,6 +192,7 @@ export const tools: Record<string, Tool> = {
   },
   neighbors: {
     id: 'neighbors',
+    approval: 'all',
     title: text.neighbors.title,
     label: text.neighbors.widgetLabel,
     icon: NeighborsIcon,

@@ -1041,3 +1041,33 @@ async fn an_app_whose_user_is_unknown_cannot_start_it() {
     // change the PC at all (ADR 0005).
     assert_eq!(refused.code, "needs_approval");
 }
+
+#[tokio::test]
+async fn http_answers_only_to_this_pcs_own_names() {
+    let (host, _service) = running_with(settings(FileProtocol::Http)).await;
+
+    let rebound = http(&host, b"GET / HTTP/1.1\r\nHost: evil.example.com\r\n\r\n").await;
+    let own = http(&host, b"GET / HTTP/1.1\r\nHost: lab-pc.example.com\r\n\r\n").await;
+
+    assert_eq!(rebound.status, 421);
+    assert_eq!(own.status, 200);
+}
+
+#[tokio::test]
+async fn http_shows_an_uploaded_page_without_letting_it_run() {
+    let (host, _service) = running_with(settings(FileProtocol::Http)).await;
+    host.set_file(
+        ROOT,
+        "page.html",
+        b"<script>1</script>",
+        FakeHost::start_time(),
+    );
+    host.set_file(ROOT, "r1.cfg", b"hostname r1", FakeHost::start_time());
+
+    let page = http(&host, &get("/page.html")).await;
+    let config = http(&host, &get("/r1.cfg")).await;
+
+    assert_eq!(page.header("content-security-policy"), Some("sandbox"));
+    assert_eq!(page.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(config.header("content-security-policy"), None);
+}

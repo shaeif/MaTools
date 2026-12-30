@@ -38,8 +38,8 @@ try {
 
     # The same pinned build as release.yml and build-msix.ps1.
     $zip = Join-Path $temporary 'iperf3.zip'
-    Invoke-WebRequest 'https://github.com/ar51an/iperf3-win-builds/releases/download/3.22.1/iperf-3.22.1-win64.zip' -OutFile $zip -UseBasicParsing
-    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'E6E4121D5BFF91D13A07DC84C7CADF222CCA93A5ADCEC3DF21A03CA384604962') {
+    Invoke-WebRequest 'https://github.com/ar51an/iperf3-win-builds/releases/download/3.22.2/iperf-3.22.2-win64.zip' -OutFile $zip -UseBasicParsing
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '9F72D0526CE9C8768A3EC5B3FC2E6ED4EC2A45412C5522A9E267941D429C25AF') {
         throw 'The iperf3 download does not match its checksum'
     }
     Expand-Archive $zip (Join-Path $temporary 'iperf3')

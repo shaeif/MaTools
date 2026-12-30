@@ -443,7 +443,12 @@ impl Request {
             | CaptureSave(_)
             | CaptureClear
             | CaptureFollow(_)
-            | CaptureStatistics(_) => true,
+            | CaptureStatistics(_)
+            | SyslogMessages
+            | NeighborsStart(_)
+            | NeighborsStop
+            | NeighborsSetProtocols(_)
+            | NeighborsSetAnnounce(_) => true,
             ServiceStatus
             | RunningServers
             | IpConfigAdapters
@@ -454,7 +459,6 @@ impl Request {
             | FirewallRules
             | RoutingState
             | SyslogState
-            | SyslogMessages
             | DhcpState
             | DhcpLeases
             | TftpState
@@ -488,10 +492,6 @@ impl Request {
             | SpeedStop
             | SharingState
             | NeighborsState
-            | NeighborsStart(_)
-            | NeighborsStop
-            | NeighborsSetProtocols(_)
-            | NeighborsSetAnnounce(_)
             | CaptureState
             | CaptureInterfaces => false,
         }

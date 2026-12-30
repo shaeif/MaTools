@@ -223,6 +223,8 @@
       () => {},
     );
     refreshState();
+    // Also once the account is approved: until then the service keeps them.
+    if (!service.canChange) return;
     syslogMessages(client).then(
       (received) => {
         // Anything that arrived as an event meanwhile is in the reply too.

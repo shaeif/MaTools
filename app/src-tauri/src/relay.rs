@@ -21,6 +21,12 @@ pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             if let Ok(mut client) = engine::connect().await {
+                // The service sends some events only to accounts that may
+                // change the PC, and knows the account once asked something.
+                if client.request(Request::ServiceStatus).await.is_err() {
+                    tokio::time::sleep(RETRY).await;
+                    continue;
+                }
                 tracing::info!("listening for MaTools Service events");
                 tray::set_running(&app, running_now().await);
                 loop {

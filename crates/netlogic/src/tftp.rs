@@ -207,7 +207,7 @@ pub fn agree(requested: &[(String, String)], file_size: Option<u64>) -> Agreed {
             }
             "timeout" => {
                 if let Ok(seconds) = value.parse::<u8>()
-                    && seconds >= 1
+                    && (1..=LONGEST_TIMEOUT_SECONDS).contains(&seconds)
                 {
                     agreed.timeout_seconds = seconds;
                     agreed.confirmed.push((name.clone(), seconds.to_string()));
@@ -226,6 +226,10 @@ pub fn agree(requested: &[(String, String)], file_size: Option<u64>) -> Agreed {
     }
     agreed
 }
+
+/// A client may not have the server wait longer than this for each answer:
+/// one that went away would hold its transfer for many minutes.
+const LONGEST_TIMEOUT_SECONDS: u8 = 30;
 
 /// Why a requested file name can't be served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,6 +296,14 @@ mod tests {
                 options: options(&[("blksize", "1456"), ("tsize", "0")]),
             })
         );
+    }
+
+    #[test]
+    fn a_very_long_timeout_is_not_agreed_to() {
+        let agreed = agree(&options(&[("timeout", "255")]), None);
+
+        assert_eq!(agreed.timeout_seconds, DEFAULT_TIMEOUT_SECONDS);
+        assert!(agreed.confirmed.is_empty());
     }
 
     #[test]

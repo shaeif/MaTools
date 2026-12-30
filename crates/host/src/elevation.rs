@@ -139,7 +139,7 @@ pub fn quote(text: &str) -> String {
 
 /// `text` as one command-line argument, by the rules Windows programs
 /// split their command line with.
-fn argument(text: &str) -> String {
+pub(crate) fn argument(text: &str) -> String {
     let mut argument = String::with_capacity(text.len() + 2);
     argument.push('"');
     let mut backslashes = 0;

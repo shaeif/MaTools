@@ -148,6 +148,31 @@ fn declined(error: ErrorReply) -> ErrorReply {
     }
 }
 
+/// The File Server's state for an account that may only read.
+fn without_password(
+    mut state: matools_protocol::tftp::TftpState,
+) -> matools_protocol::tftp::TftpState {
+    if let Some(settings) = &mut state.settings {
+        settings.password.clear();
+    }
+    state
+}
+
+/// Whether an event holds something only accounts that may change the PC
+/// can see.
+pub(crate) fn sensitive(event: &Event) -> bool {
+    matches!(event, Event::SyslogMessage(_) | Event::TftpChanged(_))
+}
+
+/// A [`sensitive`] event as an account that may only read gets it, if at all.
+pub(crate) fn for_reading_only(event: Event) -> Option<Event> {
+    match event {
+        Event::SyslogMessage(_) => None,
+        Event::TftpChanged(state) => Some(Event::TftpChanged(without_password(state))),
+        other => Some(other),
+    }
+}
+
 /// How many unread events a slow app may fall behind before it misses some.
 const EVENT_BACKLOG: usize = 256;
 
@@ -302,7 +327,13 @@ impl Service {
             Request::DhcpStartAnyway => tools::dhcp::start(self, false).await.map(Reply::DhcpState),
             Request::DhcpStop => Ok(Reply::DhcpState(tools::dhcp::stop(self).await)),
             Request::DhcpLeases => Ok(Reply::DhcpLeases(tools::dhcp::leases(self))),
-            Request::TftpState => Ok(Reply::TftpState(tools::tftp::state(self))),
+            Request::TftpState => {
+                let mut state = tools::tftp::state(self);
+                if self.reads_only(caller) {
+                    state = without_password(state);
+                }
+                Ok(Reply::TftpState(state))
+            }
             Request::TftpSaveSettings(settings) => {
                 tools::tftp::save_settings(self, caller, settings)
                     .await
@@ -447,6 +478,10 @@ impl Service {
                 tools::pings::set_running(self, request.running).await,
             )),
         }
+    }
+
+    fn reads_only(&self, caller: &Caller) -> bool {
+        caller.permission(self) == Permission::NotApproved
     }
 
     /// Stops every running server and removes its firewall rule. Called

@@ -32,6 +32,7 @@ use russh_sftp::server::StatusReply;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 
+use super::places::Places;
 use super::{PROGRESS_EVERY, Serving, read_full, signs_in};
 
 const KEYS_DOCUMENT: &str = "sftp-host-keys";
@@ -143,6 +144,7 @@ pub(super) async fn serve(
     let config = Arc::new(config(keys));
     // Dropped (ending every session) when the server stops.
     let mut sessions = JoinSet::new();
+    let places = Places::default();
     loop {
         let (stream, from) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -156,6 +158,10 @@ pub(super) async fn serve(
         let SocketAddr::V4(from) = from else {
             continue;
         };
+        let Some(place) = places.take(*from.ip()) else {
+            tracing::debug!(%from, "too many SFTP connections at once");
+            continue;
+        };
         tracing::info!(%from, "SFTP client connected");
         let handler = Ssh {
             serving: serving.clone(),
@@ -164,6 +170,7 @@ pub(super) async fn serve(
         };
         let config = config.clone();
         sessions.spawn(async move {
+            let _place = place;
             match russh::server::run_stream(config, stream, handler).await {
                 Ok(session) => {
                     if let Err(error) = session.await {

@@ -191,6 +191,35 @@ pub fn content_type(name: &str) -> &'static str {
     }
 }
 
+/// Whether a browser would run scripts in a file of this kind.
+pub fn can_run_scripts(name: &str) -> bool {
+    let kind = content_type(name);
+    kind.starts_with("text/html") || kind.ends_with("xml")
+}
+
+/// Whether a request's `Host` is this PC: an IP address, a name without
+/// dots, or the PC's own name in a domain. A web page elsewhere can have its
+/// own name lead to this PC (DNS rebinding) and would then be let in as if
+/// it came from here; its `Host` gives it away. Old clients send none.
+pub fn names_this_pc(host: Option<&str>, computer: &str) -> bool {
+    let Some(host) = host else {
+        return true;
+    };
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let name = name.trim_end_matches('.');
+    if name.parse::<std::net::Ipv4Addr>().is_ok() || !name.contains('.') {
+        return true;
+    }
+    !computer.is_empty()
+        && name
+            .split('.')
+            .next()
+            .is_some_and(|first| first.eq_ignore_ascii_case(computer))
+}
+
 /// The reason phrase for the statuses the File Server sends.
 pub fn reason(status: u16) -> &'static str {
     match status {
@@ -207,6 +236,7 @@ pub fn reason(status: u16) -> &'static str {
         409 => "Conflict",
         411 => "Length Required",
         413 => "Content Too Large",
+        421 => "Misdirected Request",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
@@ -221,7 +251,9 @@ pub fn response_head(status: u16, headers: &[(&str, String)]) -> String {
     for (name, value) in headers {
         let _ = write!(head, "{name}: {value}\r\n");
     }
-    head.push_str("Server: MaTools File Server\r\nConnection: close\r\n\r\n");
+    head.push_str(
+        "Server: MaTools File Server\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+    );
     head
 }
 
@@ -313,6 +345,29 @@ fn modified(entry: &Entry) -> String {
 mod tests {
     use super::*;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn only_addresses_and_names_of_this_pc_are_answered() {
+        for host in [
+            None,
+            Some("192.168.50.1"),
+            Some("192.168.50.1:80"),
+            Some("localhost"),
+            Some("files"),
+            Some("lab-pc.corp.example.com"),
+            Some("LAB-PC.local."),
+        ] {
+            assert!(names_this_pc(host, "LAB-PC"), "{host:?}");
+        }
+        for host in [
+            "evil.example.com",
+            "evil.example.com:80",
+            "192.168.50.1.example.com",
+        ] {
+            assert!(!names_this_pc(Some(host), "LAB-PC"), "{host}");
+            assert!(!names_this_pc(Some(host), ""), "{host}");
+        }
+    }
 
     #[test]
     fn reads_a_request_head() {

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use matools_protocol::service::Permission;
 use matools_protocol::{
     ErrorReply, Event, ReplyEnvelope, RequestEnvelope, ServiceMessage, decode_line, encode_line,
 };
@@ -26,6 +27,9 @@ use crate::{Caller, Service};
 
 /// How long open connections get to pass on the stopping event.
 const STOP_GRACE: Duration = Duration::from_secs(2);
+
+/// How long an account's permission counts for the events it is sent.
+const LOOK_UP_AGAIN: Duration = Duration::from_secs(5);
 
 /// The bound local endpoint, waiting for apps to connect.
 pub struct Listener {
@@ -143,12 +147,14 @@ async fn serve_connection<S>(
     let mut lines = BufReader::new(reader).lines();
     let mut find_caller = Some(find_caller);
     let mut caller = Caller::Unknown;
+    let mut seen: Option<(tokio::time::Instant, bool)> = None;
     loop {
         let message = tokio::select! {
             line = lines.next_line() => match line {
                 Ok(Some(line)) => {
                     if let Some(find) = find_caller.take() {
                         caller = find();
+                        seen = None;
                     }
                     ServiceMessage::Reply(answer(&service, &caller, &line).await)
                 }
@@ -159,6 +165,23 @@ async fn serve_connection<S>(
                 }
             },
             event = events.recv() => match event {
+                Ok(event) if crate::sensitive(&event) => {
+                    // Looking an account up takes a moment, and messages can
+                    // come fast.
+                    let may_see = match seen {
+                        Some((at, may_see)) if at.elapsed() < LOOK_UP_AGAIN => may_see,
+                        _ => {
+                            let may_see = caller.permission(&service) != Permission::NotApproved;
+                            seen = Some((tokio::time::Instant::now(), may_see));
+                            may_see
+                        }
+                    };
+                    let event = if may_see { Some(event) } else { crate::for_reading_only(event) };
+                    match event {
+                        Some(event) => ServiceMessage::Event(event),
+                        None => continue,
+                    }
+                }
                 Ok(event) => ServiceMessage::Event(event),
                 Err(broadcast::error::RecvError::Lagged(missed)) => {
                     tracing::warn!(missed, "a slow app missed events");
@@ -276,11 +299,12 @@ mod platform {
     };
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 
-    /// Who may open the pipe: SYSTEM and Administrators fully, any signed-in
-    /// user (Authenticated Users) to read and write. Generic read/write does
-    /// not include creating pipe instances, so other programs cannot pose as
-    /// the service.
-    const PIPE_SDDL: &str = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;AU)";
+    /// Who may open the pipe: SYSTEM, Administrators and its owner (a
+    /// development build runs as the user) fully, any signed-in user
+    /// (Authenticated Users) to read and write. Not `GW`, generic write: for
+    /// a pipe that includes creating instances of it (0x4), with which
+    /// another program could pose as the service.
+    const PIPE_SDDL: &str = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)(A;;0x12019b;;;AU)";
 
     use super::FindCaller;
     use crate::Caller;
