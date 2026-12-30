@@ -14,6 +14,7 @@ import type { CaptureState, Packet, PacketsRequest } from '../widgets/capture/ca
 import type { NeighborsState } from '../widgets/neighbors/neighbors';
 import type { RoutingState } from '../widgets/routing/routing';
 import { newRule, type Rule } from '../widgets/routing/rules';
+import { respondMore } from './more';
 import '../app.css';
 
 const now = Date.now();
@@ -285,6 +286,7 @@ function demoService(): FakeServiceClient {
   });
   service.respond('routing.state', routing);
   service.respond('firewall.rules', { rules });
+  respondMore(service, adapters);
   if (playing) play(service);
   return service;
 }

@@ -89,6 +89,7 @@
       <a href="#new">What's new</a>
       <a href="#tools">Tools</a>
       <a href="#install">Install</a>
+      <a href="docs.html">Documentation</a>
       <a href="#privacy">Privacy</a>
       <a href="#about">About</a>
       <a href="https://github.com/shaeif/MaTools">GitHub</a>
@@ -122,26 +123,12 @@
 
   <section id="new">
     <h2>What's new</h2>
-    <p class="sub">MaTools 0.2.18 adds the Packet Capture tool. 0.2.17 tells you when a newer version is out. 0.2.16 made each tool remember what you were doing. 0.2.15 brought widgets behind other apps to the front. 0.2.14 fixed the File Server, Wi-Fi and closing. 0.2.13 added the Routing tool, 0.2.12 HTTP in the File Server, 0.2.11 decided who may change the PC, 0.2.10 was a security update and 0.2.9 turned the TFTP Server into a File Server. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
+    <p class="sub">MaTools 0.2.18 adds the Packet Capture tool. 0.2.17 tells you when a newer version is out, and 0.2.16 made each tool remember what you were doing. Updates install over the old version and keep your settings, presets and DHCP leases.</p>
     <div class="tools">
       <div class="tool"><h3>Packet Capture</h3><p>Pick an interface, set a tcpdump filter and when to stop, and watch packets arrive. Follow a conversation, find retransmissions and resets, and see what uses the network. Needs <a href="https://npcap.com">Npcap</a>, and no other program.</p></div>
       <div class="tool"><h3>Capture files</h3><p>Opens .pcap and .pcapng files, from MaTools or other programs. Display filters such as <kbd>ip.addr == 10.0.0.1 &amp;&amp; dns</kbd> narrow them down, and you can save just the packets shown, or export them as CSV.</p></div>
       <div class="tool"><h3>Update notices</h3><p>MaTools installed with the setup program looks for a newer version once a day, and the Toolbox says when there is one. Nothing installs until you click. On 0.2.16 or older, install this version once yourself. The Store version is updated by the Store.</p></div>
       <div class="tool"><h3>Tools come back as you left them</h3><p>Close a widget, quit MaTools or update it, and each tool opens again on the same tab, with your filters, adapter and what you typed. Ping keeps its targets, stopped until you press start. Passwords and changes you hadn't applied aren't kept.</p></div>
-      <div class="tool"><h3>Widgets come to the front</h3><p>Click the tray icon or press <kbd>Ctrl+Alt+M</kbd> and widgets behind other apps come to the front. Before, the click hid them where you couldn't see it. When they are already in view, it hides them.</p></div>
-      <div class="tool"><h3>Fixes in 0.2.14</h3><p>The File Server always serves the folder shown on screen, also when you start it straight after typing one. MaTools closes cleanly when Windows ends it for an update or at sign-out.</p></div>
-      <div class="tool"><h3>Routing without a command line</h3><p>See this PC's IPv4 routes and where each comes from. Add, edit and delete routes, look at one adapter's table on its own, and turn on forwarding to route between adapters.</p></div>
-      <div class="tool"><h3>Every firewall rule</h3><p>Search Windows Firewall's rules, switch them on and off, and add, edit or delete your own. Rules that came with Windows can be switched but not deleted.</p></div>
-      <div class="tool"><h3>File Server: HTTP</h3><p>Pick HTTP and devices, browsers and curl fetch files from <code>http://</code> the server's address on TCP 80, with folder listings. With uploads on, the page has an Upload button and <code>curl -T</code> works too. Same root folder, sign-in and Transfers list as the other protocols.</p></div>
-      <div class="tool"><h3>Administrators, or approved accounts</h3><p>Changing IP settings, the firewall or the hosts file, and starting servers, now need an administrator account (no prompt, as before) or an account an administrator approved once. On a standard account, the tools that only read keep working, and <b>Approve…</b> asks for an administrator through Windows' own prompt.</p></div>
-      <div class="tool"><h3>Files with your rights</h3><p>The File Server and Syslog now reach files as the Windows user who started them, never with the service's own rights, and never in Windows' own folders. Before, any program on the PC could use the File Server to replace system files.</p></div>
-      <div class="tool"><h3>Only MaTools talks to the service</h3><p>The MaTools Service now answers only the MaTools programs installed with it. Other programs are disconnected.</p></div>
-      <div class="tool"><h3>File Server: TFTP, FTP or SFTP</h3><p>Pick the protocol: TFTP on UDP 69, FTP on TCP 21 (passive and active) or SFTP on TCP 22 with the server key's fingerprint shown (HTTP came in 0.2.12). Optional user name and password. Clients can't leave the root folder.</p></div>
-      <div class="tool"><h3>Resize any widget</h3><p>Drag an edge or corner. MaTools remembers the size you drag to; picking a size from the widget's menu starts fresh.</p></div>
-      <div class="tool"><h3>Logs and crash reports</h3><p>The service log records every change and why it failed. About MaTools opens it, and the logs folders, in one click.</p></div>
-      <div class="tool"><h3>Servers that answer</h3><p>Each server's firewall rule covers its adapter, so broadcast requests such as DHCP get through, and the rule goes when the server stops.</p></div>
-      <div class="tool"><h3>Internet Sharing that tidies up</h3><p>Sharing keeps an adapter's fixed subnet, the DHCP Server resumes after sharing ends, and uninstalling turns off sharing MaTools turned on.</p></div>
-      <div class="tool"><h3>Static IP with no cable</h3><p>Setting a fixed address on an adapter with no link now really turns DHCP off.</p></div>
     </div>
     <h3 style="margin:32px 0 6px;font-size:16px">Since 0.2</h3>
     <p class="sub" style="margin:0">The tray icon is home: click it or press <kbd>Ctrl+Alt+M</kbd> to bring every widget to the front, or hide them when they're in view; a green dot shows a server is running. Widgets snap into line, open in a free place and flash when already open. About MaTools lists the version, pages, licence and credits. <a href="https://github.com/shaeif/MaTools/releases">All release notes</a>.</p>
@@ -155,12 +142,12 @@
 
   <section id="tools">
     <h2>Twenty tools, one toolbox</h2>
-    <p class="sub">Open any tool from the Toolbox as its own widget, in the size that suits you, and pin the ones you use most.</p>
+    <p class="sub">Open any tool from the Toolbox as its own widget, in the size that suits you, and pin the ones you use most. The <a href="docs.html">documentation</a> has how-tos, limits and common questions for each.</p>
     <div class="tools">
       <div class="tool"><h3>IP Config</h3><p>Every adapter, live. Switch between automatic and a fixed address, and save Presets.</p></div>
       <div class="tool"><h3>DHCP Server</h3><p>Hand out addresses on one adapter, with options, leases and reservations. Checks for another DHCP server first.</p></div>
       <div class="tool"><h3>IP Scanner</h3><p>Find devices in a range: name, MAC, vendor and open ports. Open their web page, SSH or Remote Desktop.</p></div>
-      <div class="tool"><h3>Ping &amp; Trace</h3><p>Continuous ping with loss and average, and traceroute.</p></div>
+      <div class="tool"><h3>Ping &amp; Traceroute</h3><p>Continuous ping with loss and average, and traceroute.</p></div>
       <div class="tool"><h3>Port Check</h3><p>Test TCP and UDP ports on a device, and list this PC's listening ports.</p></div>
       <div class="tool"><h3>File Server</h3><p>Serve and receive switch configs and firmware from a folder you choose, over TFTP, FTP, SFTP or HTTP.</p></div>
       <div class="tool"><h3>Syslog</h3><p>Receive messages from devices, filter and search them, save them to files.</p></div>
@@ -174,7 +161,7 @@
       <div class="tool"><h3>Hosts File</h3><p>Edit the hosts file safely, with a backup.</p></div>
       <div class="tool"><h3>Speed Test</h3><p>iperf3 client and server.</p></div>
       <div class="tool"><h3>Internet Sharing</h3><p>Share one adapter's internet connection with another.</p></div>
-      <div class="tool"><h3>Neighbors</h3><p>Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP.</p></div>
+      <div class="tool"><h3>Neighbor Discovery</h3><p>Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP.</p></div>
       <div class="tool"><h3>Routing</h3><p>View and change routes, forwarding between adapters, and Windows Firewall rules.</p></div>
       <div class="tool"><h3>Packet Capture</h3><p>Capture with tcpdump filters, then look into packets, conversations and statistics. Opens and saves .pcap files.</p></div>
     </div>
@@ -182,7 +169,7 @@
 
   <section>
     <h2>How it works</h2>
-    <p class="sub">Network changes need administrator rights; the widgets don't.</p>
+    <p class="sub">Network changes need administrator rights; the widgets don't. This is the setup program's version. The Microsoft Store version has no service: its servers run while MaTools is open, and Windows asks before each change. <a href="docs.html#install">Compare the two</a>.</p>
     <div class="cols">
       <div><h3>A background service</h3><p>The MaTools Service makes every privileged change and runs the servers, so they keep running with every widget closed.</p></div>
       <div><h3>Widgets as you</h3><p>The widgets run as the signed-in user and ask the service to act, so everyday use brings no permission prompts.</p></div>
@@ -197,15 +184,15 @@
     <ol class="steps">
       <li>Download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a>.</li>
       <li>Run it and approve the administrator prompt. It installs MaTools for all users, with the MaTools Service.</li>
-      <li>For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
+      <li>For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbor Discovery, also install <a href="https://npcap.com">Npcap</a>. Everything else works without it.</li>
     </ol>
     <p class="small">Windows may warn about an unknown publisher, because the setup program isn't signed with a publisher certificate. The Microsoft Store version doesn't show that warning.</p>
-    <p class="small">Uninstall from Settings → Apps → MaTools.</p>
+    <p class="small">Uninstall from Settings → Apps → MaTools. New to MaTools? Start with <a href="docs.html#start">your first session</a>.</p>
   </section>
 
   <section id="privacy">
     <h2>Privacy</h2>
-    <p class="sub">MaTools collects no personal data: no accounts, no analytics, no telemetry, and nothing is sent to its authors. It only talks to the devices and servers you point it at, and asks one public DNS server for your public IP when you click for it.</p>
+    <p class="sub">MaTools collects no personal data: no accounts, no analytics, no telemetry, and nothing is sent to its authors. Its tools only talk to the devices and servers you point them at, and it asks a public DNS server for your public IP when you click for it. The setup program's version also asks GitHub once a day whether there is a newer version.</p>
     <p><a href="https://github.com/shaeif/MaTools/blob/main/PRIVACY.md">Read the privacy policy</a></p>
   </section>
 
@@ -220,7 +207,7 @@
 
   <section id="support">
     <h2>Support</h2>
-    <p class="sub">Questions or problems? Email <a href="mailto:shaeifaj@gmail.com">shaeifaj@gmail.com</a>, or <a href="https://github.com/shaeif/MaTools/issues">report a problem on GitHub</a>. It helps to say which version you have (About MaTools shows it) and to attach the log.</p>
+    <p class="sub">The <a href="docs.html">documentation</a> answers common questions, and has a <a href="docs.html#troubleshooting">troubleshooting page</a>. Still stuck? Email <a href="mailto:shaeifaj@gmail.com">shaeifaj@gmail.com</a>, or <a href="https://github.com/shaeif/MaTools/issues">report a problem on GitHub</a>. It helps to say which version you have (About MaTools shows it) and to attach the log.</p>
   </section>
 
   <footer>

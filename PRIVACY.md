@@ -44,7 +44,7 @@ The folders above can stay behind; delete them if you want them gone.
 MaTools is a network toolbox, so most tools talk to devices and servers on
 your network. Each of these happens only when you use the tool:
 
-- **IP Scanner, Ping & Trace, Port Check, Wake-on-LAN:** the addresses you
+- **IP Scanner, Ping & Traceroute, Port Check, Wake-on-LAN:** the addresses you
   enter or scan.
 - **DHCP Server, File Server (TFTP, FTP, SFTP, HTTP), Syslog, Speed Test
   server:** answer devices on the network adapter you choose, while you have
