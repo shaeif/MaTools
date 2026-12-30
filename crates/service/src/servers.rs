@@ -1,5 +1,5 @@
 //! The servers the service runs (Syslog, DHCP, File Server, iperf3, Neighbor
-//! Discovery): starting and stopping them, and the inbound firewall rule each
+//! Discovery, Packet Capture): starting and stopping them, and the inbound firewall rule each
 //! one has while it runs, limited to the adapter it serves on.
 //!
 //! A server is a future that runs until it is stopped. It keeps running when
@@ -19,12 +19,13 @@ use tokio::sync::broadcast;
 
 use crate::Service;
 
-const ALL_SERVERS: [Server; 5] = [
+const ALL_SERVERS: [Server; 6] = [
     Server::Dhcp,
     Server::Tftp,
     Server::Syslog,
     Server::Neighbors,
     Server::Iperf,
+    Server::Capture,
 ];
 
 /// The name of the firewall rule a server has while it runs.
@@ -35,6 +36,8 @@ pub(crate) fn rule_name(server: Server) -> &'static str {
         Server::Syslog => "MaTools – Syslog",
         Server::Neighbors => "MaTools – Neighbor Discovery",
         Server::Iperf => "MaTools – iperf3",
+        // Never used: it lets nothing in.
+        Server::Capture => "MaTools – Packet Capture",
     }
 }
 
@@ -45,6 +48,7 @@ fn description(server: Server) -> &'static str {
         Server::Syslog => "Lets devices send syslog messages to MaTools while it receives them.",
         Server::Neighbors => "Lets MaTools hear neighbor announcements while it listens.",
         Server::Iperf => "Lets other machines run Speed Test against this PC while it serves.",
+        Server::Capture => "",
     }
 }
 
@@ -117,6 +121,9 @@ fn rules(host: &dyn Host, server: Server, opening: &Opening) -> Vec<InboundRule>
 /// Makes sure the server's firewall rules are there. Where Windows asks
 /// before each change, it asks only if they aren't yet.
 async fn let_in(service: &Service, server: Server, opening: &Opening) -> Result<(), ErrorReply> {
+    if server == Server::Capture {
+        return Ok(()); // It only watches.
+    }
     let host = service.host_handle();
     let rules = rules(host.as_ref(), server, opening);
     blocking(host, move |host| {
@@ -254,8 +261,8 @@ pub(crate) fn idle_rule_names(service: &Service) -> Vec<&'static str> {
 }
 
 async fn remove_rule(host: Arc<dyn Host>, server: Server) {
-    if host.asks_permission() {
-        return; // It stays, see `rules`.
+    if host.asks_permission() || server == Server::Capture {
+        return; // It stays, see `rules`; a capture has none.
     }
     let name = rule_name(server);
     if let Err(error) = blocking(host, move |host| host.remove_firewall_rules_named(name)).await {

@@ -18,12 +18,13 @@ use crate::widgets::{self, Desktop};
 
 const TRAY_ID: &str = "matools";
 /// Servers in the order the tray names them.
-const SERVER_ORDER: [Server; 5] = [
+const SERVER_ORDER: [Server; 6] = [
     Server::Dhcp,
     Server::Tftp,
     Server::Syslog,
     Server::Neighbors,
     Server::Iperf,
+    Server::Capture,
 ];
 
 /// The tray's text, from `app/src/lib/text/tray.en.json`, which the widgets
@@ -52,6 +53,7 @@ struct ServerNames {
     syslog: String,
     neighbors: String,
     iperf: String,
+    capture: String,
 }
 
 impl ServerNames {
@@ -62,6 +64,7 @@ impl ServerNames {
             Server::Syslog => &self.syslog,
             Server::Neighbors => &self.neighbors,
             Server::Iperf => &self.iperf,
+            Server::Capture => &self.capture,
         }
     }
 }

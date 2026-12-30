@@ -79,7 +79,7 @@ pub async fn close(service: &Service) {
 
 /// Who a request came from. It decides whose rights the service has when it
 /// works with files in a folder the request chose (the File Server's root,
-/// where Syslog saves).
+/// where Syslog and Packet Capture save).
 #[derive(Debug, Clone)]
 pub enum Caller {
     /// The service itself: requests made in its own process (tests, servers
@@ -172,6 +172,7 @@ pub struct Service {
     speed: tools::speed::State,
     sharing: tools::sharing::State,
     neighbors: tools::neighbors::State,
+    capture: tools::capture::State,
 }
 
 impl Service {
@@ -198,6 +199,7 @@ impl Service {
             speed: Default::default(),
             sharing: Default::default(),
             neighbors: Default::default(),
+            capture: Default::default(),
         })
     }
 
@@ -378,6 +380,33 @@ impl Service {
             Request::NeighborsSetAnnounce(request) => Ok(Reply::NeighborsState(
                 tools::neighbors::set_announce(self, request).await,
             )),
+            Request::CaptureState => Ok(Reply::CaptureState(tools::capture::state(self))),
+            Request::CaptureInterfaces => tools::capture::interfaces(self)
+                .await
+                .map(Reply::CaptureInterfaces),
+            Request::CaptureStart(settings) => tools::capture::start(self, caller, settings)
+                .await
+                .map(Reply::CaptureState),
+            Request::CaptureStop => Ok(Reply::CaptureState(tools::capture::stop(self).await)),
+            Request::CapturePackets(request) => tools::capture::packets(self, request)
+                .await
+                .map(Reply::CapturePackets),
+            Request::CapturePacket(request) => {
+                tools::capture::packet(self, request).map(Reply::CapturePacket)
+            }
+            Request::CaptureOpen(request) => tools::capture::open(self, caller, request)
+                .await
+                .map(Reply::CaptureState),
+            Request::CaptureSave(request) => tools::capture::save(self, caller, request)
+                .await
+                .map(Reply::CaptureSaved),
+            Request::CaptureClear => tools::capture::clear(self).map(Reply::CaptureState),
+            Request::CaptureFollow(request) => tools::capture::follow(self, request)
+                .await
+                .map(Reply::CaptureFollow),
+            Request::CaptureStatistics(request) => tools::capture::statistics(self, request)
+                .await
+                .map(Reply::CaptureStatistics),
             Request::WifiState => tools::wifi::state(self).await.map(Reply::WifiState),
             Request::WifiScan => tools::wifi::scan(self).await.map(Reply::WifiState),
             Request::WifiPassword => tools::wifi::password(self).await.map(Reply::WifiPassword),
@@ -444,6 +473,9 @@ impl Service {
                 }
                 Server::Iperf => {
                     let _ = tools::speed::server_stop(self).await;
+                }
+                Server::Capture => {
+                    let _ = tools::capture::stop(self).await;
                 }
             }
             tracing::info!(?server, "server stopped with the service");
@@ -526,7 +558,7 @@ impl Service {
 /// Requests the widgets send over and over to show what is going on (and
 /// which change nothing): logged only at `trace`, so the log keeps to what
 /// was done.
-const READS: [&str; 14] = [
+const READS: [&str; 19] = [
     "rules",
     "status",
     "servers",
@@ -541,6 +573,11 @@ const READS: [&str; 14] = [
     "result",
     "check_address",
     "public_ip",
+    "interfaces",
+    "packets",
+    "packet",
+    "follow",
+    "statistics",
 ];
 
 fn log_request(method: &str, took: std::time::Duration, reply: &Result<Reply, ErrorReply>) {

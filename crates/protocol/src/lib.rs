@@ -10,6 +10,7 @@
 //! parameter, reply and event types in its own module. The enums in this file
 //! only list them.
 
+pub mod capture;
 pub mod dhcp;
 pub mod dns;
 pub mod firewall;
@@ -303,6 +304,45 @@ pub enum Request {
     #[serde(rename = "neighbors.set_announce")]
     NeighborsSetAnnounce(neighbors::AnnounceRequest),
 
+    /// Packet Capture: whether it runs, its settings and counts. Replies
+    /// [`Reply::CaptureState`].
+    #[serde(rename = "capture.state")]
+    CaptureState,
+    /// What can be captured on. Replies [`Reply::CaptureInterfaces`].
+    #[serde(rename = "capture.interfaces")]
+    CaptureInterfaces,
+    /// Starts a capture, ending any running one; its settings are saved for
+    /// next time. Replies [`Reply::CaptureState`].
+    #[serde(rename = "capture.start")]
+    CaptureStart(capture::CaptureSettings),
+    /// Replies [`Reply::CaptureState`].
+    #[serde(rename = "capture.stop")]
+    CaptureStop,
+    /// The packets captured. Replies [`Reply::CapturePackets`].
+    #[serde(rename = "capture.packets")]
+    CapturePackets(capture::PacketsRequest),
+    /// One packet in full. Replies [`Reply::CapturePacket`].
+    #[serde(rename = "capture.packet")]
+    CapturePacket(capture::PacketRequest),
+    /// Shows a capture file's packets instead of the last capture's. Not
+    /// while one is running. Replies [`Reply::CaptureState`].
+    #[serde(rename = "capture.open")]
+    CaptureOpen(capture::OpenRequest),
+    /// Writes the packets held, or some of them, to a new file. Replies
+    /// [`Reply::CaptureSaved`].
+    #[serde(rename = "capture.save")]
+    CaptureSave(capture::SaveRequest),
+    /// Forgets the packets held. Not while a capture is running. Replies
+    /// [`Reply::CaptureState`].
+    #[serde(rename = "capture.clear")]
+    CaptureClear,
+    /// A conversation's data. Replies [`Reply::CaptureFollow`].
+    #[serde(rename = "capture.follow")]
+    CaptureFollow(capture::FollowRequest),
+    /// Replies [`Reply::CaptureStatistics`].
+    #[serde(rename = "capture.statistics")]
+    CaptureStatistics(capture::StatisticsRequest),
+
     /// The PC's routes and its adapters' forwarding. Every `routing.*`
     /// request replies [`Reply::RoutingState`].
     #[serde(rename = "routing.state")]
@@ -349,7 +389,7 @@ impl Request {
 
     /// Whether the request changes the PC (its network settings, firewall,
     /// hosts file, servers or shared presets) or reveals a secret (the
-    /// Wi-Fi password). The service carries these out only for accounts
+    /// Wi-Fi password, captured traffic). The service carries these out only for accounts
     /// that may (see [`service::Permission`]); everything else, which only
     /// reads or probes the network, is open to every account.
     pub fn changes_pc(&self) -> bool {
@@ -394,7 +434,16 @@ impl Request {
             | FirewallEnableRule(_)
             | FirewallRemoveRule(_)
             | FirewallRemoveIdleRules
-            | QuickFix(_) => true,
+            | QuickFix(_)
+            | CaptureStart(_)
+            | CaptureStop
+            | CapturePackets(_)
+            | CapturePacket(_)
+            | CaptureOpen(_)
+            | CaptureSave(_)
+            | CaptureClear
+            | CaptureFollow(_)
+            | CaptureStatistics(_) => true,
             ServiceStatus
             | RunningServers
             | IpConfigAdapters
@@ -442,7 +491,9 @@ impl Request {
             | NeighborsStart(_)
             | NeighborsStop
             | NeighborsSetProtocols(_)
-            | NeighborsSetAnnounce(_) => false,
+            | NeighborsSetAnnounce(_)
+            | CaptureState
+            | CaptureInterfaces => false,
         }
     }
 }
@@ -530,6 +581,21 @@ pub enum Reply {
 
     #[serde(rename = "neighbors.state")]
     NeighborsState(neighbors::NeighborsState),
+
+    #[serde(rename = "capture.state")]
+    CaptureState(capture::CaptureState),
+    #[serde(rename = "capture.interfaces")]
+    CaptureInterfaces(capture::InterfacesReply),
+    #[serde(rename = "capture.packets")]
+    CapturePackets(capture::PacketsReply),
+    #[serde(rename = "capture.packet")]
+    CapturePacket(capture::PacketReply),
+    #[serde(rename = "capture.saved")]
+    CaptureSaved(capture::SaveReply),
+    #[serde(rename = "capture.follow")]
+    CaptureFollow(capture::FollowReply),
+    #[serde(rename = "capture.statistics")]
+    CaptureStatistics(capture::StatisticsReply),
 
     #[serde(rename = "routing.state")]
     RoutingState(routing::RoutingState),
@@ -622,6 +688,11 @@ pub enum Event {
     /// A neighbor was heard or expired, or listening started or stopped.
     #[serde(rename = "neighbors.changed")]
     NeighborsChanged(neighbors::NeighborsState),
+    /// A capture started, got packets (a few times a second at most) or
+    /// ended. The packets themselves have to be asked for: only accounts
+    /// that may capture get to see them.
+    #[serde(rename = "capture.changed")]
+    CaptureChanged(capture::CaptureState),
 }
 
 /// Why a request could not be carried out.
