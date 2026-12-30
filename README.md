@@ -12,9 +12,10 @@ ports, capture packets and see which switch port you're plugged into.
 **One app instead of a drawer of tools:** a DHCP server, a file server for configs and firmware
 (TFTP, FTP, SFTP or HTTP, where you'd use Tftpd64), an IP scanner (like Advanced IP Scanner), a
 syslog receiver, LLDP/CDP switch-port discovery, packet capture with tcpdump filters, ping and
-traceroute, an iperf3 speed test, and one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
+traceroute, an iperf3 speed test, and one-click IP changes instead of `netsh`. No account, no cloud, no telemetry.
 
-Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
+Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/> · [Documentation](https://shaeif.github.io/MaTools/docs.html): how-tos,
+limits and common questions for every tool
 
 ![MaTools widgets: the IP Scanner finding devices, the File Server sending a switch its firmware over HTTP, and Neighbor Discovery showing the switch port, VLANs and PoE](docs/assets/demo.gif)
 
@@ -40,7 +41,7 @@ With the setup program:
    [latest release](https://github.com/shaeif/MaTools/releases/latest) (Windows 11, x64).
 2. Run it and approve the administrator prompt. It installs MaTools for all users, with the
    MaTools Service.
-3. For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install [Npcap](https://npcap.com).
+3. For Packet Capture, and for CDP, LLDP, EDP, FDP and SONMP in Neighbor Discovery, also install [Npcap](https://npcap.com).
    Everything else works without it.
 
 Windows may warn about an unknown publisher, because the setup program isn't signed with a
@@ -54,7 +55,8 @@ Server and Syslog saving only if the Windows user who started them is signed in.
 
 **Uninstalling:** Settings → Apps → MaTools. This removes the service, every firewall rule
 MaTools added, and turns off Internet Sharing that MaTools turned on (giving the adapter its
-earlier settings back).
+earlier settings back). The Store version can leave rules named "MaTools – …" behind: delete them in
+its Routing tool first, or in Windows Firewall.
 
 ## The tools
 
@@ -63,14 +65,15 @@ earlier settings back).
   <img src="docs/assets/toolbox.png" alt="The MaTools Network Toolbox widget, listing its tools and the Allow ping switch" width="352">
 </picture>
 
-Open any tool from the **Network Toolbox** as its own widget.
+Open any tool from the **Network Toolbox** as its own widget. New here? Start with
+[your first session](https://shaeif.github.io/MaTools/docs.html#start).
 
 | Tool | What it does |
 |---|---|
 | IP Config | Every adapter, live. Switch between automatic (DHCP) and a fixed address, and save presets. |
 | DHCP Server | Hand out addresses on one adapter, with options, leases and reservations. Checks for another DHCP server first. |
 | IP Scanner | Find devices in a range: name, MAC, vendor and open ports. Open their web page, SSH or Remote Desktop. |
-| Ping & Trace | Continuous ping with loss and average, and traceroute. |
+| Ping & Traceroute | Continuous ping with loss and average, and traceroute. |
 | Port Check | Test TCP and UDP ports on a device, and list this PC's listening ports. |
 | File Server | Serve and receive configs and firmware from a folder you choose, over TFTP (UDP 69), FTP (TCP 21), SFTP (TCP 22) or HTTP (TCP 80, for a browser or curl). Optional user name and password for FTP, SFTP and HTTP. |
 | Syslog | Receive messages from devices, filter and search them, save them to files. |
@@ -84,7 +87,7 @@ Open any tool from the **Network Toolbox** as its own widget.
 | Hosts File | Edit the hosts file safely, with a backup. |
 | Speed Test | iperf3 client and server. |
 | Internet Sharing | Share one adapter's internet connection with another. |
-| Neighbors | Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP. |
+| Neighbor Discovery | Which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP. |
 | Routing | View, add, edit and delete IPv4 routes, turn forwarding on per adapter, and manage Windows Firewall rules. |
 | Packet Capture | Capture on any interface with tcpdump filters and limits, save `.pcap` files, and study them or any `.pcap`/`.pcapng` file: display filters, packet details, conversations, TCP problems and statistics. |
 
@@ -113,7 +116,8 @@ profile (domain, private, public) and for IPv6.
 ## How MaTools works
 
 Changing adapter addresses, editing firewall rules and serving DHCP or files need
-administrator rights. So MaTools is two programs:
+administrator rights. The version from the setup program (and winget) is therefore two programs.
+The Microsoft Store version is only the app: see [below](#the-microsoft-store-version).
 
 ```mermaid
 flowchart LR
@@ -158,13 +162,35 @@ flowchart LR
   in Windows Defender Firewall. When the service stops (uninstalling, an update, shutting
   down) its servers stop and Allow ping and opened ports are put away until it starts again,
   so uninstalling leaves no rule behind. If the service ever fails, Windows restarts it.
-- **Settings stay on the PC.** Nothing is sent anywhere unless you ask for it.
+- **Settings stay on the PC.** MaTools has no accounts, analytics or telemetry. The one thing it
+  contacts by itself is GitHub, once a day, to see whether there is a newer version.
+
+### The Microsoft Store version
+
+The same tools and widgets, without the service
+([ADR 0007](docs/adr/0007-the-store-version-asks-windows-instead-of-running-a-service.md)):
+
+- **Windows asks before each change** that needs an administrator, once for that change. There is
+  no approving of accounts.
+- **Servers run while MaTools runs**, also with every widget closed. They stop when you quit it or
+  sign out.
+- **A server's firewall rule stays when the server stops**, so the next start doesn't ask again. It
+  is only for MaTools' own program, port and adapter, and lets nothing in while the server is
+  stopped. The Routing tool removes these rules.
+- **The Store updates it**, so it doesn't contact GitHub.
+- **Internet Sharing** isn't included.
+
+### Where things are kept
+
+In the Store version, the first two are in `%LOCALAPPDATA%\MaTools\data` and
+`%LOCALAPPDATA%\MaTools\logs`.
 
 | What | Where |
 |---|---|
 | Service data: server settings, DHCP leases, presets, File Server keys | `%ProgramData%\MaTools\data\*.json` |
 | Service logs and crash reports | `%ProgramData%\MaTools\logs` |
 | Your open widgets, theme, restore at sign-in | `%APPDATA%\io.github.shaeif.matools\settings.json` |
+| What you last picked and typed in each tool | `%LOCALAPPDATA%\io.github.shaeif.matools` |
 | App logs and crash reports | `%LOCALAPPDATA%\MaTools\logs` |
 
 Logs keep one file per day, the newest 14. When something fails, the widget says what
@@ -181,80 +207,7 @@ sent to its authors. See the [privacy policy](PRIVACY.md).
 
 GPL-3.0. See [`LICENSE`](LICENSE). Speed Test includes iperf3 (BSD) and Cygwin (LGPLv3).
 
----
+## Contributing
 
-## For developers
-
-### Layout
-
-| Folder | What's in it |
-|---|---|
-| `crates/protocol` | Requests, replies and events between the MaTools Service and the desktop app |
-| `crates/host` | What the service needs from the PC (host interface), the Windows implementation and the fake host for tests |
-| `crates/service` | The MaTools Service (Windows service; console mode for development) |
-| `crates/client` | The desktop app's connection to the service |
-| `crates/desktop` | The app's per-user state: settings, snapping and placing widgets, accent colour, run at sign-in |
-| `crates/netlogic` | Pure network logic (parsing, building, calculating) |
-| `crates/logging` | Rotating log files for both programs |
-| `app/` | The desktop app: Svelte widget screens in `app/src`, Tauri shell in `app/src-tauri` |
-| `design/` | The UI design (source of the online design canvas) |
-| `docs/` | The website (`docs/index.html`) and decisions (`docs/adr/`) |
-
-### Building and testing
-
-MaTools is Windows only. Needs Rust (stable) and Node 24.
-
-```
-cd app && npm ci && npm run build && cd ..
-cargo test --workspace          # service, protocol, host, client
-cd app && npm test              # widget screens
-```
-
-Run it for development:
-
-```
-cargo run -p matools-service -- --console
-cd app && npm run tauri dev
-```
-
-Build the Microsoft Store version, an MSIX package (see `packaging/msix/STORE.md` for how it
-differs and how to submit it):
-
-```
-scripts/build-msix.ps1           # add -TestSign to install it on this PC first
-```
-
-On Windows, `matools-service.exe install` registers and starts the MaTools Service
-(run as administrator); `matools-service.exe uninstall` removes it.
-
-Set `MATOOLS_LOG=debug` for more detail in the logs. Outside Windows both logs go to
-`$XDG_STATE_HOME/matools/logs` (default `~/.local/state/matools/logs`).
-
-### Design
-
-- `design/canvas/`: one `.dc.html` file per widget plus `canvas.json` (layout and pages).
-- `design/tools/generate_widgets.py` regenerates the Tools-page widgets and the toolbox
-  launcher from one shared Windows 11 style. Hand-written files (not generated): `Main`, `Dark`,
-  `Medium`, `Small`, `Dhcp`, `DhcpMedium`.
-
-```
-python3 design/tools/generate_widgets.py
-```
-
-Windows 11 Fluent look: card `#FBFBFB`, radius 8 px, accent `#005FB8`, text `#1B1B1B` / `#5D5D5D`,
-Segoe UI Variable (Inter fallback), JetBrains Mono / Consolas for addresses.
-
-### Notes
-
-- Windows 11 has no built-in DHCP server; MaTools ships its own.
-- CDP/LLDP/EDP/FDP/SONMP need the Npcap driver; MNDP works without it.
-- Internet Sharing (ICS) normally forces 192.168.137.1 on the shared adapter; MaTools keeps an
-  adapter's fixed /24 instead, and pauses its own DHCP Server there while sharing is on.
-- The File Server began as the TFTP Server, so its requests, settings document and widget id
-  are still named `tftp`.
-- Speed Test bundles iperf3 from [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds)
-  (built from the official source, pinned by version and checksum): the iperf3 project itself
-  publishes no Windows programs. There is no ARM64 build, so ARM64 PCs run the x64 one under
-  Windows 11's x64 emulation. It needs Cygwin's `cygwin1.dll` (LGPLv3); both programs' licences and
-  where their source is are installed with them, from `app/src-tauri/licenses/iperf3/`. Changing
-  the pinned iperf3 version means updating those files too.
+Ideas, bug reports and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the
+layout, how to build and test, and the design notes.

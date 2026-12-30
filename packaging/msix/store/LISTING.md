@@ -40,7 +40,7 @@ unrestricted web browsing. Expected rating: Everyone / 3+.
 
 MaTools is a set of small desktop widgets for the everyday jobs of a network technician. Open any tool from the Network Toolbox as its own widget and keep it on screen while you work.
 
-Change an adapter between DHCP and a fixed address, run a quick DHCP, file (TFTP, FTP, SFTP) or syslog server, scan for devices, check ports, ping and traceroute, test speed with iperf3, and see which switch and port you are plugged into with CDP, LLDP, EDP, FDP, SONMP and MNDP.
+Change an adapter between DHCP and a fixed address, run a quick DHCP, file (TFTP, FTP, SFTP, HTTP) or syslog server, scan for devices, check ports, ping and traceroute, test speed with iperf3, and see which switch and port you are plugged into with CDP, LLDP, EDP, FDP, SONMP and MNDP.
 
 Capture packets on any interface with tcpdump filters, then look into them: display filters, packet details, whole conversations, retransmissions and other TCP problems, and statistics. Open and save .pcap files.
 
@@ -51,7 +51,7 @@ MaTools runs with your normal rights. When a change needs administrator rights, 
 MaTools is free and open source under the GNU GPL v3. No accounts, no analytics, no telemetry: it sends nothing to its developer.
 
 Notes:
-- Packet Capture and the Neighbors tool (CDP/LLDP) need Npcap, installed separately. Capture files open without it.
+- Packet Capture and Neighbor Discovery (CDP/LLDP) need Npcap, installed separately. Capture files open without it.
 - Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
 - Internet Sharing is only in the version from the MaTools website.
 
@@ -64,12 +64,12 @@ Notes:
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
 2. DHCP Server with options, leases and reservations; checks for another DHCP server first
-3. File Server for configs and firmware over TFTP, FTP or SFTP
+3. File Server for configs and firmware over TFTP, FTP, SFTP or HTTP
 4. Syslog receiver: filter, search and save messages to files
 5. IP Scanner: names, MAC, vendor and open ports; open a device's web page, SSH or Remote Desktop
-6. Ping & Trace, Port Check, and DNS Lookup against several servers at once
+6. Ping & Traceroute, Port Check, and DNS Lookup against several servers at once
 7. Speed Test with iperf3 (client and server), live Traffic per adapter, Wi-Fi channels
-8. Neighbors: which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP
+8. Neighbor Discovery: which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP
 9. Quick Actions: flush DNS, clear the ARP cache, reset the network stack, open firewall ports
 10. Packet Capture with tcpdump filters: packet details, conversations, statistics and .pcap files
 11. Routing: view, add, edit and delete routes, turn on forwarding and manage firewall rules; plus Subnet Calc, Wake-on-LAN, Extra IPs and a Hosts File editor
@@ -94,7 +94,7 @@ They are captures of `app/demo/store.html` (`npm run dev`).
 - Copyright and trademark info: © 2026 Shaeif Thajudheen. Free software under the GNU GPL v3.
 - Additional license terms: GNU General Public License v3.0, https://github.com/shaeif/MaTools/blob/main/LICENSE
 - Developed by: Shaeif Thajudheen
-- Additional system requirements: A wired or wireless network adapter. Packet Capture and the Neighbors tool need Npcap (https://npcap.com), installed separately.
+- Additional system requirements: A wired or wireless network adapter. Packet Capture and Neighbor Discovery need Npcap (https://npcap.com), installed separately.
 
 ## Submission options
 
@@ -109,7 +109,7 @@ MaTools 0.2.18 adds one tool to 0.2.16, Packet Capture (0.2.17 was only for the 
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 
-Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. The Wi-Fi tool lists nearby networks, so Windows asks for the location when you first open it; the app does not store or send the location or the networks. Neighbor Discovery (CDP/LLDP) and Packet Capture need Npcap, which is optional and not included.
+Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Traceroute, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. The Wi-Fi tool lists nearby networks, so Windows asks for the location when you first open it; the app does not store or send the location or the networks. Neighbor Discovery (CDP/LLDP) and Packet Capture need Npcap, which is optional and not included.
 
 Support contact: shaeifaj@gmail.com. Website: https://shaeif.github.io/MaTools/. Source: https://github.com/shaeif/MaTools.
 

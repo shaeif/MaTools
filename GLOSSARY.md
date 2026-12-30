@@ -21,7 +21,7 @@ The widget that lists every tool and opens them.
 _Avoid_: launcher, menu, dashboard
 
 **MaTools Service**:
-The part of MaTools that runs in the background with administrator rights, carries out every privileged action and hosts the servers.
+The part of MaTools that runs in the background with administrator rights, carries out every privileged action and hosts the servers. Only the setup program installs it: the Microsoft Store version does this work in the app, and Windows asks before each change (ADR 0007).
 _Avoid_: daemon, backend, helper, agent
 
 **Approved account**:
