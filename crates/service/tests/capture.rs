@@ -629,3 +629,21 @@ async fn a_running_capture_is_not_replaced_by_a_file() {
         assert_eq!(refused.code, "capture_running");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_apps_starting_at_once_leave_one_capture_running() {
+    for _ in 0..20 {
+        let host = host();
+        let service = Service::new(host.clone());
+        let mut events = service.subscribe();
+        let (one, other) = tokio::join!(start(&service, settings()), start(&service, settings()));
+        assert!(one.is_ok() && other.is_ok());
+
+        host.pass_packets(vec![arp()]);
+        let now = until(&mut events, |s| s.packets == 1).await;
+        assert!(now.running);
+        let ended = capture(&service, Request::CaptureStop).await.unwrap();
+        assert!(!ended.running);
+        assert!(host.packet_capture().is_none());
+    }
+}

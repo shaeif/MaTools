@@ -58,6 +58,8 @@
   let shown = $state('');
   let followed: Stream | undefined = $state();
   let busy = $state(false);
+  /** A file is being chosen or written. A capture can still be stopped. */
+  let filing = $state(false);
   let error: string | undefined = $state();
   let note: string | undefined = $state();
   keep('capture.settings', () => draft, (kept) => (draft = kept), isSettings);
@@ -71,6 +73,7 @@
     choices.find((i) => i.id === (running ? now?.settings : draft)?.interface_id) ?? choices[0],
   );
   const canChange = $derived(service.canChange && !busy && now !== undefined);
+  const canFile = $derived(canChange && !filing);
 
   function name(choice: Interface): string {
     const what = choice.loopback ? t.loopback : (choice.name ?? choice.description);
@@ -90,6 +93,12 @@
 
   async function run(action: () => Promise<CaptureState | string | void>) {
     busy = true;
+    await attempt(action);
+    busy = false;
+  }
+
+  /** Never rejects: what goes wrong is shown. */
+  async function attempt(action: () => Promise<CaptureState | string | void>) {
     error = undefined;
     note = undefined;
     try {
@@ -98,9 +107,14 @@
       else if (outcome) take(outcome);
     } catch (reason) {
       explain(reason);
-    } finally {
-      busy = false;
     }
+  }
+
+  /** Like `run`, for what asks for a file first, however long that takes. */
+  async function file(action: () => Promise<CaptureState | string | void>) {
+    filing = true;
+    await attempt(action);
+    filing = false;
   }
 
   function take(next: CaptureState) {
@@ -119,7 +133,7 @@
   }
 
   const openFile = () =>
-    run(async () => {
+    file(async () => {
       const path = await window.pickFile({
         filter: t.fileKind,
         extensions: ['pcap', 'pcapng', 'cap'],
@@ -129,7 +143,7 @@
     });
 
   const saveShown = () =>
-    run(async () => {
+    file(async () => {
       const folder = await window.pickFolder(draft?.folder);
       if (!folder) return;
       const saved = await saveCapture(client, shown, folder);
@@ -137,7 +151,7 @@
     });
 
   const exportCsv = () =>
-    run(async () => {
+    file(async () => {
       const path = await window.saveFile({
         name: csvName('packets', new Date()),
         filter: t.csvKind,
@@ -236,7 +250,7 @@
     <button class="button" aria-expanded={options} onclick={() => (options = !options)}
       >{t.options}</button
     >
-    <button class="button" disabled={!canChange || running} onclick={openFile}>{t.open}</button>
+    <button class="button" disabled={!canFile || running} onclick={openFile}>{t.open}</button>
   </div>
 
   {#if draft}
@@ -334,10 +348,10 @@
       onfilter={showOnly}
     />
     <div class="row">
-      <button class="button" disabled={!canChange || list.rows.length === 0} onclick={saveShown}
+      <button class="button" disabled={!canFile || list.rows.length === 0} onclick={saveShown}
         >{shown.trim() ? t.saveShown : t.saveAll}</button
       >
-      <button class="button" disabled={!canChange || list.rows.length === 0} onclick={exportCsv}
+      <button class="button" disabled={!canFile || list.rows.length === 0} onclick={exportCsv}
         >{t.exportCsv}</button
       >
       <button

@@ -5,7 +5,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::mpsc;
 use windows::Win32::System::LibraryLoader::{
@@ -22,17 +22,31 @@ use crate::frames::{
 
 /// Bytes kept of each frame; announcements are well under this.
 const SNAPSHOT: c_int = 4096;
+/// Enough for the biggest packets there are.
+const WHOLE: c_int = 262_144;
 /// How long a read waits before checking whether to stop, in ms.
 const READ_TIMEOUT_MS: c_int = 250;
 const ERRBUF_SIZE: usize = 256;
 const NETMASK_UNKNOWN: c_uint = 0xFFFF_FFFF;
 /// What Npcap's names for adapters start with, before the adapter's id.
 const DEVICE_PREFIX: &str = r"\Device\NPF_";
+/// The id of the interface for traffic between programs on this PC.
+const LOOPBACK: &str = "Loopback";
 /// How much Npcap holds for Packet Capture while MaTools is busy.
 const PACKET_BUFFER: c_int = 32 * 1024 * 1024;
+/// How much is read from that at once. With the usual 256 KB, a burst of big
+/// packets comes in a few at a time, each read waiting for its timeout.
+const READ_AT_ONCE: c_int = 8 * 1024 * 1024;
 /// Packets are handed on this often, or once they take this many bytes.
 const HAND_ON_EVERY: Duration = Duration::from_millis(200);
 const HAND_ON_BYTES: usize = 4 * 1024 * 1024;
+/// How long, once stopped, packets caught before that are still read.
+const CATCH_UP: Duration = Duration::from_secs(2);
+/// Packets are read up to about this long after they were caught, so how far
+/// Npcap's clock is behind is only known this well.
+const CLOCK_SLACK_US: i64 = 500_000;
+/// How long after stopping packets may still be on their way through Npcap.
+const ON_THE_WAY: Duration = Duration::from_millis(50);
 
 const FLAG_LOOPBACK: c_uint = 0x01;
 const FLAG_STATUS: c_uint = 0x30;
@@ -86,6 +100,8 @@ type FreeDevices = unsafe extern "C" fn(*mut Device);
 type SetBuffer = unsafe extern "C" fn(Handle, c_int) -> c_int;
 type LinkType = unsafe extern "C" fn(Handle) -> c_int;
 type Stats = unsafe extern "C" fn(Handle, *mut Statistics) -> c_int;
+type OfflineFilter =
+    unsafe extern "C" fn(*const BpfProgram, *const PacketHeader, *const u8) -> c_int;
 
 /// The `wpcap.dll` functions MaTools uses.
 struct Pcap {
@@ -100,8 +116,10 @@ struct Pcap {
     find_devices: FindDevices,
     free_devices: FreeDevices,
     set_buffer: SetBuffer,
+    set_user_buffer: SetBuffer,
     link_type: LinkType,
     stats: Stats,
+    offline_filter: OfflineFilter,
 }
 
 fn pcap() -> Option<&'static Pcap> {
@@ -143,8 +161,10 @@ unsafe fn load() -> Option<Pcap> {
         find_devices: function!("pcap_findalldevs", FindDevices),
         free_devices: function!("pcap_freealldevs", FreeDevices),
         set_buffer: function!("pcap_setbuff", SetBuffer),
+        set_user_buffer: function!("pcap_setuserbuffer", SetBuffer),
         link_type: function!("pcap_datalink", LinkType),
         stats: function!("pcap_stats", Stats),
+        offline_filter: function!("pcap_offline_filter", OfflineFilter),
     })
 }
 
@@ -207,6 +227,14 @@ impl Open {
     /// Lets only what `expression` (tcpdump's filter language) describes
     /// through.
     fn filter(&self, expression: &str) -> io::Result<()> {
+        let mut program = self.compile(expression)?;
+        if unsafe { (self.pcap.set_filter)(self.handle, &mut program.0) } != 0 {
+            return Err(self.error());
+        }
+        Ok(())
+    }
+
+    fn compile(&self, expression: &str) -> io::Result<Program> {
         let invalid = |text: String| io::Error::new(io::ErrorKind::InvalidInput, text);
         let expression = CString::new(expression).map_err(|_| invalid("not text".into()))?;
         let mut program = BpfProgram {
@@ -224,13 +252,30 @@ impl Open {
             {
                 return Err(invalid(self.error().to_string()));
             }
-            let set = (self.pcap.set_filter)(self.handle, &mut program);
-            (self.pcap.free_code)(&mut program);
-            if set != 0 {
-                return Err(self.error());
-            }
         }
-        Ok(())
+        Ok(Program(program, self.pcap))
+    }
+}
+
+/// A compiled filter.
+struct Program(BpfProgram, &'static Pcap);
+
+// SAFETY: it owns its instructions, and is used by one thread at a time.
+unsafe impl Send for Program {}
+
+impl Program {
+    /// Whether the filter lets a packet, as just read, through.
+    ///
+    /// # Safety
+    /// `header` and `data` must be from `pcap_next_ex`, before the next read.
+    unsafe fn lets_through(&self, header: *const PacketHeader, data: *const u8) -> bool {
+        unsafe { (self.1.offline_filter)(&self.0, header, data) != 0 }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        unsafe { (self.1.free_code)(&mut self.0) };
     }
 }
 
@@ -246,6 +291,21 @@ struct Stop(Arc<AtomicBool>);
 impl Drop for Stop {
     fn drop(&mut self) {
         self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+fn now_us() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(1, |now| now.as_micros() as u64)
+}
+
+/// Notes when a packet capture was stopped, when dropped.
+struct StopNow(Arc<AtomicU64>);
+
+impl Drop for StopNow {
+    fn drop(&mut self) {
+        self.0.store(now_us(), Ordering::SeqCst);
     }
 }
 
@@ -329,60 +389,103 @@ impl Frames for WindowsHost {
     ) -> io::Result<PacketCapture> {
         let snapshot = c_int::try_from(options.snapshot)
             .map_err(|_| io::Error::other("too many bytes per packet"))?;
-        let open = Open::adapter(device_id, snapshot, options.promiscuous)?;
-        // Without the bigger buffer more may be missed, which is counted.
-        unsafe { (open.pcap.set_buffer)(open.handle, PACKET_BUFFER) };
-        open.filter(&options.filter)?;
+        // On loopback Npcap's driver turns away big packets that filters by
+        // port should let through (seen with 1.83), so those are filtered
+        // here, which needs them whole.
+        let filter_here = device_id == LOOPBACK && !options.filter.is_empty();
+        let whole = if filter_here { WHOLE } else { snapshot };
+        let open = Open::adapter(device_id, whole, options.promiscuous)?;
+        // Without the bigger buffers more may be missed, which is counted.
+        unsafe {
+            (open.pcap.set_buffer)(open.handle, PACKET_BUFFER);
+            (open.pcap.set_user_buffer)(open.handle, READ_AT_ONCE);
+        }
+        let filter = if filter_here {
+            Some(open.compile(&options.filter)?)
+        } else {
+            open.filter(&options.filter)?;
+            None
+        };
+        let keep = options.snapshot as usize;
         let link_type = unsafe { (open.pcap.link_type)(open.handle) };
-        let stop = Arc::new(AtomicBool::new(false));
+        let stopped_us = Arc::new(AtomicU64::new(0));
         let dropped = Arc::new(AtomicU64::new(0));
         let (sender, packets) = mpsc::channel(8);
         let capture = PacketCapture::new(
             link_type,
             packets,
             dropped.clone(),
-            Box::new(Stop(stop.clone())),
+            Box::new(StopNow(stopped_us.clone())),
         );
         std::thread::Builder::new()
             .name("matools-packets".into())
             .spawn(move || {
                 let open = open;
-                read_packets(&open, &stop, &dropped, &sender);
+                read_packets(&open, filter.as_ref(), keep, &stopped_us, &dropped, &sender);
             })?;
         Ok(capture)
     }
 }
 
-/// Hands packets on in batches until told to stop, or reading fails.
+/// Hands packets on in batches until told to stop, or reading fails: those
+/// `filter` lets through, and the first `keep` bytes of each. `stopped_us`
+/// is when it was stopped, 0 until then: what Npcap caught before that is
+/// still read, as it can hold a good deal.
 fn read_packets(
     open: &Open,
-    stop: &AtomicBool,
+    filter: Option<&Program>,
+    keep: usize,
+    stopped_us: &AtomicU64,
     dropped: &AtomicU64,
     sender: &mpsc::Sender<Vec<CapturedPacket>>,
 ) {
     let mut batch = Vec::new();
     let mut bytes = 0;
     let mut handed_on = Instant::now();
+    let mut catching_up: Option<Instant> = None;
+    // Npcap's clock drifts from the PC's: the least a packet was behind when
+    // it was read, before stopping.
+    let mut behind_us: Option<i64> = None;
     loop {
         let mut header: *const PacketHeader = std::ptr::null();
         let mut data: *const u8 = std::ptr::null();
         let read = unsafe { (open.pcap.next_ex)(open.handle, &mut header, &mut data) };
+        let mut caught_up = false;
         if read == 1 {
             // SAFETY: both are valid until the next read.
-            let packet = unsafe {
-                let header = &*header;
-                CapturedPacket {
-                    // Unsigned: past 2038 the seconds don't fit an i32.
-                    time_us: u64::from(header.seconds as u32) * 1_000_000
-                        + u64::from(header.microseconds as u32),
-                    length: header.length,
-                    data: std::slice::from_raw_parts(data, header.captured as usize).to_vec(),
-                }
-            };
-            bytes += packet.data.len();
-            batch.push(packet);
+            let packet = unsafe { &*header };
+            // Unsigned: past 2038 the seconds don't fit an i32.
+            let time_us = u64::from(packet.seconds as u32) * 1_000_000
+                + u64::from(packet.microseconds as u32);
+            let stopped = stopped_us.load(Ordering::SeqCst);
+            if stopped == 0 {
+                let behind = now_us() as i64 - time_us as i64;
+                behind_us = Some(behind_us.map_or(behind, |least| least.min(behind)));
+            } else if let Some(behind) = behind_us {
+                caught_up = time_us as i64 + behind > stopped as i64 + CLOCK_SLACK_US;
+            }
+            if !caught_up && filter.is_none_or(|f| unsafe { f.lets_through(header, data) }) {
+                let kept = (packet.captured as usize).min(keep);
+                bytes += kept;
+                batch.push(CapturedPacket {
+                    time_us,
+                    length: packet.length,
+                    // SAFETY: as above.
+                    data: unsafe { std::slice::from_raw_parts(data, kept) }.to_vec(),
+                });
+            }
         }
-        let ending = !matches!(read, 0 | 1) || stop.load(Ordering::SeqCst);
+        if stopped_us.load(Ordering::SeqCst) != 0 {
+            let since = *catching_up.get_or_insert_with(Instant::now);
+            // Nothing left to read, too, means it has caught up.
+            if read == 0 && since.elapsed() < ON_THE_WAY {
+                // An empty read can come back at once.
+                std::thread::sleep(Duration::from_millis(5));
+            } else {
+                caught_up |= read == 0 || since.elapsed() >= CATCH_UP;
+            }
+        }
+        let ending = !matches!(read, 0 | 1) || caught_up;
         if ending || read == 0 || bytes >= HAND_ON_BYTES || handed_on.elapsed() >= HAND_ON_EVERY {
             let mut statistics = Statistics::default();
             if unsafe { (open.pcap.stats)(open.handle, &mut statistics) } == 0 {
@@ -467,6 +570,47 @@ mod tests {
             .unwrap();
         assert!((now.as_micros() as u64).abs_diff(seen[0].time_us) < 60_000_000);
         assert_eq!(capture.dropped(), 0);
+    }
+
+    /// Npcap's driver loses some of these when it filters them.
+    #[tokio::test]
+    #[ignore = "needs Npcap"]
+    async fn a_port_filter_on_loopback_keeps_big_packets() {
+        use std::io::{Read, Write};
+        const SENT: usize = 5_000_000;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let mut capture = WindowsHost::new()
+            .capture_packets(
+                "Loopback",
+                &CaptureOptions {
+                    snapshot: 60,
+                    ..options(&format!("tcp src port {port}"))
+                },
+            )
+            .unwrap();
+        std::thread::spawn(move || {
+            let (mut connection, _) = server.accept().unwrap();
+            connection.write_all(&vec![7; SENT]).unwrap();
+        });
+        let mut received = Vec::new();
+        std::net::TcpStream::connect(("127.0.0.1", port))
+            .unwrap()
+            .read_to_end(&mut received)
+            .unwrap();
+        // Stopped at once: what was caught until now still counts.
+        capture.stop();
+        let mut seen = 0;
+        while let Some(batch) = capture.next().await {
+            for packet in batch {
+                assert!(packet.data.len() <= 60);
+                // The address family, then the IP and TCP headers.
+                let tcp = 4 + 20 + usize::from(packet.data[36] >> 4) * 4;
+                seen += packet.length as usize - tcp;
+            }
+        }
+        assert_eq!(received.len(), SENT);
+        assert_eq!(seen, SENT);
     }
 
     #[test]

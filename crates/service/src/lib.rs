@@ -400,7 +400,7 @@ impl Service {
             Request::CaptureSave(request) => tools::capture::save(self, caller, request)
                 .await
                 .map(Reply::CaptureSaved),
-            Request::CaptureClear => tools::capture::clear(self).map(Reply::CaptureState),
+            Request::CaptureClear => tools::capture::clear(self).await.map(Reply::CaptureState),
             Request::CaptureFollow(request) => tools::capture::follow(self, request)
                 .await
                 .map(Reply::CaptureFollow),

@@ -53,6 +53,9 @@ const FINISH_WITHIN: Duration = Duration::from_secs(5);
 #[derive(Clone, Default)]
 pub(crate) struct State {
     shared: Arc<Mutex<Shared>>,
+    /// Held while starting, stopping or opening: one at a time, also when
+    /// two apps ask at once.
+    turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Default)]
@@ -206,7 +209,13 @@ impl Shared {
         self.bytes += u64::from(packet.packet.length);
         self.kept_bytes += packet.packet.data.len();
         packet.id = self.packets;
-        (packet.stream, packet.note) = self.tracker.track(&packet.facts, packet.packet.time_us);
+        let tracked = self.tracker.track(&packet.facts, packet.packet.time_us);
+        packet.stream = tracked.stream;
+        packet.note = tracked.note;
+        if let Some(protocol) = tracked.goes_on {
+            packet.protocol = protocol.into();
+            packet.facts.protocols.push(protocol);
+        }
         self.kept.push_back(packet);
         while self.kept.len() > KEEP_PACKETS || self.kept_bytes > KEEP_BYTES {
             let Some(oldest) = self.kept.pop_front() else {
@@ -284,6 +293,7 @@ pub(crate) async fn start(
         None
     };
 
+    let _turn = service.capture.turn.lock().await;
     finish(service).await;
     let host = service.host_handle();
     let options = CaptureOptions {
@@ -366,6 +376,7 @@ pub(crate) async fn start(
 }
 
 pub(crate) async fn stop(service: &Service) -> CaptureState {
+    let _turn = service.capture.turn.lock().await;
     finish(service).await;
     state(service)
 }
@@ -636,6 +647,7 @@ pub(crate) async fn open(
     caller: &Caller,
     request: OpenRequest,
 ) -> Result<CaptureState, ErrorReply> {
+    let _turn = service.capture.turn.lock().await;
     not_while_running(service)?;
     let files = caller.files(service)?;
     let path = request.path.trim().to_string();
@@ -689,7 +701,8 @@ pub(crate) async fn open(
     Ok(publish(service))
 }
 
-pub(crate) fn clear(service: &Service) -> Result<CaptureState, ErrorReply> {
+pub(crate) async fn clear(service: &Service) -> Result<CaptureState, ErrorReply> {
+    let _turn = service.capture.turn.lock().await;
     not_while_running(service)?;
     service.capture.lock().reset();
     Ok(publish(service))
