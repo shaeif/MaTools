@@ -7,12 +7,12 @@
 
 Small desktop widgets for the everyday jobs of a network technician on Windows 11: change adapter
 addresses, run a quick DHCP, file (TFTP, FTP, SFTP or HTTP) or syslog server, find devices, check
-ports and see which switch port you're plugged into.
+ports, capture packets and see which switch port you're plugged into.
 
 **One app instead of a drawer of tools:** a DHCP server, a file server for configs and firmware
 (TFTP, FTP, SFTP or HTTP, where you'd use Tftpd64), an IP scanner (like Advanced IP Scanner), a
-syslog receiver, LLDP/CDP switch-port discovery, ping and traceroute, an iperf3 speed test, and
-one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
+syslog receiver, LLDP/CDP switch-port discovery, packet capture with tcpdump filters, ping and
+traceroute, an iperf3 speed test, and one-click IP changes instead of `netsh`. No account, no cloud, nothing sent home.
 
 Free and open source (GPL-3.0). Website: <https://shaeif.github.io/MaTools/>
 

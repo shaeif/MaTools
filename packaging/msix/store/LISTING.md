@@ -42,6 +42,8 @@ MaTools is a set of small desktop widgets for the everyday jobs of a network tec
 
 Change an adapter between DHCP and a fixed address, run a quick DHCP, file (TFTP, FTP, SFTP) or syslog server, scan for devices, check ports, ping and traceroute, test speed with iperf3, and see which switch and port you are plugged into with CDP, LLDP, EDP, FDP, SONMP and MNDP.
 
+Capture packets on any interface with tcpdump filters, then look into them: display filters, packet details, whole conversations, retransmissions and other TCP problems, and statistics. Open and save .pcap files.
+
 See this PC's routes in one table and add, edit or delete them, turn forwarding on for each adapter, and manage Windows Firewall rules, all without a command line.
 
 MaTools runs with your normal rights. When a change needs administrator rights, Windows asks you first, once for that change.
@@ -49,15 +51,15 @@ MaTools runs with your normal rights. When a change needs administrator rights, 
 MaTools is free and open source under the GNU GPL v3. No accounts, no analytics, no telemetry: it sends nothing to its developer.
 
 Notes:
-- The Neighbors tool (CDP/LLDP) needs Npcap, installed separately.
+- Packet Capture and the Neighbors tool (CDP/LLDP) need Npcap, installed separately. Capture files open without it.
 - Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
 - Internet Sharing is only in the version from the MaTools website.
 
 **What's new in this version:**
 
-- Tools come back as you left them after closing a widget, quitting MaTools or an update: the tab, filters, adapter and what you typed.
-- Ping keeps its targets and interval. They come back stopped, so nothing is pinged until you press start.
-- Passwords and changes you hadn't applied are not kept.
+- New tool: Packet Capture. Pick an interface, set a tcpdump filter and when to stop, and watch packets arrive. Needs Npcap, installed separately.
+- Study a capture: display filters, packet details, whole conversations, retransmissions and resets, and statistics.
+- Open .pcap and .pcapng files, save only the packets you filtered, or export them as CSV.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -69,14 +71,16 @@ Notes:
 7. Speed Test with iperf3 (client and server), live Traffic per adapter, Wi-Fi channels
 8. Neighbors: which switch and port you're on, via CDP, LLDP, EDP, FDP, SONMP and MNDP
 9. Quick Actions: flush DNS, clear the ARP cache, reset the network stack, open firewall ports
-10. Routing: view, add, edit and delete routes, turn on forwarding and manage firewall rules; plus Subnet Calc, Wake-on-LAN, Extra IPs and a Hosts File editor
-11. Light and dark themes that follow Windows and its accent colour
-12. Free and open source: no accounts, no analytics, no telemetry
+10. Packet Capture with tcpdump filters: packet details, conversations, statistics and .pcap files
+11. Routing: view, add, edit and delete routes, turn on forwarding and manage firewall rules; plus Subnet Calc, Wake-on-LAN, Extra IPs and a Hosts File editor
+12. Light and dark themes that follow Windows and its accent colour
+13. Free and open source: no accounts, no analytics, no telemetry
 
 **Screenshots** (Desktop):
 1. `screenshot-1-toolbox.png`, caption: Every network tool from one Toolbox
 2. `screenshot-2-dark.png`, caption: Light and dark, following Windows
 3. `screenshot-3-routing.png`, caption: Routes, forwarding and firewall rules without a command line
+4. `screenshot-4-capture.png`, caption: Capture packets and see what goes wrong
 
 They are captures of `app/demo/store.html` (`npm run dev`).
 
@@ -90,7 +94,7 @@ They are captures of `app/demo/store.html` (`npm run dev`).
 - Copyright and trademark info: © 2026 Shaeif Thajudheen. Free software under the GNU GPL v3.
 - Additional license terms: GNU General Public License v3.0, https://github.com/shaeif/MaTools/blob/main/LICENSE
 - Developed by: Shaeif Thajudheen
-- Additional system requirements: A wired or wireless network adapter. The Neighbors tool needs Npcap (https://npcap.com), installed separately.
+- Additional system requirements: A wired or wireless network adapter. Packet Capture and the Neighbors tool need Npcap (https://npcap.com), installed separately.
 
 ## Submission options
 
@@ -101,11 +105,11 @@ Store version has no service and doesn't ask for them; see
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.16 is a small update to 0.2.15: each tool remembers its tab, filters and typed fields on the PC, and Ping keeps its list of targets. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+MaTools 0.2.18 adds one tool to 0.2.16, Packet Capture (0.2.17 was only for the version from the MaTools website). It records the network traffic of the interface the user picks, only after they press Start, to the PC's memory and to a file in a folder they choose; nothing is sent anywhere. It works only if the user has installed the Npcap driver themselves, and says so with a link to its official site if not. Opening a .pcap file works without Npcap. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 
-Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. The Wi-Fi tool lists nearby networks, so Windows asks for the location when you first open it; the app does not store or send the location or the networks. Neighbor Discovery (CDP/LLDP) needs Npcap, which is optional and not included.
+Testing: MaTools needs no account or sign-in. Open MaTools from Start; the Network Toolbox opens. About MaTools, at its top right, shows "Windows asks before each change that needs an administrator". Tools that change nothing are safe to try first: Subnet Calc, Ping & Trace, DNS Lookup, IP Config (lists the adapters) and Routing (lists the routes and firewall rules). Tools that change settings act only on the adapter, route or rule you pick, so please use a test adapter. To see the prompt safely, use Quick Actions > Flush DNS. The Wi-Fi tool lists nearby networks, so Windows asks for the location when you first open it; the app does not store or send the location or the networks. Neighbor Discovery (CDP/LLDP) and Packet Capture need Npcap, which is optional and not included.
 
 Support contact: shaeifaj@gmail.com. Website: https://shaeif.github.io/MaTools/. Source: https://github.com/shaeif/MaTools.
 

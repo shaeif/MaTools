@@ -9,6 +9,7 @@ import {
   readable,
   sinceStart,
   tcpdumpCommand,
+  tone,
   type CaptureSettings,
 } from './capture';
 
@@ -67,6 +68,27 @@ describe('Packet Capture helpers', () => {
     expect(addressFilter('10.0.0.1')).toBe('ip.addr == 10.0.0.1');
     expect(addressFilter('fe80::1')).toBe('ipv6.addr == fe80::1');
     expect(addressFilter('00:1b:54:aa:bb:8c')).toBe('eth.addr == 00:1b:54:aa:bb:8c');
+  });
+
+  it('colours packets without the styles of links and buttons', () => {
+    const packet = (protocol: string) =>
+      tone({
+        id: 1,
+        time_us: 0,
+        source: '',
+        destination: '',
+        protocol,
+        length: 1,
+        info: '',
+        stream: null,
+        note: null,
+      });
+    expect(['ARP', 'LLDP', 'DNS', 'TCP'].map(packet)).toEqual([
+      'neighbor',
+      'neighbor',
+      'name',
+      'plain',
+    ]);
   });
 
   it('formats sizes and times', () => {

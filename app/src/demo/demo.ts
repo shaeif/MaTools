@@ -10,6 +10,7 @@ import type { Adapter } from '../widgets/ip-config/adapters';
 import type { DhcpState, LeaseInfo } from '../widgets/dhcp/dhcp';
 import type { TftpState, Transfer } from '../widgets/tftp/tftp';
 import type { Device, ScanState } from '../widgets/scanner/scanner';
+import type { CaptureState, Packet, PacketsRequest } from '../widgets/capture/capture';
 import type { NeighborsState } from '../widgets/neighbors/neighbors';
 import type { RoutingState } from '../widgets/routing/routing';
 import { newRule, type Rule } from '../widgets/routing/rules';
@@ -117,6 +118,67 @@ const scan: ScanState = {
   stopped: false,
 };
 
+const talk = (number: number) => ({ tcp: true, number });
+const captured: Packet[] = (
+  [
+    [0, '192.168.50.120', '192.168.50.1', 'DNS', 77, 'query A update.lab.local', null, null],
+    [812, '192.168.50.1', '192.168.50.120', 'DNS', 93, 'answer A update.lab.local: 192.168.50.10', null, null],
+    [1_450, '192.168.50.120', '192.168.50.10', 'TCP', 66, '51514 → 443 [SYN] win 64240', talk(0), null],
+    [1_905, '192.168.50.10', '192.168.50.120', 'TCP', 66, '443 → 51514 [SYN, ACK] ack 2871 win 65535', talk(0), null],
+    [1_960, '192.168.50.120', '192.168.50.10', 'TCP', 54, '51514 → 443 [ACK] ack 9012 win 513', talk(0), null],
+    [2_410, '192.168.50.120', '192.168.50.10', 'TLS', 571, '51514 → 443 client hello for update.lab.local', talk(0), null],
+    [3_122, '192.168.50.10', '192.168.50.120', 'TLS', 1514, '443 → 51514 server hello', talk(0), null],
+    [240_318, '192.168.50.10', '192.168.50.120', 'TLS', 1514, '443 → 51514 server hello', talk(0), 'retransmission'],
+    [240_702, '192.168.50.120', '192.168.50.10', 'TLS', 134, '51514 → 443 application data', talk(0), null],
+    [410_006, '70:0f:6a:11:22:33', 'ff:ff:ff:ff:ff:ff', 'ARP', 60, 'who has 192.168.50.101? tell 192.168.50.100', null, null],
+    [410_391, '24:5a:4c:44:55:66', '70:0f:6a:11:22:33', 'ARP', 60, '192.168.50.101 is at 24:5a:4c:44:55:66', null, null],
+    [502_118, '192.168.50.1', '192.168.50.101', 'ICMP', 74, 'echo request id 1 seq 41', null, null],
+    [503_240, '192.168.50.101', '192.168.50.1', 'ICMP', 74, 'echo reply id 1 seq 41', null, null],
+    [611_734, '192.168.50.100', '192.168.50.1', 'Syslog', 128, '<189>%LINK-3-UPDOWN: Interface Gi1/0/12, changed state to up', null, null],
+    [702_055, '192.168.50.101', '255.255.255.255', 'DHCP', 342, 'discover from 24:5a:4c:44:55:66', null, null],
+    [703_418, '192.168.50.1', '192.168.50.101', 'DHCP', 342, 'offer 192.168.50.101 to 24:5a:4c:44:55:66', null, null],
+    [820_667, '192.168.50.120', '192.168.50.130', 'TCP', 66, '51520 → 8443 [SYN] win 64240', talk(1), null],
+    [821_090, '192.168.50.130', '192.168.50.120', 'TCP', 54, '8443 → 51520 [RST, ACK] ack 7734 win 0', talk(1), 'reset'],
+  ] as const
+).map(([at, source, destination, protocol, length, info, stream, note], index) => ({
+  id: index + 1,
+  time_us: now * 1000 + at,
+  source,
+  destination,
+  protocol,
+  length,
+  info,
+  stream,
+  note,
+}));
+
+const capture: CaptureState = {
+  npcap: true,
+  running: true,
+  settings: {
+    interface_id: LAB,
+    filter: 'net 192.168.50.0/24 or arp',
+    promiscuous: true,
+    snapshot: null,
+    stop_packets: null,
+    stop_seconds: null,
+    stop_megabytes: 100,
+    save: true,
+    folder: 'C:\\Logs\\Captures',
+  },
+  run: 1,
+  started_ms: now,
+  ended_ms: null,
+  ended: null,
+  packets: captured.length,
+  bytes: captured.reduce((sum, packet) => sum + packet.length, 0),
+  dropped: 0,
+  file: { folder: 'C:\\Logs\\Captures', name: 'capture-2026-12-30-094207.pcap', size: 5_300 },
+  opened: null,
+  kept: captured.length,
+  partial: false,
+};
+
 const neighbors: NeighborsState = {
   npcap: true,
   listening: true,
@@ -187,7 +249,7 @@ const playing = new URLSearchParams(location.search).has('play');
 function demoService(): FakeServiceClient {
   const service = new FakeServiceClient({
     state: 'connected',
-    version: '0.2.17',
+    version: '0.2.18',
     // ?store: as the Microsoft Store version, which has no service.
     inApp: new URLSearchParams(location.search).has('store'),
     permission: 'administrator',
@@ -211,6 +273,16 @@ function demoService(): FakeServiceClient {
   service.respond('tftp.state', files);
   service.respond('scanner.state', scan);
   service.respond('neighbors.state', neighbors);
+  service.respond('capture.state', capture);
+  service.respond('capture.interfaces', {
+    interfaces: [
+      { id: LAB, name: 'Ethernet 2', description: 'Realtek USB GbE Family Controller', address: '192.168.50.1', connected: true, loopback: false },
+    ],
+  });
+  service.respond('capture.packets', ({ after, before }: PacketsRequest) => {
+    const packets = captured.filter((p) => p.id > after && (!before || p.id < before));
+    return { run: 1, packets, matching: packets.length };
+  });
   service.respond('routing.state', routing);
   service.respond('firewall.rules', { rules });
   if (playing) play(service);

@@ -308,7 +308,7 @@
 .capture .line.web {
   background: color-mix(in srgb, #22a559 13%, transparent);
 }
-.capture .line.link {
+.capture .line.neighbor {
   background: color-mix(in srgb, #eab308 15%, transparent);
 }
 .capture .line.ping {
