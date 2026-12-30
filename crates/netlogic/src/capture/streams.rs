@@ -22,7 +22,7 @@ pub enum Note {
     OutOfOrder,
     /// Data before this was not captured: lost, or missed by the capture.
     MissingBefore,
-    /// The receiver asks again for data it misses.
+    /// The same acknowledgment again: the receiver may be missing data.
     DuplicateAck,
     /// The receiver can take no more for now.
     ZeroWindow,
@@ -36,6 +36,20 @@ type Endpoint = (IpAddr, u16);
 /// How soon data counts as out of order rather than sent again.
 const REORDERED_WITHIN_US: u64 = 3_000;
 
+/// How soon after the receiver asked for it again data counts as sent again
+/// because of that.
+const ANSWERED_WITHIN_US: u64 = 20_000;
+
+/// What [`Tracker::track`] finds out about a packet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Tracked {
+    pub stream: Option<Stream>,
+    pub note: Option<Note>,
+    /// The protocol whose data goes on in this packet, which doesn't show it
+    /// itself: most of a TLS record's packets, or of a web page's.
+    pub goes_on: Option<&'static str>,
+}
+
 /// Tells conversations apart, given their packets in order.
 #[derive(Default)]
 pub struct Tracker {
@@ -46,6 +60,8 @@ pub struct Tracker {
 
 struct Conversation {
     number: u32,
+    /// The protocol its data was last seen to be.
+    application: Option<&'static str>,
     /// From the lower endpoint, and from the higher one.
     sides: [Side; 2],
 }
@@ -58,6 +74,10 @@ struct Side {
     gap_at: Option<u64>,
     /// The last acknowledgment, its window, and whether it was sent alone.
     acknowledged: Option<(u32, u16)>,
+    /// How often the last acknowledgment was repeated, and when it last was.
+    repeated: (u32, u64),
+    /// Its last packet was a keep-alive.
+    kept_alive: bool,
     first: Option<u32>,
 }
 
@@ -67,9 +87,9 @@ fn before(a: u32, b: u32) -> bool {
 }
 
 impl Tracker {
-    pub fn track(&mut self, facts: &Facts, time_us: u64) -> (Option<Stream>, Option<Note>) {
+    pub fn track(&mut self, facts: &Facts, time_us: u64) -> Tracked {
         let (Some((source, destination)), Some(ports)) = (facts.addresses, &facts.ports) else {
-            return (None, None);
+            return Tracked::default();
         };
         let from = (source, ports.source);
         let to = (destination, ports.destination);
@@ -96,6 +116,7 @@ impl Tracker {
             *count += 1;
             Conversation {
                 number,
+                application: None,
                 sides: Default::default(),
             }
         });
@@ -104,10 +125,22 @@ impl Tracker {
             number: conversation.number,
         };
         let Some(tcp) = ports.tcp else {
-            return (Some(stream), None);
+            return Tracked {
+                stream: Some(stream),
+                ..Tracked::default()
+            };
         };
 
-        let other_next = conversation.sides[1 - side].next;
+        let goes_on = match facts.protocols.last() {
+            // A single byte is a keep-alive.
+            Some(&"TCP") if ports.length > 1 => conversation.application,
+            Some(&known @ ("TLS" | "HTTP")) => {
+                conversation.application = Some(known);
+                None
+            }
+            _ => None,
+        };
+        let other = conversation.sides[1 - side];
         let own = &mut conversation.sides[side];
         let opens_or_ends = tcp.flags & (flag::SYN | flag::FIN) != 0;
         let length = ports.length + u32::from(opens_or_ends);
@@ -128,7 +161,11 @@ impl Tracker {
                 let soon = own
                     .gap_at
                     .is_some_and(|gap| time_us.saturating_sub(gap) <= REORDERED_WITHIN_US);
-                note = Some(if soon {
+                // The other side has asked for just this, twice or more.
+                let asked = other.acknowledged.is_some_and(|(a, _)| a == tcp.sequence)
+                    && other.repeated.0 >= 2
+                    && time_us.saturating_sub(other.repeated.1) <= ANSWERED_WITHIN_US;
+                note = Some(if soon && !asked {
                     Note::OutOfOrder
                 } else {
                     Note::Retransmission
@@ -146,20 +183,28 @@ impl Tracker {
             if note.is_none()
                 && again
                 && length == 0
-                // Only while there is more to acknowledge.
-                && other_next.is_some_and(|next| before(tcp.acknowledged, next))
+                // Not the answer to a keep-alive.
+                && !other.kept_alive
             {
                 note = Some(Note::DuplicateAck);
+                own.repeated = (own.repeated.0 + 1, time_us);
+            } else if own.acknowledged.is_none_or(|(a, _)| a != tcp.acknowledged) {
+                own.repeated = (0, 0);
             }
             own.acknowledged = Some(acknowledged);
         }
         if note.is_none() && tcp.window == 0 && tcp.flags & (flag::SYN | flag::RST) == 0 {
             note = Some(Note::ZeroWindow);
         }
+        own.kept_alive = note == Some(Note::KeepAlive);
         if own.next.is_none_or(|next| before(next, end)) {
             own.next = Some(end);
         }
-        (Some(stream), note)
+        Tracked {
+            stream: Some(stream),
+            note,
+            goes_on,
+        }
     }
 }
 
@@ -312,7 +357,7 @@ mod tests {
         let mut tracker = Tracker::default();
         packets
             .iter()
-            .map(|((facts, _), at)| tracker.track(facts, *at).1)
+            .map(|((facts, _), at)| tracker.track(facts, *at).note)
             .collect()
     }
 
@@ -326,7 +371,8 @@ mod tests {
     #[test]
     fn both_directions_are_one_conversation_and_reused_ports_another() {
         let mut tracker = Tracker::default();
-        let mut number = |packet: (Facts, Vec<u8>)| tracker.track(&packet.0, 0).0.unwrap().number;
+        let mut number =
+            |packet: (Facts, Vec<u8>)| tracker.track(&packet.0, 0).stream.unwrap().number;
         assert_eq!(number(segment(true, 100, flag::SYN, b"")), 0);
         assert_eq!(number(segment(false, 500, flag::SYN | flag::ACK, b"")), 0);
         assert_eq!(number(segment(true, 101, flag::ACK, b"hi")), 0);
@@ -356,22 +402,61 @@ mod tests {
     }
 
     #[test]
-    fn repeated_acknowledgments_count_only_while_data_is_missing() {
+    fn the_same_acknowledgment_again_is_noted_but_not_after_a_keep_alive() {
+        assert_eq!(
+            notes(&[
+                (segment(true, 100, flag::ACK, b""), 10),
+                (segment(true, 100, flag::ACK, b""), 20),
+            ]),
+            [None, Some(Note::DuplicateAck)]
+        );
+        assert_eq!(
+            notes(&[
+                (segment(false, 1, flag::ACK, b"01"), 0),
+                (segment(true, 100, flag::ACK, b""), 10),
+                (segment(false, 2, flag::ACK, b""), 60_000_000),
+                (segment(true, 100, flag::ACK, b""), 60_000_010),
+            ]),
+            [None, None, Some(Note::KeepAlive), None]
+        );
+    }
+
+    #[test]
+    fn data_asked_for_twice_was_sent_again_not_late() {
         assert_eq!(
             notes(&[
                 (segment(false, 1, flag::ACK, b"0123456789"), 0),
-                (segment(true, 100, flag::ACK, b""), 10),
-                (segment(true, 100, flag::ACK, b""), 20),
+                (segment(false, 21, flag::ACK, b"0123456789"), 100),
+                (segment(true, 100, flag::ACK, b""), 200),
+                (segment(true, 100, flag::ACK, b""), 300),
+                (segment(true, 100, flag::ACK, b""), 400),
+                (segment(false, 1, flag::ACK, b"0123456789"), 500),
             ]),
-            [None, None, Some(Note::DuplicateAck)]
+            [
+                None,
+                Some(Note::MissingBefore),
+                None,
+                Some(Note::DuplicateAck),
+                Some(Note::DuplicateAck),
+                Some(Note::Retransmission),
+            ]
         );
-        assert_eq!(
-            notes(&[
-                (segment(true, 100, flag::ACK, b""), 10),
-                (segment(true, 100, flag::ACK, b""), 20),
-            ]),
-            [None, None]
-        );
+    }
+
+    #[test]
+    fn later_data_belongs_to_the_protocol_before_it() {
+        let mut tracker = Tracker::default();
+        let mut goes_on = |client, sequence, data: &[u8], protocol| {
+            let mut packet = segment(client, sequence, flag::ACK, data);
+            packet.0.protocols = vec!["IPv4", "TCP"];
+            packet.0.protocols.extend(protocol);
+            tracker.track(&packet.0, 0).goes_on
+        };
+        assert_eq!(goes_on(true, 1, b"early", None), None);
+        assert_eq!(goes_on(true, 6, b"hello", Some("TLS")), None);
+        assert_eq!(goes_on(false, 1, b"more of a record", None), Some("TLS"));
+        assert_eq!(goes_on(true, 11, b"", None), None);
+        assert_eq!(goes_on(true, 10, b"o", None), None, "a keep-alive");
     }
 
     #[test]

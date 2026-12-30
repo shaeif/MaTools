@@ -389,6 +389,25 @@ describe('Packet Capture', () => {
     expect(lines[700]).toContain('host700.lan');
   });
 
+  it('can be stopped while a file is being chosen', async () => {
+    const { service, window } = scene([packet(1)]);
+    service.respond('capture.stop', { ...running(1), running: false, ended: 'stopped' });
+    let choose: (folder: string | null) => void = () => {};
+    window.pickFolder = () => new Promise((resolve) => (choose = resolve));
+    renderWidgetWindow(tools.capture, 'large', { service, window });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const save = screen.getByRole('button', { name: 'Save as .pcap…' });
+
+    await userEvent.click(save);
+    expect(save).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled();
+    choose(null);
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(sent(service, 'capture.save')).toEqual([]);
+  });
+
   it('asks for Npcap when it is missing, but still opens files', async () => {
     const { service, window } = scene([], { ...idle, npcap: false });
     service.respond('capture.interfaces', () => {

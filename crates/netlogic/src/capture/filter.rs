@@ -71,7 +71,9 @@ enum Field {
     Frame,
     Mac(Side),
     Vlan,
-    Address(Side),
+    /// IPv6 if true, else IPv4: as in Wireshark, a packet of the other kind
+    /// has no such field.
+    Address(bool, Side),
     Port(Option<bool>, Side),
     Stream(bool),
     DataLength(bool),
@@ -93,9 +95,12 @@ fn field(name: &str) -> Option<Field> {
         "eth.src" => Field::Mac(Source),
         "eth.dst" => Field::Mac(Destination),
         "vlan.id" => Field::Vlan,
-        "ip.addr" | "ipv6.addr" => Field::Address(Either),
-        "ip.src" | "ipv6.src" => Field::Address(Source),
-        "ip.dst" | "ipv6.dst" => Field::Address(Destination),
+        "ip.addr" => Field::Address(false, Either),
+        "ip.src" => Field::Address(false, Source),
+        "ip.dst" => Field::Address(false, Destination),
+        "ipv6.addr" => Field::Address(true, Either),
+        "ipv6.src" => Field::Address(true, Source),
+        "ipv6.dst" => Field::Address(true, Destination),
         "port" => Field::Port(None, Either),
         "tcp.port" => Field::Port(Some(true), Either),
         "tcp.srcport" => Field::Port(Some(true), Source),
@@ -343,7 +348,7 @@ fn value_test(field: Field, name: &str, compare: Compare, value: &str) -> Result
         _ => None,
     };
     match field {
-        Field::Address(_) => {
+        Field::Address(v6, _) => {
             let equal = equal.ok_or("addresses can only be == or !=")?;
             let (address, prefix) = match value.split_once('/') {
                 Some((address, prefix)) => (address, Some(prefix)),
@@ -351,7 +356,12 @@ fn value_test(field: Field, name: &str, compare: Compare, value: &str) -> Result
             };
             let wrong = || format!("“{value}” is not an IP address or subnet");
             let address: IpAddr = address.parse().map_err(|_| wrong())?;
-            let longest = if address.is_ipv4() { 32 } else { 128 };
+            if address.is_ipv6() != v6 {
+                let fitting = if v6 { "ip" } else { "ipv6" };
+                let part = name.rsplit('.').next().unwrap_or_default();
+                return Err(format!("use {fitting}.{part} for “{value}”"));
+            }
+            let longest = if v6 { 128 } else { 32 };
             let prefix = match prefix {
                 Some(prefix) => prefix.parse().ok().filter(|p| *p <= longest),
                 None => Some(longest),
@@ -420,7 +430,7 @@ impl Test {
                 match field {
                     // A flag that is there but not set doesn't count.
                     Field::Flag(_) => numbers.contains(&Some(1)),
-                    Field::Address(_) => packet.facts.addresses.is_some(),
+                    Field::Address(v6, _) => addresses(packet, *v6).is_some(),
                     Field::Mac(_) => packet.facts.macs.is_some(),
                     Field::Frame | Field::Info => true,
                     _ => numbers.iter().any(Option::is_some),
@@ -442,7 +452,10 @@ impl Test {
                 }
             }
             Test::Address(field, equal, address, prefix) => {
-                let (Field::Address(side), Some(pair)) = (*field, packet.facts.addresses) else {
+                let Field::Address(v6, side) = *field else {
+                    return false;
+                };
+                let Some(pair) = addresses(packet, v6) else {
                     return false;
                 };
                 let found = pick(side, pair)
@@ -478,6 +491,14 @@ impl Test {
     }
 }
 
+/// The packet's addresses, if they are of this kind.
+fn addresses(packet: &Subject, v6: bool) -> Option<(IpAddr, IpAddr)> {
+    packet
+        .facts
+        .addresses
+        .filter(|(source, _)| source.is_ipv6() == v6)
+}
+
 /// The field's values in the packet: two for a port on either side.
 fn numbers(field: Field, packet: &Subject) -> [Option<u64>; 2] {
     let ports = packet.facts.ports.as_ref();
@@ -506,7 +527,7 @@ fn numbers(field: Field, packet: &Subject) -> [Option<u64>; 2] {
             .note
             .filter(|note| which.is_none_or(|which| which == *note))
             .map(|_| 1)),
-        Field::Frame | Field::Info | Field::Mac(_) | Field::Address(_) => [None, None],
+        Field::Frame | Field::Info | Field::Mac(_) | Field::Address(..) => [None, None],
     }
 }
 
@@ -600,7 +621,8 @@ mod tests {
             "ip.addr == 10.1.2.4",
             "ip.src == 192.168.1.1",
             "ip.addr != 10.1.2.3",
-            "ip.addr == ::1",
+            "ipv6.addr != ::1",
+            "ipv6.addr",
             "udp.port == 443",
             "tcp.port != 443",
             "tcp.flags.syn",
@@ -621,6 +643,8 @@ mod tests {
             ("tcp.port == https", "not a number"),
             ("ip.addr == 10.1.2", "not an IP address"),
             ("ip.addr == 10.0.0.0/33", "not an IP address"),
+            ("ip.src == ::1", "use ipv6.src for “::1”"),
+            ("ipv6.addr == 10.0.0.1", "use ip.addr"),
             ("eth.addr == 00:01", "not a MAC address"),
             ("hello", "put text to search for in quotes"),
             ("made.up == 1", "not a field"),
