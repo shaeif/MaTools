@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use matools_host::Host;
 use matools_host::adapters::{AddressSettings, DnsSettings, Ipv4Interface, Ipv4Settings};
+use matools_host::elevation::was_declined;
 use matools_host::sharing::SHARED_ADDRESS;
 use matools_netlogic::subnet;
 use matools_protocol::ip_config::Adapter;
@@ -158,14 +159,6 @@ pub(crate) async fn start(
     service: &Service,
     request: StartRequest,
 ) -> Result<SharingState, ErrorReply> {
-    if service.host().asks_permission() {
-        // Windows' own calls for it need administrator rights throughout,
-        // and the notes to undo it must outlive the app (ADR 0007).
-        return Err(ErrorReply {
-            code: "sharing_unavailable".into(),
-            detail: "Internet Sharing needs the MaTools Service".into(),
-        });
-    }
     let _changing = service.sharing.changing.lock().await;
     if request.from.eq_ignore_ascii_case(&request.to) {
         return Err(ErrorReply {
@@ -185,7 +178,8 @@ pub(crate) async fn start(
     };
     let (from, to) = (find(&request.from)?.id.clone(), find(&request.to)?);
 
-    let mut note = load(service.host());
+    let earlier = load(service.host());
+    let mut note = earlier.clone();
     if note.to.as_deref() != Some(to.id.as_str()) {
         // Sharing to another adapter, or not sharing yet: undo for this one.
         note = Note {
@@ -224,7 +218,13 @@ pub(crate) async fn start(
                 tracing::warn!(?error, "could not start the DHCP Server again");
             }
         }
-        save(service.host(), &Note::default());
+        // After a No nothing changed: what there was to undo still is.
+        let left = if was_declined(&error) {
+            earlier
+        } else {
+            Note::default()
+        };
+        save(service.host(), &left);
         return Err(failed("sharing_failed", error));
     }
     tracing::info!(%from, to = %to.id, %address, "Internet Sharing on");
@@ -233,31 +233,26 @@ pub(crate) async fn start(
 
 pub(crate) async fn stop(service: &Service) -> Result<SharingState, ErrorReply> {
     let _changing = service.sharing.changing.lock().await;
-    blocking(service.host_handle(), |host| host.stop_sharing())
-        .await
-        .map_err(|error| failed("sharing_failed", error))?;
-    tracing::info!("Internet Sharing off");
-    undo(service).await;
-    publish(service).await
-}
-
-/// Gives the shared-to adapter its settings back and resumes the DHCP
-/// Server, if sharing changed them.
-async fn undo(service: &Service) {
     let note = load(service.host());
-    let giving_back = note.clone();
-    if let Err(error) = blocking(service.host_handle(), move |host| {
-        give_back(host, &giving_back)
-    })
-    .await
-    {
+    let undoing = note.clone();
+    let stopped = blocking(service.host_handle(), move |host| end(host, &undoing)).await;
+    if let Err(error) = stopped {
+        let ended = !was_declined(&error)
+            && blocking(service.host_handle(), |host| host.sharing_status())
+                .await
+                .is_ok_and(|now| now.from.is_none() && now.to.is_none());
+        if !ended {
+            return Err(failed("sharing_failed", error));
+        }
         tracing::warn!(%error, "could not give the adapter its settings back");
     }
+    tracing::info!("Internet Sharing off");
     save(service.host(), &Note::default());
     if note.dhcp_paused {
         tracing::info!("resuming the DHCP Server after Internet Sharing");
         resume_dhcp(service).await;
     }
+    publish(service).await
 }
 
 /// How long the DHCP Server waits for the adapter's address to come back.
@@ -283,12 +278,11 @@ async fn resume_dhcp(service: &Service) {
     }
 }
 
-/// Gives the shared-to adapter the settings noted before sharing.
-fn give_back(host: &dyn Host, note: &Note) -> io::Result<()> {
-    match (&note.to, &note.before) {
-        (Some(to), Some(before)) => host.set_ipv4(to, &before.settings()),
-        _ => Ok(()),
-    }
+/// Ends sharing and gives the shared-to adapter the settings noted before
+/// it, if there are any.
+fn end(host: &dyn Host, note: &Note) -> io::Result<()> {
+    let settings = note.before.as_ref().map(Before::settings);
+    host.stop_sharing(note.to.as_deref().zip(settings.as_ref()))
 }
 
 /// Uninstalling, with the service stopped: ends the sharing MaTools turned
@@ -300,10 +294,8 @@ pub(crate) fn end_for_uninstall(host: &dyn Host) -> io::Result<()> {
     if note.to.is_none() {
         return Ok(());
     }
-    host.stop_sharing()?;
-    tracing::info!("Internet Sharing off");
-    give_back(host, &note)?;
-    tracing::info!(adapter = ?note.to, "the adapter has its settings back");
+    end(host, &note)?;
+    tracing::info!(adapter = ?note.to, "Internet Sharing off, the adapter has its settings back");
     save(host, &Note::default());
     Ok(())
 }

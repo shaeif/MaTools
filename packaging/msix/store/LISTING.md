@@ -53,13 +53,12 @@ MaTools is free and open source under the GNU GPL v3. No accounts, no analytics,
 Notes:
 - Packet Capture and Neighbor Discovery (CDP/LLDP) need Npcap, installed separately. Capture files open without it.
 - Servers (DHCP, File Server, Syslog) run while MaTools runs, also with every widget closed. They stop when you quit it.
-- Internet Sharing is only in the version from the MaTools website.
+- Internet Sharing stays on when you quit MaTools. Turn it off before you uninstall.
 
 **What's new in this version:**
 
-- New tool: Packet Capture. Pick an interface, set a tcpdump filter and when to stop, and watch packets arrive. Needs Npcap, installed separately.
-- Study a capture: display filters, packet details, whole conversations, retransmissions and resets, and statistics.
-- Open .pcap and .pcapng files, save only the packets you filtered, or export them as CSV.
+- New tool: Internet Sharing. Share one adapter's internet connection with the devices on another, for example Wi-Fi with a device on the Ethernet port.
+- Windows asks once to turn sharing on and once to turn it off. Turning it off gives the adapter its earlier settings back.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -73,8 +72,9 @@ Notes:
 9. Quick Actions: flush DNS, clear the ARP cache, reset the network stack, open firewall ports
 10. Packet Capture with tcpdump filters: packet details, conversations, statistics and .pcap files
 11. Routing: view, add, edit and delete routes, turn on forwarding and manage firewall rules; plus Subnet Calc, Wake-on-LAN, Extra IPs and a Hosts File editor
-12. Light and dark themes that follow Windows and its accent colour
-13. Free and open source: no accounts, no analytics, no telemetry
+12. Internet Sharing: share one adapter's internet connection with the devices on another
+13. Light and dark themes that follow Windows and its accent colour
+14. Free and open source: no accounts, no analytics, no telemetry
 
 **Screenshots** (Desktop):
 1. `screenshot-1-toolbox.png`, caption: Every network tool from one Toolbox
@@ -105,7 +105,9 @@ Store version has no service and doesn't ask for them; see
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.18 adds one tool to 0.2.16, Packet Capture (0.2.17 was only for the version from the MaTools website). It records the network traffic of the interface the user picks, only after they press Start, to the PC's memory and to a file in a folder they choose; nothing is sent anywhere. It works only if the user has installed the Npcap driver themselves, and says so with a link to its official site if not. Opening a .pcap file works without Npcap. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+MaTools 0.2.19 adds one tool to 0.2.18, Internet Sharing. It turns Windows' own Internet Connection Sharing on or off between two adapters the user picks, only after they press the button and accept Windows' permission prompt. Turning it off gives the adapter its earlier settings back. Sharing stays on when the app quits, like the same setting made in Windows, and the widget says to turn it off before uninstalling. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+
+Packet Capture (since 0.2.18) records the network traffic of the interface the user picks, only after they press Start, to the PC's memory and to a file in a folder they choose; nothing is sent anywhere. It works only if the user has installed the Npcap driver themselves, and says so with a link to its official site if not. Opening a .pcap file works without Npcap.
 
 How it works now: the app runs with the user's normal rights. When the user makes a change that needs administrator rights (for example an IP address, a route or a firewall rule), Windows shows its own permission prompt (UAC) for that one change. If the user says No, nothing is changed and the widget says so. The app's servers (DHCP, TFTP/FTP/SFTP/HTTP, syslog, iperf3) start only when the user starts them and stop when the app quits.
 

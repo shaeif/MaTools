@@ -67,7 +67,7 @@
 <TrayTip />
 
 <ul class="tiles" aria-label={text.toolbox.tools}>
-  {#each tiles.filter((tile) => !(tile.needsService && service.inApp)) as tile (tile.id)}
+  {#each tiles as tile (tile.id)}
     {@const built = tile.id in tools}
     <li>
       <button

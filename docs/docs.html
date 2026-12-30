@@ -192,13 +192,13 @@
     </article>
     <article id="install" tabindex="-1">
       <h2>Install and versions</h2>
-      <p class="lead">MaTools comes in two versions. They differ in how they make changes, and only the setup version has Internet Sharing. Pick one.</p>
+      <p class="lead">MaTools comes in two versions. They have the same tools and differ in how they make changes. Pick one.</p>
       <div class="scroll"><table>
         <thead><tr><th></th><th>Microsoft Store</th><th>Setup program or winget</th></tr></thead>
         <tbody>
           <tr><th>Changes that need an administrator</th><td>Windows asks each time</td><td>No prompt for administrators. A standard account is approved once.</td></tr>
           <tr><th>Servers keep running</th><td>While MaTools is open, also with every widget closed</td><td>Also after you quit MaTools or sign out</td></tr>
-          <tr><th>Internet Sharing</th><td>No</td><td>Yes</td></tr>
+          <tr><th>Internet Sharing</th><td>Yes, from 0.2.19. Turn it off before you uninstall.</td><td>Yes. Uninstalling turns it off.</td></tr>
           <tr><th>Updates</th><td>By the Store</td><td>MaTools checks GitHub once a day and installs when you click</td></tr>
           <tr><th>Installed for</th><td>You</td><td>Everyone on the PC</td></tr>
           <tr><th>Settings are in</th><td><code>%LOCALAPPDATA%\MaTools\data</code></td><td><code>%ProgramData%\MaTools\data</code></td></tr>
@@ -212,7 +212,7 @@
       </ul>
       <p>For Packet Capture and most of Neighbor Discovery, also install <a href="https://npcap.com">Npcap</a>.</p>
       <h3>Uninstall</h3>
-      <p>Go to Settings → Apps → MaTools. The setup version removes its service and every firewall rule it added. The Store version can leave rules named “MaTools – …” behind. Delete them on <a href="#routing">Routing</a>’s Firewall rules tab before you uninstall, or in Windows Firewall afterwards.</p>
+      <p>Go to Settings → Apps → MaTools. The setup version removes its service and every firewall rule it added. The Store version can leave rules named “MaTools – …” behind. Delete them on <a href="#routing">Routing</a>’s Firewall rules tab before you uninstall, or in Windows Firewall afterwards. It can’t turn <a href="#sharing">Internet Sharing</a> off either, so turn that off first.</p>
       <h3 id="install-faq">Questions</h3>
       <details><summary>Can I have both versions?</summary><p>They install side by side, but only one can run at a time. Keep one to avoid confusion.</p></details>
       <details><summary>I switched to the Store version. Are my settings gone?</summary><p>No. It reads the setup version’s settings until you save your own.</p></details>
@@ -467,7 +467,7 @@
     <article id="sharing" tabindex="-1">
       <h2>Internet Sharing</h2>
       <p class="lead">Share one adapter’s internet connection with devices on another, for example Wi-Fi to a switch on the Ethernet port.</p>
-      <p class="facts"><span>Needs an administrator</span><span>Setup version only</span></p>
+      <p class="facts"><span>Needs an administrator</span><span>Store version: from 0.2.19</span></p>
       <div class="tool">
       <picture class="shot">
         <source srcset="assets/docs/sharing-dark.webp" media="(prefers-color-scheme: dark)">
@@ -490,13 +490,15 @@
         <li>This uses Windows’ own Internet Connection Sharing. If the adapter has a fixed address, MaTools keeps it, as a /24. Otherwise Windows uses 192.168.137.1.</li>
         <li>If MaTools’ DHCP Server was serving that adapter, it pauses and comes back when you turn sharing off.</li>
         <li>Turning sharing off gives the adapter its earlier settings back.</li>
+        <li>In the Store version, Windows asks for permission once to turn sharing on and once to turn it off. Sharing stays on when you quit MaTools.</li>
       </ul>
       <h3 id="sharing-limits">What it doesn’t do</h3>
       <ul>
-        <li>It isn’t in the Microsoft Store version.</li>
+        <li>In the Store version, uninstalling MaTools doesn’t turn sharing off. Turn it off in the widget first, or your adapter keeps the shared address.</li>
         <li>Windows runs its own DHCP while sharing, so your DHCP pool and options don’t apply.</li>
       </ul>
       <h3 id="sharing-faq">Questions</h3>
+      <details><summary>I uninstalled the Store version while sharing was on. What now?</summary><p>Press Win + R, run <code>ncpa.cpl</code>, open the Properties of the adapter that has internet, and untick the box on its Sharing tab. Then set the other adapter’s address again if it had a fixed one.</p></details>
       <details><summary>Is it safe to turn on in an office?</summary><p>Only towards devices you mean to serve. Windows hands out addresses on that adapter, so don’t plug it into a network that already has a DHCP server.</p></details>
       <details><summary>Devices get an address but no internet. Why?</summary><p>Check that this PC itself has internet on the adapter you share from, and that the two adapters aren’t on the same subnet.</p></details>
     </article>
@@ -1149,7 +1151,7 @@
   </main>
   </div>
   <footer>
-    Pictures show a made-up lab network. Written for MaTools 0.2.18.
+    Pictures show a made-up lab network. Written for MaTools 0.2.19.
     · <a href="https://github.com/shaeif/MaTools/issues">Report a mistake</a>
     · <a href="https://github.com/shaeif/MaTools/blob/main/PRIVACY.md">Privacy</a>
   </footer>
