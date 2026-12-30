@@ -57,8 +57,10 @@ Notes:
 
 **What's new in this version:**
 
-- New tool: Internet Sharing. Share one adapter's internet connection with the devices on another, for example Wi-Fi with a device on the Ethernet port.
-- Windows asks once to turn sharing on and once to turn it off. Turning it off gives the adapter its earlier settings back.
+- Important security fixes: please update.
+- Speed Test comes with iperf3 3.22.2, which closes a security hole in its server.
+- The File Server limits how much one device can ask of it, and its web pages are better protected.
+- CSV files are safer to open in a spreadsheet.
 
 **Product features:**
 1. IP Config: switch adapters between DHCP and fixed addresses, with saved presets
@@ -105,7 +107,9 @@ Store version has no service and doesn't ask for them; see
 
 **Notes for certification** (Additional Testing Information, up to 6000 characters):
 
-MaTools 0.2.19 adds one tool to 0.2.18, Internet Sharing. It turns Windows' own Internet Connection Sharing on or off between two adapters the user picks, only after they press the button and accept Windows' permission prompt. Turning it off gives the adapter its earlier settings back. Sharing stays on when the app quits, like the same setting made in Windows, and the widget says to turn it off before uninstalling. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+MaTools 0.2.20 contains security fixes and no new features: a newer iperf3, limits on File Server connections, and safer web pages and CSV files. The capabilities are unchanged: runFullTrust is the only restricted capability, and the package contains no Windows service.
+
+Internet Sharing (since 0.2.19) turns Windows' own Internet Connection Sharing on or off between two adapters the user picks, only after they press the button and accept Windows' permission prompt. Turning it off gives the adapter its earlier settings back. Sharing stays on when the app quits, like the same setting made in Windows, and the widget says to turn it off before uninstalling.
 
 Packet Capture (since 0.2.18) records the network traffic of the interface the user picks, only after they press Start, to the PC's memory and to a file in a folder they choose; nothing is sent anywhere. It works only if the user has installed the Npcap driver themselves, and says so with a link to its official site if not. Opening a .pcap file works without Npcap.
 
