@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaTools documentation: how-tos and questions for every tool</title>
+<meta name="description" content="How to use each MaTools tool on Windows 11: step-by-step guides, limits and common questions for the DHCP server, file server, IP scanner, packet capture and more.">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MaTools documentation">
+<meta property="og:description" content="Step-by-step guides, limits and common questions for every MaTools tool.">
+<meta property="og:url" content="https://shaeif.github.io/MaTools/docs.html">
+<meta property="og:image" content="https://shaeif.github.io/MaTools/assets/social-preview.png">
+<!-- One <article> per page. The script at the end shows the one the address
+     names (docs.html#dhcp); without it they all show, one after another.
+     Pictures: scripts/docs-pictures.mjs. -->
+<style>
+  :root {
+    --bg: #F3F3F3; --card: #FBFBFB; --line: #E5E5E5; --text: #1B1B1B; --muted: #5D5D5D;
+    --accent: #005FB8; --accent-text: #FFFFFF; --tint: #EAF2FB;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #202020; --card: #2B2B2B; --line: #3A3A3A; --text: #FFFFFF; --muted: #C5C5C5;
+      --accent: #60CDFF; --accent-text: #000000; --tint: #1F3341;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  article:focus { outline: none; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 24px); }
+  header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  header.top img { width: 32px; height: 32px; display: block; }
+  header.top .home { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-size: 17px; font-weight: 600; }
+  header.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  header.top nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header.top nav a:hover, header.top nav a[aria-current] { color: var(--text); }
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 24px 4px; }
+  .side input { width: 100%; padding: 7px 10px; font: inherit; font-size: 14px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  .side h2 { margin: 20px 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .side a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--text); text-decoration: none; font-size: 14px; }
+  .side a:hover { background: var(--card); }
+  .side a[aria-current] { background: var(--tint); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .side p { color: var(--muted); font-size: 14px; padding: 0 10px; }
+  .menu { display: none; }
+  main { padding: 28px 0 56px; min-width: 0; }
+  article + article { margin-top: 64px; }
+  .js article { display: none; margin: 0; }
+  .js article.shown { display: block; }
+  article h2 { font-size: clamp(26px, 4vw, 32px); line-height: 1.2; margin: 0 0 8px; font-weight: 600; }
+  article h3 { font-size: 19px; margin: 32px 0 8px; font-weight: 600; scroll-margin-top: 16px; }
+  article h4 { font-size: 15px; margin: 20px 0 4px; font-weight: 600; }
+  article p, article ul, article ol { margin: 0 0 12px; max-width: 70ch; }
+  article ul, article ol { padding-left: 22px; }
+  article li { margin-bottom: 6px; }
+  .lead { font-size: 17px; color: var(--muted); }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; max-width: none; }
+  .facts span { padding: 2px 10px; border-radius: 999px; background: var(--tint); font-size: 13px; }
+  .tool { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 32px; align-items: start; margin-top: 20px; }
+  .tool h3 { margin-top: 0; }
+  .tool .shot { order: 2; }
+  .tool.wide { display: block; }
+  .tool.wide .shot { display: block; margin-bottom: 28px; }
+  .shot img { display: block; max-width: 100%; height: auto; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+  .result { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); }
+  .result b { color: var(--text); }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; max-width: 76ch; }
+  summary { padding: 10px 14px; font-weight: 600; cursor: pointer; }
+  details p { padding: 0 14px 2px; }
+  code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  kbd { font-family: inherit; font-size: 13px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--card); white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; min-width: 560px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
+  footer { padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 1060px) {
+    .tool { display: block; }
+    .tool .shot { display: block; margin-bottom: 28px; }
+  }
+  @media (max-width: 760px) {
+    header.top nav { margin-left: 0; width: 100%; }
+    .layout { display: block; }
+    .side { position: static; max-height: none; padding: 16px 0 0; }
+    .js .menu { display: block; width: 100%; padding: 10px 14px; font: inherit; font-weight: 600; text-align: left; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+    .js .side:not(.open) .pages { display: none; }
+    .pages { padding-top: 12px; }
+    .side a { padding: 9px 10px; }
+  }
+  @media print { .side, header.top nav { display: none; } .layout { display: block; } }
+</style>
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="home" href="./"><img src="assets/icon.png" alt="">MaTools</a>
+    <nav aria-label="Website">
+      <a href="./#tools">Tools</a>
+      <a href="./#install">Install</a>
+      <a href="docs.html" aria-current="page">Documentation</a>
+      <a href="./#support">Support</a>
+      <a href="https://github.com/shaeif/MaTools">GitHub</a>
+    </nav>
+  </header>
+  <div class="layout">
+  <nav class="side" aria-label="Documentation">
+    <button class="menu" type="button" aria-expanded="false" aria-controls="pages">Choose a page</button>
+    <div class="pages" id="pages">
+      <input type="search" placeholder="Search the documentation" aria-label="Search the documentation">
+      <p role="status" hidden>Nothing found. Try another word.</p>
+      <div><h2>Start here</h2>
+        <a href="#start">Your first session</a>
+        <a href="#install">Install and versions</a>
+        <a href="#using">Using the widgets</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+        <a href="#faq">General questions</a>
+      </div>
+      <div><h2>Addresses and routes</h2>
+        <a href="#ip-config">IP Config</a>
+        <a href="#extra-ip">Extra IPs</a>
+        <a href="#subnet">Subnet Calc</a>
+        <a href="#routing">Routing</a>
+        <a href="#sharing">Internet Sharing</a>
+        <a href="#hosts">Hosts File</a>
+      </div>
+      <div><h2>Servers</h2>
+        <a href="#dhcp">DHCP Server</a>
+        <a href="#tftp">File Server</a>
+        <a href="#syslog">Syslog</a>
+      </div>
+      <div><h2>Find and check</h2>
+        <a href="#scanner">IP Scanner</a>
+        <a href="#ping">Ping & Traceroute</a>
+        <a href="#ports">Port Check</a>
+        <a href="#dns">DNS Lookup</a>
+        <a href="#neighbors">Neighbor Discovery</a>
+        <a href="#wifi">Wi-Fi</a>
+        <a href="#wol">Wake-on-LAN</a>
+      </div>
+      <div><h2>Measure and record</h2>
+        <a href="#traffic">Traffic</a>
+        <a href="#speed-test">Speed Test</a>
+        <a href="#capture">Packet Capture</a>
+      </div>
+      <div><h2>Fix this PC</h2>
+        <a href="#quick">Quick Actions</a>
+      </div>
+    </div>
+  </nav>
+  <main>
+    <article id="start" tabindex="-1">
+      <h2>Your first session</h2>
+      <p class="lead">Ten minutes with MaTools: find your switch port, see what is on the network and check one device. Nothing here changes a setting on your PC.</p>
+      <h3>Before you start</h3>
+      <ul>
+        <li>A Windows 11 PC with a network cable plugged in. Use a network you are allowed to scan.</li>
+        <li>MaTools, from the <a href="https://apps.microsoft.com/detail/9NJ2VX8MB3N8">Microsoft Store</a> or the <a href="https://github.com/shaeif/MaTools/releases/latest">setup program</a>. See <a href="#install">Install and versions</a>.</li>
+        <li><a href="https://npcap.com">Npcap</a>, for step 2 only.</li>
+      </ul>
+      <h3>1. Open the Toolbox</h3>
+      <p>Open MaTools from Start. The Network Toolbox lists every tool, and each one opens as its own small window, called a widget. Close them freely: the MaTools icon by the clock brings everything back.</p>
+      <h3>2. Find your switch port</h3>
+      <ol>
+        <li>Open <b>Neighbors CDP/LLDP</b> and pick your wired adapter.</li>
+        <li>Turn listening on and wait up to a minute.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> the switch’s name and the port you are plugged into. If nothing appears, the switch may not announce itself. Carry on, and see <a href="#neighbors-faq">why</a> later.</p>
+      <h3>3. See what is on the network</h3>
+      <ol>
+        <li>Open <b>IP Scanner</b> and pick your subnet under <b>This subnet</b>.</li>
+        <li>Press <b>Scan</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> your router and other devices, with names, makers and open ports.</p>
+      <h3>4. Check one device</h3>
+      <ol>
+        <li>Click a device in the list, such as your router, and choose <b>Ping</b>.</li>
+        <li>Open <b>Port Check</b>, type the same address and the ports <code>80, 443</code>, and press <b>Check</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> a steady ping with no loss, and which web ports are open.</p>
+      <h3>Where to go next</h3>
+      <ul>
+        <li><a href="#dhcp">Run a DHCP server on your bench</a></li>
+        <li><a href="#tftp">Send firmware to a switch</a></li>
+        <li><a href="#syslog">Collect messages from a switch</a></li>
+        <li><a href="#capture">Capture a network problem</a></li>
+      </ul>
+    </article>
+    <article id="install" tabindex="-1">
+      <h2>Install and versions</h2>
+      <p class="lead">MaTools comes in two versions. They differ in how they make changes, and only the setup version has Internet Sharing. Pick one.</p>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th>Microsoft Store</th><th>Setup program or winget</th></tr></thead>
+        <tbody>
+          <tr><th>Changes that need an administrator</th><td>Windows asks each time</td><td>No prompt for administrators. A standard account is approved once.</td></tr>
+          <tr><th>Servers keep running</th><td>While MaTools is open, also with every widget closed</td><td>Also after you quit MaTools or sign out</td></tr>
+          <tr><th>Internet Sharing</th><td>No</td><td>Yes</td></tr>
+          <tr><th>Updates</th><td>By the Store</td><td>MaTools checks GitHub once a day and installs when you click</td></tr>
+          <tr><th>Installed for</th><td>You</td><td>Everyone on the PC</td></tr>
+          <tr><th>Settings are in</th><td><code>%LOCALAPPDATA%\MaTools\data</code></td><td><code>%ProgramData%\MaTools\data</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>Install</h3>
+      <ul>
+        <li><b>Microsoft Store:</b> open <a href="https://apps.microsoft.com/detail/9NJ2VX8MB3N8">MaTools in the Store</a> and press Install.</li>
+        <li><b>Setup program:</b> download <code>MaTools_&lt;version&gt;_x64-setup.exe</code> from the <a href="https://github.com/shaeif/MaTools/releases/latest">latest release</a> and run it. Windows may warn about an unknown publisher, because the program isn’t signed with a publisher certificate.</li>
+        <li><b>winget:</b> run <code>winget install shaeif.MaTools</code>. A new version can take a few days to appear there.</li>
+      </ul>
+      <p>For Packet Capture and most of Neighbor Discovery, also install <a href="https://npcap.com">Npcap</a>.</p>
+      <h3>Uninstall</h3>
+      <p>Go to Settings → Apps → MaTools. The setup version removes its service and every firewall rule it added. The Store version can leave rules named “MaTools – …” behind. Delete them on <a href="#routing">Routing</a>’s Firewall rules tab before you uninstall, or in Windows Firewall afterwards.</p>
+      <h3 id="install-faq">Questions</h3>
+      <details><summary>Can I have both versions?</summary><p>They install side by side, but only one can run at a time. Keep one to avoid confusion.</p></details>
+      <details><summary>I switched to the Store version. Are my settings gone?</summary><p>No. It reads the setup version’s settings until you save your own.</p></details>
+      <details><summary>Does it run on Windows 10 or on ARM?</summary><p>It is made for Windows 11 on x64. There is no ARM version of its own; ARM PCs run the x64 one through Windows’ emulation.</p></details>
+    </article>
+    <article id="using" tabindex="-1">
+      <h2>Using the widgets</h2>
+      <p class="lead">What works the same in every tool.</p>
+      <h3>How to</h3>
+      <ul>
+        <li><b>Bring widgets to the front, or hide them:</b> click the MaTools icon by the clock, or press <kbd>Ctrl+Alt+M</kbd>.</li>
+        <li><b>Keep one on top:</b> press its pin.</li>
+        <li><b>Change its size:</b> drag an edge or corner. Some tools also have small and medium sizes in the ⋯ menu.</li>
+        <li><b>Line widgets up:</b> drag one near another, or near the screen’s edge, and it snaps into place.</li>
+        <li><b>Switch between light and dark:</b> use Theme in the ⋯ menu. MaTools follows Windows unless you choose.</li>
+        <li><b>Open widgets when you sign in:</b> leave <b>Restore widgets at sign-in</b> on in the ⋯ menu.</li>
+        <li><b>Let others ping this PC:</b> use <b>Allow ping</b> in the Toolbox. Choose the network types and whether to include IPv6.</li>
+      </ul>
+      <h3>Good to know</h3>
+      <ul>
+        <li>A green dot on the icon by the clock means a server is running. Right-click the icon to see which.</li>
+        <li>Tools open as you left them, with the same tab, filters and text. Passwords and changes you hadn’t applied aren’t kept.</li>
+        <li>Closing a widget doesn’t stop a server. Turn the server off in its widget.</li>
+      </ul>
+    </article>
+    <article id="troubleshooting" tabindex="-1">
+      <h2>Troubleshooting</h2>
+      <p class="lead">Find the message you see, then try the steps in order.</p>
+      <h3>“Npcap is not installed”</h3>
+      <p>Packet Capture and most of Neighbor Discovery need it. Install <a href="https://npcap.com">Npcap</a>, then press <b>I installed it</b> in Packet Capture, or close and reopen the widget.</p>
+      <h3>“This Windows account can’t change the PC yet”</h3>
+      <p>You are using a standard account. Press <b>Approve…</b> and have an administrator sign in to the Windows prompt. That adds your account to Windows’ Network Configuration Operators group. On a company PC, the group may be managed for you: ask IT to add you.</p>
+      <h3>“Windows asked for permission and it was not given”</h3>
+      <p>Someone chose No in the Windows prompt, so nothing was changed. Try again and choose Yes.</p>
+      <h3>“Another program is using…” a port</h3>
+      <ol>
+        <li>Open <a href="#ports">Port Check</a> and its <b>Listening on this PC</b> tab.</li>
+        <li>Type the port number to see which program has it.</li>
+        <li>Close that program or stop its service, then turn the server on again.</li>
+      </ol>
+      <h3>A server runs, but devices can’t reach it</h3>
+      <ol>
+        <li>Check that you chose the adapter the device is connected to.</li>
+        <li>From the device, ping this PC. Turn on <b>Allow ping</b> in the Toolbox first.</li>
+        <li>Check that other security software on this PC isn’t blocking MaTools.</li>
+        <li>Use <a href="#capture">Packet Capture</a> to see whether the device’s requests arrive.</li>
+      </ol>
+      <h3>“MaTools Service is not running”</h3>
+      <p>Press <b>Start MaTools Service</b>. If it doesn’t start, run the setup program again. It keeps your settings.</p>
+      <h3>“…does not match this app”</h3>
+      <p>An update was only partly installed. Run the newest setup program again.</p>
+      <h3>Something else failed: read the log</h3>
+      <ol>
+        <li>Open the Toolbox, then <b>About MaTools</b>.</li>
+        <li>Open <b>MaTools log</b>. The last lines say what failed and why.</li>
+      </ol>
+      <p>Logs are kept for the newest 14 days, in <code>%ProgramData%\MaTools\logs</code> (the setup version’s service) and <code>%LOCALAPPDATA%\MaTools\logs</code> (the app).</p>
+      <h3>Get help</h3>
+      <p><a href="https://github.com/shaeif/MaTools/issues">Report a problem on GitHub</a> or email <a href="mailto:shaeifaj@gmail.com">shaeifaj@gmail.com</a>. Say which version you have (About MaTools shows it), what you did and what happened. Logs can hold addresses and device names from your network, so check them before you post them publicly.</p>
+    </article>
+    <article id="faq" tabindex="-1">
+      <h2>General questions</h2>
+      <p class="lead">Questions about MaTools as a whole. Each tool’s page has its own.</p>
+      <details><summary>Is MaTools free?</summary><p>Yes, also at work. It is open source under the <a href="https://github.com/shaeif/MaTools/blob/main/LICENSE">GPL-3.0</a>.</p></details>
+      <details><summary>Does it send anything home?</summary><p>No accounts, analytics or telemetry. The setup version asks GitHub once a day whether there is a newer version. Tools contact only what you point them at, and your public IP is looked up only when you click. See the <a href="https://github.com/shaeif/MaTools/blob/main/PRIVACY.md">privacy policy</a>.</p></details>
+      <details><summary>Why does it need an administrator?</summary><p>Windows requires one to change addresses, routes, the firewall or the hosts file. Tools that only look, such as IP Scanner and Ping, don’t.</p></details>
+      <details><summary>Do servers keep running when I close the widget?</summary><p>Yes. In the setup version they also run after you quit MaTools or sign out. In the Store version they stop when you quit.</p></details>
+      <details><summary>Do servers start again after a restart?</summary><p>No. After you restart the PC, turn on the ones you need. After an update from the setup program, servers that were running start again. The File Server, and Syslog’s saving, return only if the user who started them is signed in.</p></details>
+      <details><summary>Can I use it on a network that isn’t mine?</summary><p>Only with permission. Scanning, capturing, or running a DHCP server on someone else’s network can break rules or the network itself.</p></details>
+      <details><summary>Does it replace Wireshark or Nmap?</summary><p>For everyday checks, often. For rare protocols or deep security scans, use the specialised tool. Packet Capture saves ordinary .pcap files that Wireshark opens.</p></details>
+      <details><summary>Does it support IPv6?</summary><p>Partly. IP Scanner accepts IPv6 addresses, DNS Lookup asks for AAAA records and Packet Capture reads IPv6. Address settings, routes and the servers are IPv4 only.</p></details>
+      <details><summary>How do I back up my settings?</summary><p>Copy the data folder shown under <a href="#install">Install and versions</a>. If you set a File Server password, it is in there too, so keep the copy safe.</p></details>
+    </article>
+    <article id="ip-config" tabindex="-1">
+      <h2>IP Config</h2>
+      <p class="lead">See every network adapter live, switch between automatic (DHCP) and a fixed address, and save the settings you use often as presets.</p>
+      <p class="facts"><span>Reading works on any account; changes need an administrator</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/ip-config-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/ip-config.webp" alt="The IP Config widget on a made-up lab network" width="376" height="480" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="ip-config-how">How to</h3>
+      <h4>Set a fixed address</h4>
+      <ol>
+        <li>Pick the adapter at the top.</li>
+        <li>Choose <b>Static IP</b>.</li>
+        <li>Type the IP address and the mask, as <code>255.255.255.0</code> or <code>24</code>. Gateway and DNS are optional.</li>
+        <li>Press <b>Apply</b>, read the question, then <b>Confirm</b>. MaTools first checks whether another device already answers at that address and warns you if one does.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The line under the adapter shows the new address and a <b>Static</b> badge.</p>
+      <h4>Go back to automatic (DHCP)</h4>
+      <ol>
+        <li>Pick the adapter and choose <b>DHCP (automatic)</b>.</li>
+        <li>Press <b>Apply</b>, then <b>Confirm</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The badge changes to <b>DHCP</b>, and the address appears when the network’s DHCP server answers.</p>
+      <h4>Save a preset and use it again</h4>
+      <ol>
+        <li>Fill in the settings, for example the ones for your switch bench.</li>
+        <li>Next to Presets, press <b>+ Save</b> and give it a name of up to 40 characters.</li>
+        <li>Next time, pick the adapter, click the preset and confirm.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="ip-config-know">Good to know</h3>
+      <ul>
+        <li>When the IP Scanner has scanned the same subnet, IP Config offers an address where nothing answered.</li>
+        <li>A fixed address can be set with no cable plugged in.</li>
+        <li>In the setup version, everyone who uses the PC shares the presets.</li>
+        <li><b>Renew lease</b> asks the DHCP server again. It needs a link and an adapter on DHCP.</li>
+      </ul>
+      <h3 id="ip-config-limits">What it doesn’t do</h3>
+      <ul>
+        <li>IPv4 only. IPv6 settings aren’t shown or changed.</li>
+        <li>It doesn’t change the MAC address, link speed or VLAN of an adapter.</li>
+        <li>“Free” means nothing answered. A device that is switched off can still own the address.</li>
+      </ul>
+      <h3 id="ip-config-faq">Questions</h3>
+      <details><summary>Can I lose my connection by applying the wrong address?</summary><p>Yes. If you are connected to this PC remotely over that adapter, a wrong address cuts you off. Save your current settings as a preset first and make the change at the PC itself.</p></details>
+      <details><summary>Why does it say the address already answers?</summary><p>Another device on the network uses it. Two devices with one address both get unreliable connections, so pick another.</p></details>
+      <details><summary>Why is my address 169.254.x.x?</summary><p>Windows gives itself such an address when the adapter is on DHCP and no DHCP server answers. Check the cable and the VLAN, or set a fixed address.</p></details>
+    </article>
+    <article id="extra-ip" tabindex="-1">
+      <h2>Extra IPs</h2>
+      <p class="lead">Give one adapter several addresses at once, so you can reach devices on different subnets without changing your main address.</p>
+      <p class="facts"><span>Reading works on any account; changes need an administrator</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/extra-ip-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/extra-ip.webp" alt="The Extra IPs widget on a made-up lab network" width="424" height="500" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="extra-ip-how">How to</h3>
+      <h4>Reach a device on another subnet</h4>
+      <ol>
+        <li>Pick the interface. It needs a fixed main address: set one in <a href="#ip-config">IP Config</a> if it is on DHCP.</li>
+        <li>Under <b>Add IP</b>, type an unused address in the device’s subnet. For a switch at 192.168.1.1, that could be 192.168.1.250.</li>
+        <li>Type the mask or prefix, usually <code>24</code>, and press <b>Add</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The new address is listed as an extra address, and you can open the device from this PC.</p>
+      <h4>Clean up afterwards</h4>
+      <ol>
+        <li>Press the × next to an address, or <b>Remove all extra</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Only the main address is left.</p>
+      </div>
+      </div>
+      <h3 id="extra-ip-know">Good to know</h3>
+      <ul>
+        <li>Extra addresses stay after a restart, until you remove them.</li>
+      </ul>
+      <h3 id="extra-ip-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It doesn’t work on an adapter that gets its address from DHCP.</li>
+        <li>The main address is locked here. Change it in IP Config.</li>
+        <li>IPv4 only.</li>
+      </ul>
+      <h3 id="extra-ip-faq">Questions</h3>
+      <details><summary>Do I need a gateway for an extra address?</summary><p>No. An extra address reaches devices on its own subnet directly. To reach networks behind a router there, add a route in <a href="#routing">Routing</a>.</p></details>
+      <details><summary>It still can’t reach the device. Why?</summary><p>Check that both are on the same VLAN, that the address you added isn’t used by something else, and that the mask matches the device’s.</p></details>
+    </article>
+    <article id="subnet" tabindex="-1">
+      <h2>Subnet Calc</h2>
+      <p class="lead">Work out the network, broadcast, host range and mask of an address, and split a network into smaller ones.</p>
+      <p class="facts"><span>Works on any account</span><span>Works without a network</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/subnet-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/subnet.webp" alt="The Subnet Calc widget on a made-up lab network" width="424" height="580" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="subnet-how">How to</h3>
+      <h4>Look up a subnet</h4>
+      <ol>
+        <li>Type an address with a prefix or a mask, such as <code>192.168.50.10/24</code> or <code>10.0.0.1 255.255.0.0</code>.</li>
+        <li>Move the prefix slider to compare sizes.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Network, broadcast, first and last host, usable hosts, mask, wildcard and type are filled in as you type.</p>
+      <h4>Split a network</h4>
+      <ol>
+        <li>Type the network, for example <code>192.168.50.0/24</code>.</li>
+        <li>Pick a longer prefix under <b>Split into smaller subnets</b>, such as /26.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Each smaller subnet is listed with its host range.</p>
+      </div>
+      </div>
+      <h3 id="subnet-know">Good to know</h3>
+      <ul>
+        <li>The wildcard is the one Cisco access lists use.</li>
+      </ul>
+      <h3 id="subnet-limits">What it doesn’t do</h3>
+      <ul>
+        <li>IPv4 only.</li>
+        <li>It only calculates. It doesn’t check whether addresses are in use; <a href="#scanner">IP Scanner</a> does.</li>
+      </ul>
+      <h3 id="subnet-faq">Questions</h3>
+      <details><summary>Why are there two fewer hosts than addresses?</summary><p>The first address names the network and the last is its broadcast address, so devices can’t use them.</p></details>
+    </article>
+    <article id="routing" tabindex="-1">
+      <h2>Routing</h2>
+      <p class="lead">See this PC’s IPv4 routes and where each came from, change them, turn on forwarding between adapters, and manage Windows Firewall’s rules.</p>
+      <p class="facts"><span>Reading works on any account; changes need an administrator</span></p>
+      <div class="tool wide">
+      <picture class="shot">
+        <source srcset="assets/docs/routing-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/routing.webp" alt="The Routing widget on a made-up lab network" width="680" height="600" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="routing-how">How to</h3>
+      <h4>Add a route</h4>
+      <ol>
+        <li>On the <b>Routes</b> tab, press <b>Add route</b>.</li>
+        <li>Type the destination as a network, such as <code>10.20.0.0/16</code>, a single address, or <code>default</code>.</li>
+        <li>Type the gateway and pick the adapter. The gateway must be on one of that adapter’s networks. Leave it empty for on-link.</li>
+        <li>Tick <b>Keep after a restart</b> if it should be permanent, then press <b>Save</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The route is listed with the source <b>Added</b>, or <b>Until restart</b>.</p>
+      <h4>Route between two adapters</h4>
+      <ol>
+        <li>On the <b>Forwarding</b> tab, turn forwarding on for both adapters.</li>
+        <li>On the devices, use this PC as the gateway, or add a route to it.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> This PC passes traffic from one network to the other.</p>
+      <h4>Allow or block something in Windows Firewall</h4>
+      <ol>
+        <li>On the <b>Firewall rules</b> tab, search first in case a rule exists.</li>
+        <li>Press <b>Add rule</b>, name it, and choose inbound or outbound, allow or block, and the protocol.</li>
+        <li>Limit it with ports, addresses, a program or network types. An empty field means any.</li>
+        <li>Press <b>Save</b>.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="routing-know">Good to know</h3>
+      <ul>
+        <li>The metric shown is the route’s plus the adapter’s. The lowest wins.</li>
+        <li><b>Hide Windows’ own</b> leaves only the routes you added and those from DHCP.</li>
+      </ul>
+      <h3 id="routing-limits">What it doesn’t do</h3>
+      <ul>
+        <li>IPv4 routes only.</li>
+        <li>Forwarding isn’t address translation (NAT). The devices on each side need a route back; to share internet, use <a href="#sharing">Internet Sharing</a>.</li>
+        <li>Routes that Windows keeps itself can’t be edited.</li>
+        <li>Rules that came with Windows or an app can be switched on or off, but not edited or deleted.</li>
+      </ul>
+      <h3 id="routing-faq">Questions</h3>
+      <details><summary>What happens if I delete the default route?</summary><p>This PC may lose its internet connection, so MaTools asks first. A default route from DHCP comes back when the lease is renewed.</p></details>
+      <details><summary>Windows says it can’t use my route. Why?</summary><p>The destination has to be the network’s first address. Use 192.168.50.0/24, not 192.168.50.10/24.</p></details>
+      <details><summary>What are the rules “kept for servers that are stopped”?</summary><p>You see them in the Microsoft Store version. They save a Windows prompt at the next start and let nothing in while the server is stopped. <b>Remove them</b> deletes them all.</p></details>
+    </article>
+    <article id="sharing" tabindex="-1">
+      <h2>Internet Sharing</h2>
+      <p class="lead">Share one adapter’s internet connection with devices on another, for example Wi-Fi to a switch on the Ethernet port.</p>
+      <p class="facts"><span>Needs an administrator</span><span>Setup version only</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/sharing-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/sharing.webp" alt="The Internet Sharing widget on a made-up lab network" width="424" height="500" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="sharing-how">How to</h3>
+      <h4>Share Wi-Fi with a wired device</h4>
+      <ol>
+        <li>Under <b>Share internet from</b>, pick the adapter that has internet.</li>
+        <li>Under <b>To devices on</b>, pick the adapter the devices are plugged into.</li>
+        <li>Read the note about the address Windows will use, then press <b>Turn on</b>.</li>
+        <li>Leave the devices on DHCP.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The widget says <b>Sharing</b> and counts the devices online.</p>
+      </div>
+      </div>
+      <h3 id="sharing-know">Good to know</h3>
+      <ul>
+        <li>This uses Windows’ own Internet Connection Sharing. If the adapter has a fixed address, MaTools keeps it, as a /24. Otherwise Windows uses 192.168.137.1.</li>
+        <li>If MaTools’ DHCP Server was serving that adapter, it pauses and comes back when you turn sharing off.</li>
+        <li>Turning sharing off gives the adapter its earlier settings back.</li>
+      </ul>
+      <h3 id="sharing-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It isn’t in the Microsoft Store version.</li>
+        <li>Windows runs its own DHCP while sharing, so your DHCP pool and options don’t apply.</li>
+      </ul>
+      <h3 id="sharing-faq">Questions</h3>
+      <details><summary>Is it safe to turn on in an office?</summary><p>Only towards devices you mean to serve. Windows hands out addresses on that adapter, so don’t plug it into a network that already has a DHCP server.</p></details>
+      <details><summary>Devices get an address but no internet. Why?</summary><p>Check that this PC itself has internet on the adapter you share from, and that the two adapters aren’t on the same subnet.</p></details>
+    </article>
+    <article id="hosts" tabindex="-1">
+      <h2>Hosts File</h2>
+      <p class="lead">Point names at addresses on this PC only, with a backup made every time you save.</p>
+      <p class="facts"><span>Reading works on any account; changes need an administrator</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/hosts-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/hosts.webp" alt="The Hosts File widget on a made-up lab network" width="424" height="540" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="hosts-how">How to</h3>
+      <h4>Point a name at an address</h4>
+      <ol>
+        <li>Type the IP address and the host name at the bottom, then press <b>Add</b>.</li>
+        <li>Leave <b>Flush DNS after saving</b> on, so Windows forgets the old answer.</li>
+        <li>Press <b>Save</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> “Backup saved: hosts.bak” appears, and the name now leads to that address on this PC.</p>
+      <h4>Switch an entry off for a while</h4>
+      <ol>
+        <li>Clear its tick and press <b>Save</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The line stays in the file, but Windows ignores it.</p>
+      </div>
+      </div>
+      <h3 id="hosts-know">Good to know</h3>
+      <ul>
+        <li>Only the lines you change are rewritten. Comments and everything else stay.</li>
+        <li><code>hosts.bak</code> is next to the hosts file, in <code>C:\Windows\System32\drivers\etc</code>. Each save replaces it.</li>
+      </ul>
+      <h3 id="hosts-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It affects this PC only, not other devices.</li>
+        <li>No wildcards: each name needs its own entry.</li>
+        <li>No ports. An entry maps a name to an address, never to an address and port.</li>
+      </ul>
+      <h3 id="hosts-faq">Questions</h3>
+      <details><summary>My browser still opens the old address. Why?</summary><p>Browsers keep their own DNS cache, and secure DNS in a browser can bypass Windows. Close the browser completely and try again.</p></details>
+      <details><summary>Why does DNS Lookup show something else?</summary><p>DNS Lookup asks DNS servers directly, and they don’t know your hosts file. Use <a href="#ping">Ping</a> to see which address this PC uses.</p></details>
+      <details><summary>It says the file changed on disk.</summary><p>Another program edited it after MaTools read it. Press <b>Revert</b> to read it again, then make your change.</p></details>
+    </article>
+    <article id="dhcp" tabindex="-1">
+      <h2>DHCP Server</h2>
+      <p class="lead">Hand out addresses to devices on one adapter, with options, leases and reservations. Good for a bench, a lab or an isolated switch.</p>
+      <p class="facts"><span>Needs an administrator</span><span>UDP 67</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/dhcp-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/dhcp.webp" alt="The DHCP Server widget on a made-up lab network" width="376" height="612" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="dhcp-how">How to</h3>
+      <h4>Run a DHCP server on your bench</h4>
+      <ol>
+        <li>Give the adapter a fixed address in <a href="#ip-config">IP Config</a>, such as 192.168.50.1/24.</li>
+        <li>In DHCP Server, pick that adapter under <b>Serve on interface</b>.</li>
+        <li>Fill in <b>Pool start</b> and <b>Pool end</b> in the same subnet, such as 192.168.50.100 to 192.168.50.150.</li>
+        <li>Add the router and DNS servers if the devices need them, then press <b>Save</b>.</li>
+        <li>Turn the server on. MaTools listens for another DHCP server for about two seconds first.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> “Serving 192.168.50.100 – 150” appears, and devices show up on the <b>Leases</b> tab.</p>
+      <h4>Always give a device the same address</h4>
+      <ol>
+        <li>Open the <b>Leases</b> tab when the device has an address.</li>
+        <li>Click the reserve button next to it.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The device gets that address every time, and no other device does.</p>
+      <h4>Point phones or switches at a boot server</h4>
+      <ol>
+        <li>Open the <b>Options</b> tab.</li>
+        <li>Pick the option: 66 for the TFTP server name, 67 for the boot file name or 150 for TFTP server addresses.</li>
+        <li>Type the value, press <b>Add</b>, then <b>Save</b>.</li>
+        <li>Start the <a href="#tftp">File Server</a> with TFTP to serve the files.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="dhcp-know">Good to know</h3>
+      <ul>
+        <li>Lease time is typed like <code>30m</code>, <code>8h</code> or <code>1d</code>.</li>
+        <li>Leases and reservations are kept when you stop the server or restart the PC.</li>
+        <li><b>Only serve reserved devices</b> ignores every other device.</li>
+        <li><b>Authoritative</b> refuses wrong or unknown requests, so a device arriving from another network asks again sooner.</li>
+      </ul>
+      <h3 id="dhcp-limits">What it doesn’t do</h3>
+      <ul>
+        <li>One adapter and one pool at a time.</li>
+        <li>IPv4 only.</li>
+        <li>Don’t run it on a network that already has a DHCP server. Two servers hand out clashing addresses.</li>
+        <li>The adapter itself must have a fixed address.</li>
+      </ul>
+      <h3 id="dhcp-faq">Questions</h3>
+      <details><summary>What does “Another DHCP server answers” mean?</summary><p>A router or server on that network already hands out addresses, so MaTools didn’t start. Unplug the other network, or use <b>Start anyway</b> only if you know why both should run.</p></details>
+      <details><summary>A device doesn’t get an address. What should I check?</summary><p>Check that the switch port is in the right VLAN, that the pool has free addresses, and that <b>Only serve reserved devices</b> is off. <a href="#capture">Packet Capture</a> with the DHCP filter shows whether its requests arrive.</p></details>
+      <details><summary>Does it keep serving when I close the widget?</summary><p>Yes. In the Store version, it stops when you quit MaTools.</p></details>
+    </article>
+    <article id="tftp" tabindex="-1">
+      <h2>File Server</h2>
+      <p class="lead">Serve and receive configs and firmware from a folder you choose, over TFTP, FTP, SFTP or HTTP.</p>
+      <p class="facts"><span>Needs an administrator</span><span>TFTP: UDP 69</span><span>FTP: TCP 21</span><span>SFTP: TCP 22</span><span>HTTP: TCP 80</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/tftp-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/tftp.webp" alt="The File Server widget on a made-up lab network" width="376" height="700" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="tftp-how">How to</h3>
+      <h4>Send firmware to a switch</h4>
+      <ol>
+        <li>Put the file in a folder, such as <code>C:\TFTP</code>.</li>
+        <li>Pick the interface the switch can reach, and choose the protocol. HTTP or SFTP suits large images; TFTP is slow for them.</li>
+        <li>Choose the root folder and turn the server on.</li>
+        <li>On the switch, start the copy. On a Cisco switch: <code>copy http://192.168.50.1/image.bin flash:</code> or <code>copy tftp: flash:</code></li>
+      </ol>
+      <p class="result"><b>You should see:</b> The file appears under <b>Transfers</b> with its progress, then <b>Done</b> and its size.</p>
+      <h4>Back up a device’s config to this PC</h4>
+      <ol>
+        <li>Tick <b>Allow uploads</b>.</li>
+        <li>On the device, copy its config to this PC, for example <code>copy running-config tftp:</code></li>
+        <li>Untick <b>Allow uploads</b> when you are finished.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The config is in the root folder.</p>
+      <h4>Get a file with a browser or curl</h4>
+      <ol>
+        <li>Choose <b>HTTP</b> and turn the server on.</li>
+        <li>Open the address shown under the status, such as <code>http://192.168.50.1/</code>.</li>
+        <li>To send a file with uploads allowed, use the page’s <b>Upload</b> button or <code>curl -T backup.cfg http://192.168.50.1/</code></li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="tftp-know">Good to know</h3>
+      <ul>
+        <li>Clients can’t leave the root folder.</li>
+        <li>For FTP, SFTP and HTTP, you can set a user name and password. Left blank, anyone can sign in.</li>
+        <li>SFTP shows its key fingerprint. Compare it with what the client shows the first time.</li>
+        <li>FTP uses TCP 50000–50099 for passive transfers. MaTools opens them, but a firewall between the two needs them too.</li>
+      </ul>
+      <h3 id="tftp-limits">What it doesn’t do</h3>
+      <ul>
+        <li>One protocol, one folder and one interface at a time.</li>
+        <li>TFTP has no sign-in at all. FTP and HTTP send the password and files unencrypted. Use SFTP when that matters.</li>
+        <li>No HTTPS or FTPS.</li>
+        <li>Uploads can’t replace existing files unless you tick <b>Allow replacing and deleting files</b>.</li>
+        <li>Folders in Windows, Program Files and ProgramData are refused.</li>
+      </ul>
+      <h3 id="tftp-faq">Questions</h3>
+      <details><summary>It says another program is using the port.</summary><p>Something else is already serving on it. For TCP 80 that is often IIS, and for TCP 22 Windows’ OpenSSH server. Stop it, or choose another protocol. <a href="#ports">Port Check</a> names the program under <b>Listening on this PC</b>.</p></details>
+      <details><summary>The device times out. What should I check?</summary><p>Ping this PC’s address from the device, check that you chose the right interface, and type the file name exactly. TFTP also needs any firewall in between to let replies through on new UDP ports.</p></details>
+      <details><summary>Why can’t it open a file I can see?</summary><p>The server reads files with the rights of the Windows user who started it. Check that this user can open the file.</p></details>
+    </article>
+    <article id="syslog" tabindex="-1">
+      <h2>Syslog</h2>
+      <p class="lead">Receive log messages from switches, routers and firewalls, then filter, search and save them.</p>
+      <p class="facts"><span>Needs an administrator</span><span>UDP 514</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/syslog-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/syslog.webp" alt="The Syslog widget on a made-up lab network" width="376" height="612" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="syslog-how">How to</h3>
+      <h4>Collect messages from a switch</h4>
+      <ol>
+        <li>Pick the adapter to listen on and turn the receiver on.</li>
+        <li>On the device, set this PC as the log server. On a Cisco switch: <code>logging host 192.168.50.1</code></li>
+        <li>Cause a message, for example by unplugging a spare port.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The message appears with its time, device and severity.</p>
+      <h4>Find the message you need</h4>
+      <ol>
+        <li>Click the severities to show or hide errors, warnings, info and debug.</li>
+        <li>Pick one device, or type in the search box.</li>
+        <li>Press <b>Pause</b> to stop the list moving. New messages are still collected.</li>
+      </ol>
+      <h4>Save messages to files</h4>
+      <ol>
+        <li>Turn on <b>Save to file</b> and choose a folder.</li>
+        <li>Choose when to start a new file: every day, every hour, at 10 MB or never.</li>
+        <li>Choose how long to keep files.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> <b>Now writing</b> shows the current file, such as <code>syslog-2026-12-30.log</code>.</p>
+      </div>
+      </div>
+      <h3 id="syslog-know">Good to know</h3>
+      <ul>
+        <li>The newest 5,000 messages are kept in memory. Turn on saving if you need more.</li>
+        <li>Old files are deleted only if MaTools wrote them.</li>
+      </ul>
+      <h3 id="syslog-limits">What it doesn’t do</h3>
+      <ul>
+        <li>UDP only: no TCP or encrypted (TLS) syslog.</li>
+        <li>The port is always 514.</li>
+        <li>Saving into Windows, Program Files or ProgramData is refused.</li>
+      </ul>
+      <h3 id="syslog-faq">Questions</h3>
+      <details><summary>No messages arrive. What should I check?</summary><p>Check that the device sends to this PC’s address on UDP 514 and that its log level isn’t too strict, for example <code>logging trap informational</code> on Cisco. Then use <a href="#capture">Packet Capture</a> to see whether anything arrives.</p></details>
+      <details><summary>Are messages kept while the widget is closed?</summary><p>Yes, as long as the receiver is on.</p></details>
+      <details><summary>Another program is using UDP 514.</summary><p>Another syslog program is running. Close it, then turn the receiver on again.</p></details>
+    </article>
+    <article id="scanner" tabindex="-1">
+      <h2>IP Scanner</h2>
+      <p class="lead">Find the devices in a range, with name, MAC, vendor and open ports, and open them with one click.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/scanner-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/scanner.webp" alt="The IP Scanner widget on a made-up lab network" width="376" height="612" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="scanner-how">How to</h3>
+      <h4>Find every device on your network</h4>
+      <ol>
+        <li>Pick your subnet under <b>This subnet</b>, or type a range such as <code>192.168.1.0/24</code> or <code>10.0.0.1-50</code>.</li>
+        <li>Press <b>Scan</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Devices appear as they answer, with the total at the end.</p>
+      <h4>Open or use a device you found</h4>
+      <ol>
+        <li>Click the device in the list.</li>
+        <li>Choose <b>Browser</b>, <b>SSH</b>, <b>RDP</b>, <b>Ping</b>, <b>Wake</b>, <b>Reserve in DHCP</b> or <b>Copy IP and MAC</b>.</li>
+      </ol>
+      <h4>Save the list</h4>
+      <ol>
+        <li>Press <b>Export CSV</b> and choose where to save it.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The file opens in Excel.</p>
+      </div>
+      </div>
+      <h3 id="scanner-know">Good to know</h3>
+      <ul>
+        <li>Devices that block ping are still found if one of the ports you list is open. They are marked <b>TCP</b>.</li>
+        <li>It warns about an IP conflict when two MAC addresses answer for one address.</li>
+        <li><b>At once</b> sets how many addresses are checked together, from 1 to 1,024. Lower it on slow or sensitive networks.</li>
+      </ul>
+      <h3 id="scanner-limits">What it doesn’t do</h3>
+      <ul>
+        <li>MAC and vendor are only known for devices on your own subnet, because routers hide them.</li>
+        <li>A device that blocks ping and has none of the listed ports open isn’t found.</li>
+        <li>One scan at a time.</li>
+        <li>Only the first 4,096 addresses without an answer are listed.</li>
+      </ul>
+      <h3 id="scanner-faq">Questions</h3>
+      <details><summary>Am I allowed to scan any network?</summary><p>Scan only networks you are responsible for or have permission to test. Security systems can report a scan.</p></details>
+      <details><summary>Why is the vendor unknown?</summary><p>Many phones and laptops use a random MAC address on Wi-Fi, which belongs to no vendor.</p></details>
+      <details><summary>Why does a device I know is there not show?</summary><p>It may be asleep, in another VLAN or blocking everything. Add a port you know it uses to <b>Ports</b> and scan again.</p></details>
+    </article>
+    <article id="ping" tabindex="-1">
+      <h2>Ping & Traceroute</h2>
+      <p class="lead">Ping several devices continuously with loss and average, and trace the route to a host hop by hop.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/ping-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/ping.webp" alt="The Ping & Traceroute widget on a made-up lab network" width="424" height="560" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="ping-how">How to</h3>
+      <h4>Watch a connection while you work</h4>
+      <ol>
+        <li>On the <b>Ping</b> tab, type an address or host name.</li>
+        <li>Choose how often to ping, then press <b>Add</b>. Add as many targets as you need.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Each target shows a trend, its average time and its loss. A dot turns red when a target stops answering.</p>
+      <h4>See where a connection breaks</h4>
+      <ol>
+        <li>Open the <b>Traceroute</b> tab and type the target.</li>
+        <li>Choose the most hops to try and press <b>Trace</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Each router on the way is listed with its time. The last one that answers is a good place to start looking.</p>
+      <h4>Put the results in a ticket</h4>
+      <ol>
+        <li>Press <b>Copy results</b>, or <b>Copy</b> on the Traceroute tab, and paste.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="ping-know">Good to know</h3>
+      <ul>
+        <li>The small widget keeps one target in view on your desktop.</li>
+        <li>Targets come back stopped after a restart, so nothing is pinged until you press start.</li>
+      </ul>
+      <h3 id="ping-limits">What it doesn’t do</h3>
+      <ul>
+        <li>Many firewalls block ping. No reply doesn’t prove a device is down; try <a href="#ports">Port Check</a> too.</li>
+        <li>One trace at a time, up to 64 hops.</li>
+      </ul>
+      <h3 id="ping-faq">Questions</h3>
+      <details><summary>A hop shows “no reply” but later ones answer. Is it broken?</summary><p>No. Many routers don’t answer traceroute but still pass traffic on.</p></details>
+      <details><summary>How do I let others ping this PC?</summary><p>Turn on <b>Allow ping</b> at the bottom of the Toolbox and choose the network types.</p></details>
+      <details><summary>How much loss is a problem?</summary><p>On a wired local network, expect none. On Wi-Fi an occasional lost ping is normal. Steady loss is worth investigating.</p></details>
+    </article>
+    <article id="ports" tabindex="-1">
+      <h2>Port Check</h2>
+      <p class="lead">Test whether TCP or UDP ports on a device are open, and see what this PC is listening on.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/ports-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/ports.webp" alt="The Port Check widget on a made-up lab network" width="424" height="560" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="ports-how">How to</h3>
+      <h4>Check a port on a device</h4>
+      <ol>
+        <li>Type the host and the ports, such as <code>80, 443, 8000-8010</code>, or click a common group.</li>
+        <li>Choose TCP or UDP and press <b>Check</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Each port shows Open, Closed or Filtered. Open web ports also show the page’s title.</p>
+      <h4>Find the program using a port on this PC</h4>
+      <ol>
+        <li>Open the <b>Listening on this PC</b> tab.</li>
+        <li>Type the port number in the filter.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The program and its services are named.</p>
+      </div>
+      </div>
+      <h3 id="ports-know">Good to know</h3>
+      <ul>
+        <li><b>Open</b>: something answered. <b>Closed</b>: the device answered, but nothing listens there. <b>Filtered</b>: no reply in 2 seconds, usually a firewall.</li>
+      </ul>
+      <h3 id="ports-limits">What it doesn’t do</h3>
+      <ul>
+        <li>Up to 1,024 ports at a time.</li>
+        <li>For UDP, silence can mean open or filtered. UDP has no connection to confirm.</li>
+        <li>It tests from this PC. A port can be open here and blocked from elsewhere.</li>
+      </ul>
+      <h3 id="ports-faq">Questions</h3>
+      <details><summary>Can I check whether my port is open from the internet?</summary><p>No. It checks from where this PC is. Test from a connection outside your network, such as a phone on mobile data.</p></details>
+      <details><summary>A port is closed but the service is running. Why?</summary><p>The service may listen only on 127.0.0.1 or on another port. On that PC, look under <b>Listening on this PC</b>.</p></details>
+    </article>
+    <article id="dns" tabindex="-1">
+      <h2>DNS Lookup</h2>
+      <p class="lead">Ask several DNS servers the same question at once and spot different answers.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/dns-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/dns.webp" alt="The DNS Lookup widget on a made-up lab network" width="424" height="540" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="dns-how">How to</h3>
+      <h4>Compare your DNS with public DNS</h4>
+      <ol>
+        <li>Type the name and pick the record type, such as A, MX or TXT.</li>
+        <li>Choose who to ask: <b>System</b> is the DNS server this PC uses. <b>+ Server</b> adds your own.</li>
+        <li>Press <b>Look up</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> Each server’s answer and time are listed, and those that disagree are marked <b>Differs</b>.</p>
+      <h4>Find the name of an address</h4>
+      <ol>
+        <li>Type the IP address and choose <b>PTR</b>.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="dns-know">Good to know</h3>
+      <ul>
+        <li>Record types: A, AAAA, MX, TXT, CNAME, NS, PTR and SOA.</li>
+        <li><b>NXDOMAIN</b> means the name doesn’t exist. <b>SERVFAIL</b> means the server couldn’t work out an answer.</li>
+      </ul>
+      <h3 id="dns-limits">What it doesn’t do</h3>
+      <ul>
+        <li>Up to 8 servers at once, each with 3 seconds to answer.</li>
+        <li>It asks over ordinary DNS, not DNS over HTTPS or TLS.</li>
+        <li>The hosts file isn’t looked at.</li>
+      </ul>
+      <h3 id="dns-faq">Questions</h3>
+      <details><summary>Why do the answers differ?</summary><p>Often this is normal. Internal names exist only on your own DNS, and big websites give different addresses by region. After a change, old answers also last until their time to live runs out.</p></details>
+      <details><summary>Are my lookups private?</summary><p>The name goes to every server you choose. Turn off the public ones if you don’t want to send them an internal name.</p></details>
+    </article>
+    <article id="neighbors" tabindex="-1">
+      <h2>Neighbor Discovery</h2>
+      <p class="lead">See which switch and port this PC is plugged into, with VLANs, PoE and more. The Toolbox shows it as Neighbors CDP/LLDP.</p>
+      <p class="facts"><span>Works on any account</span><span>Needs Npcap (not for MNDP)</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/neighbors-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/neighbors.webp" alt="The Neighbor Discovery widget on a made-up lab network" width="424" height="700" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="neighbors-how">How to</h3>
+      <h4>Find your switch port</h4>
+      <ol>
+        <li>Install <a href="https://npcap.com">Npcap</a> if the widget says it is missing.</li>
+        <li>Pick the wired adapter and turn listening on.</li>
+        <li>Wait up to a minute. Switches announce themselves every 30 to 60 seconds.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The switch’s name and port appear, with its management address, native and voice VLAN, model and more.</p>
+      <h4>Document a wall socket</h4>
+      <ol>
+        <li>Plug in, wait for the switch, then press <b>Copy summary</b>.</li>
+        <li>Paste it into your notes, or use <b>Export</b> for a CSV file.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="neighbors-know">Good to know</h3>
+      <ul>
+        <li>It hears LLDP, CDP, EDP, FDP, SONMP and MNDP. Turn on the ones your switches use.</li>
+        <li><b>Announce this PC</b> sends LLDP, so the switch lists this PC on its port. It is off by default.</li>
+      </ul>
+      <h3 id="neighbors-limits">What it doesn’t do</h3>
+      <ul>
+        <li>The switch has to send announcements. Many unmanaged switches don’t, and some managed ones have it turned off.</li>
+        <li>You see what the switch chooses to send, so some fields can be missing.</li>
+        <li>Wi-Fi doesn’t normally carry these announcements. Use a cable.</li>
+      </ul>
+      <h3 id="neighbors-faq">Questions</h3>
+      <details><summary>Nothing appears after a minute. Why?</summary><p>Check that LLDP or CDP is on for that port (<code>lldp run</code> or <code>cdp run</code> on Cisco), that you picked the right adapter, and that a phone, dock or small switch isn’t in between.</p></details>
+      <details><summary>Why isn’t Npcap included?</summary><p>Its free licence doesn’t allow other programs to bundle it. You install it once from its own website.</p></details>
+      <details><summary>I see a phone instead of the switch. Is that right?</summary><p>Yes, if this PC is plugged into the phone. Connect straight to the wall socket to see the switch.</p></details>
+    </article>
+    <article id="wifi" tabindex="-1">
+      <h2>Wi-Fi</h2>
+      <p class="lead">See your connection and the networks nearby, with signal, channel and a hint when a channel is crowded.</p>
+      <p class="facts"><span>Reading works on any account; changes need an administrator</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/wifi-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/wifi.webp" alt="The Wi-Fi widget on a made-up lab network" width="424" height="560" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="wifi-how">How to</h3>
+      <h4>Choose a clearer 2.4 GHz channel</h4>
+      <ol>
+        <li>Open the widget near the access point and press the rescan button.</li>
+        <li>Read the hint at the bottom. It appears when three or more networks share a channel.</li>
+        <li>Change the channel on your access point.</li>
+      </ol>
+      <h4>Show the saved password</h4>
+      <ol>
+        <li>Connect to the network, then press <b>Show saved password</b>.</li>
+        <li>Press <b>Copy</b> to use it on another device.</li>
+      </ol>
+      </div>
+      </div>
+      <h3 id="wifi-know">Good to know</h3>
+      <ul>
+        <li>The Store version asks to use your location the first time. Windows requires it, because nearby networks show where you are. MaTools doesn’t work out or send your location.</li>
+      </ul>
+      <h3 id="wifi-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It isn’t a site survey tool: there are no heat maps, noise levels or roaming tests.</li>
+        <li>The crowded hint covers 2.4 GHz only.</li>
+        <li>It reads the first Wi-Fi adapter.</li>
+        <li>You can only see the password of the network you are connected to.</li>
+      </ul>
+      <h3 id="wifi-faq">Questions</h3>
+      <details><summary>Why don’t I see 5 or 6 GHz networks?</summary><p>This PC’s Wi-Fi adapter has to support that band, and those signals don’t reach as far.</p></details>
+      <details><summary>Which 2.4 GHz channel should I use?</summary><p>1, 6 or 11, because they don’t overlap. Take the one with the fewest strong networks.</p></details>
+      <details><summary>The widget says to allow location.</summary><p>Press <b>Open location settings</b>, turn location on for MaTools and rescan.</p></details>
+    </article>
+    <article id="wol" tabindex="-1">
+      <h2>Wake-on-LAN</h2>
+      <p class="lead">Wake a sleeping or switched-off PC by sending it a magic packet.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/wol-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/wol.webp" alt="The Wake-on-LAN widget on a made-up lab network" width="424" height="500" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="wol-how">How to</h3>
+      <h4>Save a PC and wake it</h4>
+      <ol>
+        <li>On the target PC, turn on Wake-on-LAN in its firmware (BIOS) and in its network adapter’s settings.</li>
+        <li>In MaTools, type a name and its MAC address. The <a href="#scanner">IP Scanner</a> shows the MAC while the PC is on.</li>
+        <li>Keep the suggested <b>Send to</b> address, the broadcast address of your network, and press <b>Save</b>.</li>
+        <li>Press <b>Wake</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> “Magic packet sent” appears. The PC needs a moment to start.</p>
+      </div>
+      </div>
+      <h3 id="wol-know">Good to know</h3>
+      <ul>
+        <li>Port 9 is usual; some devices use 7.</li>
+      </ul>
+      <h3 id="wol-limits">What it doesn’t do</h3>
+      <ul>
+        <li>“Sent” doesn’t mean the PC woke up. Wake-on-LAN has no reply, so check with <a href="#ping">Ping</a>.</li>
+        <li>It normally works only within the same network, because routers don’t pass broadcasts on.</li>
+        <li>Most PCs wake only over a cable.</li>
+      </ul>
+      <h3 id="wol-faq">Questions</h3>
+      <details><summary>The PC doesn’t wake. What should I check?</summary><p>Check the firmware setting first, then the adapter’s power settings in Windows. Fast startup in Windows can also prevent waking after a shutdown; try from sleep first.</p></details>
+      <details><summary>Can I wake a PC in another VLAN?</summary><p>Only if the router is set up to pass directed broadcasts on. Then type that network’s broadcast address in <b>Send to</b>.</p></details>
+    </article>
+    <article id="traffic" tabindex="-1">
+      <h2>Traffic</h2>
+      <p class="lead">Watch live download and upload per adapter, today’s totals and your public IP.</p>
+      <p class="facts"><span>Works on any account</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/traffic-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/traffic.webp" alt="The Traffic widget on a made-up lab network" width="424" height="500" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="traffic-how">How to</h3>
+      <h4>See whether something is using the connection</h4>
+      <ol>
+        <li>Pick the adapter.</li>
+        <li>Watch the graph, which covers the last 60 seconds.</li>
+      </ol>
+      <h4>Find your public IP</h4>
+      <ol>
+        <li>Press <b>Show public IP</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> It is shown and can be copied.</p>
+      </div>
+      </div>
+      <h3 id="traffic-know">Good to know</h3>
+      <ul>
+        <li>The small widget keeps the current speed on your desktop.</li>
+        <li>Totals start again at midnight.</li>
+      </ul>
+      <h3 id="traffic-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It shows the traffic that is happening, not how fast the line could go. Use <a href="#speed-test">Speed Test</a> for that.</li>
+        <li>It counts per adapter, not per program.</li>
+        <li>It shows this PC’s traffic only, not the whole network’s.</li>
+      </ul>
+      <h3 id="traffic-faq">Questions</h3>
+      <details><summary>Who is asked for my public IP?</summary><p>OpenDNS, or Google’s DNS if OpenDNS doesn’t answer. It happens only when you press the button.</p></details>
+      <details><summary>Why does it say Mbps when my download shows MB/s?</summary><p>One byte is eight bits, so 80 Mbps is about 10 MB/s.</p></details>
+    </article>
+    <article id="speed-test" tabindex="-1">
+      <h2>Speed Test</h2>
+      <p class="lead">Measure the real speed between two devices with iperf3, as the client or the server.</p>
+      <p class="facts"><span>Testing works on any account; being the server needs an administrator</span><span>TCP and UDP 5201</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/speed-test-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/speed-test.webp" alt="The Speed Test widget on a made-up lab network" width="424" height="560" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="speed-test-how">How to</h3>
+      <h4>Test the speed between two PCs</h4>
+      <ol>
+        <li>On the first PC, open the <b>Be the server</b> tab and start the server.</li>
+        <li>On the second, open <b>Test to a server</b>, type the first PC’s address and press <b>Run</b>. Any iperf3 works: <code>iperf3 -c 192.168.50.10</code></li>
+        <li>Turn on <b>Reverse</b> and run it again to test the other direction.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> You get the average, a bar for each second and, for TCP, how much was sent again.</p>
+      </div>
+      </div>
+      <h3 id="speed-test-know">Good to know</h3>
+      <ul>
+        <li>A 1 Gbit/s link gives about 940 Mbit/s at best, because headers take a share.</li>
+        <li>More streams can help on fast or distant links.</li>
+      </ul>
+      <h3 id="speed-test-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It isn’t an internet speed test. It needs an iperf3 server at the other end.</li>
+        <li>It fills the link while it runs. UDP tests send as fast as they can, so avoid busy production networks.</li>
+        <li>The server accepts anyone who can reach it while it is on.</li>
+      </ul>
+      <h3 id="speed-test-faq">Questions</h3>
+      <details><summary>My gigabit link shows about 95 Mbit/s. Why?</summary><p>The link probably runs at 100 Mbit/s. Check the speed in IP Config, then the cable: a damaged pair often causes this.</p></details>
+      <details><summary>The test can’t connect. What should I check?</summary><p>Check that the server is running, that both use the same port and that no firewall blocks it. <a href="#ports">Port Check</a> on TCP 5201 tells you quickly.</p></details>
+      <details><summary>Does it work with iperf2?</summary><p>No. iperf2 and iperf3 can’t talk to each other.</p></details>
+    </article>
+    <article id="capture" tabindex="-1">
+      <h2>Packet Capture</h2>
+      <p class="lead">Record the traffic on an interface, then study packets, whole conversations, TCP problems and statistics.</p>
+      <p class="facts"><span>Needs an administrator</span><span>Needs Npcap to capture, not to open files</span></p>
+      <div class="tool wide">
+      <picture class="shot">
+        <source srcset="assets/docs/capture-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/capture.webp" alt="The Packet Capture widget on a made-up lab network" width="860" height="660" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="capture-how">How to</h3>
+      <h4>Capture a problem</h4>
+      <ol>
+        <li>Install <a href="https://npcap.com">Npcap</a> if the widget says it is missing.</li>
+        <li>Pick the interface. To record less, type a capture filter such as <code>host 10.0.0.1 and port 53</code>, or pick one under <b>Common…</b></li>
+        <li>Press <b>Start</b>, make the problem happen, then press <b>Stop</b>.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The packets are listed, and a <code>.pcap</code> file is in the folder shown under <b>Options</b>.</p>
+      <h4>Find what went wrong</h4>
+      <ol>
+        <li>Pick <b>TCP problems</b> from the common display filters, or type one such as <code>ip.addr == 10.0.0.1 &amp;&amp; dns</code>.</li>
+        <li>Click a packet, then <b>Follow conversation</b> to read both sides.</li>
+        <li>Open <b>Statistics</b> to see what stands out and who talks most.</li>
+      </ol>
+      <h4>Share only what matters</h4>
+      <ol>
+        <li>Filter the list, then press <b>Save shown as .pcap…</b> or <b>Export CSV…</b></li>
+      </ol>
+      <p class="result"><b>You should see:</b> Wireshark and other programs open the <code>.pcap</code> file.</p>
+      </div>
+      </div>
+      <h3 id="capture-know">Good to know</h3>
+      <ul>
+        <li>A <b>capture</b> filter decides what is recorded, in tcpdump’s language. A <b>display</b> filter decides what you see, with Wireshark’s names.</li>
+        <li>It stops at 100 MB unless you change that under <b>Options</b>.</li>
+        <li>The widget holds the newest 100,000 packets, or 128 MB. The saved file has them all.</li>
+      </ul>
+      <h3 id="capture-limits">What it doesn’t do</h3>
+      <ul>
+        <li>It can’t read encrypted traffic such as HTTPS. You see who talks to whom and how much.</li>
+        <li>A switch sends you only your own traffic and broadcasts. To see another device’s traffic, set up a mirror (SPAN) port.</li>
+        <li>It knows the everyday protocols, not the thousands Wireshark knows.</li>
+      </ul>
+      <h3 id="capture-faq">Questions</h3>
+      <details><summary>Is it legal to capture traffic?</summary><p>Capture only on networks where you are allowed to. A capture can hold other people’s data and passwords, so store it carefully and delete it when you are done.</p></details>
+      <details><summary>Do I need Wireshark?</summary><p>No, only Npcap. You can still open the files in Wireshark.</p></details>
+      <details><summary>What do retransmissions mean?</summary><p>Data had to be sent again because it was lost or late. A few are normal. Many point to a bad cable, a full link or weak Wi-Fi.</p></details>
+    </article>
+    <article id="quick" tabindex="-1">
+      <h2>Quick Actions</h2>
+      <p class="lead">Fix common network problems with one click, and switch the firewall rules technicians change most.</p>
+      <p class="facts"><span>Needs an administrator</span></p>
+      <div class="tool">
+      <picture class="shot">
+        <source srcset="assets/docs/quick-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assets/docs/quick.webp" alt="The Quick Actions widget on a made-up lab network" width="424" height="620" loading="lazy">
+      </picture>
+      <div>
+      <h3 id="quick-how">How to</h3>
+      <h4>Fix a PC that lost its connection</h4>
+      <ol>
+        <li>Press <b>Flush DNS</b> if names lead to the wrong place.</li>
+        <li>Press <b>Release / renew</b> if the address is wrong or missing.</li>
+        <li>Press <b>Clear ARP cache</b> if one device stopped answering after it was replaced.</li>
+        <li>Only if nothing helped, press <b>Reset network</b> and restart the PC.</li>
+      </ol>
+      <h4>Open a port for a test</h4>
+      <ol>
+        <li>Under <b>Open a port</b>, type the port, pick TCP or UDP and give it a name.</li>
+        <li>Press <b>Open</b>.</li>
+        <li>Click the × on it when you are finished.</li>
+      </ol>
+      <p class="result"><b>You should see:</b> The port is listed under the ports opened with MaTools.</p>
+      </div>
+      </div>
+      <h3 id="quick-know">Good to know</h3>
+      <ul>
+        <li>Remote Desktop is switched for domain and private networks. File and printer sharing and Network discovery are for private networks only.</li>
+      </ul>
+      <h3 id="quick-limits">What it doesn’t do</h3>
+      <ul>
+        <li><b>Reset network</b> also removes fixed addresses and needs a restart. Save your settings as a preset in <a href="#ip-config">IP Config</a> first.</li>
+        <li>The Remote Desktop switch opens the firewall. Remote Desktop itself is turned on in Windows’ settings.</li>
+        <li>Opening a port doesn’t start a program that answers on it, or open the port on your router.</li>
+      </ul>
+      <h3 id="quick-faq">Questions</h3>
+      <details><summary>Will Release / renew disconnect me?</summary><p>Yes, for a few seconds, on every connected adapter that uses DHCP. Don’t use it over a remote session.</p></details>
+      <details><summary>Do opened ports stay open?</summary><p>Yes, until you close them. In the setup version, they are closed while the MaTools Service isn’t running.</p></details>
+    </article>
+  </main>
+  </div>
+  <footer>
+    Pictures show a made-up lab network. Written for MaTools 0.2.18.
+    · <a href="https://github.com/shaeif/MaTools/issues">Report a mistake</a>
+    · <a href="https://github.com/shaeif/MaTools/blob/main/PRIVACY.md">Privacy</a>
+  </footer>
+</div>
+<script>
+  const side = document.querySelector('.side');
+  const menu = side.querySelector('.menu');
+  const search = side.querySelector('input');
+  const links = [...side.querySelectorAll('a')];
+  const pages = [...document.querySelectorAll('article')];
+  const title = document.title;
+
+  function openMenu(open) {
+    side.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', open);
+  }
+
+  // The address names a page (#dhcp) or a part of one (#dhcp-faq).
+  function show(moved) {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const page = target?.closest('article') ?? pages[0];
+    for (const p of pages) p.classList.toggle('shown', p === page);
+    for (const link of links) {
+      if (link.hash === '#' + page.id) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    const name = page.querySelector('h2').textContent;
+    document.title = page === pages[0] ? title : name + ' – MaTools documentation';
+    menu.textContent = 'Page: ' + name;
+    openMenu(false);
+    if (!moved) return;
+    if (target && target !== page) target.scrollIntoView();
+    else if (matchMedia('(max-width: 760px)').matches) page.scrollIntoView();
+    else scrollTo(0, 0);
+    page.focus({ preventScroll: true });
+  }
+
+  menu.addEventListener('click', () => openMenu(!side.classList.contains('open')));
+  // Also when the page shown is chosen again, which changes no address.
+  side.addEventListener('click', (event) => {
+    if (event.target.closest('a')?.hash === location.hash) show(true);
+  });
+  addEventListener('hashchange', () => show(true));
+
+  search.addEventListener('input', () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const link of links) {
+      const text = document.getElementById(link.hash.slice(1)).textContent.toLowerCase();
+      link.hidden = !words.every((word) => text.includes(word));
+      link.style.display = link.hidden ? 'none' : '';
+    }
+    for (const group of side.querySelectorAll('.pages > div')) {
+      group.hidden = [...group.querySelectorAll('a')].every((link) => link.hidden);
+    }
+    side.querySelector('[role=status]').hidden = links.some((link) => !link.hidden);
+  });
+
+  show(location.hash !== '');
+</script>
+</body>
+</html>

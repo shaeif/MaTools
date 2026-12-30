@@ -31,7 +31,7 @@ scripts/build-msix.ps1 -TestSign  # signed with a local test certificate, to ins
 
 ## Submitting a version
 
-The text for every field, and two 1920×1080 screenshots, are in
+The text for every field, and the 1920×1080 screenshots, are in
 `store/` (`store/LISTING.md`).
 
 1. Partner Center > Apps and games > MaTools > **Start your submission**.
@@ -43,10 +43,10 @@ The text for every field, and two 1920×1080 screenshots, are in
 4. **Age ratings:** the questionnaire (no user content, no purchases, no
    sharing of personal data).
 5. **Packages:** upload `target/msix/MaTools_<version>_x64.msix`.
-6. **Submission options > Restricted capabilities:** paste the text below.
-7. **Store listings (English):** the description and features below, and at
-   least one screenshot (`docs/assets/toolbox.png` works; 1366×768 or larger
-   is better).
+6. **Submission options > Restricted capabilities:** paste the text from
+   `store/LISTING.md`.
+7. **Store listings (English):** the description, features and screenshots in
+   `store/LISTING.md`.
 8. **Submit to the Store.** Certification takes a few days; a refused
    capability fails the submission with Microsoft's reason.
 
@@ -54,26 +54,3 @@ The text for every field, and two 1920×1080 screenshots, are in
 
 The text is in `store/LISTING.md`. `runFullTrust` is the only restricted
 capability; don't add others.
-
-### Listing text
-
-**Short description:** Network toolbox for Windows 11 with desktop widgets for
-IP settings, DHCP, file and syslog servers, IP scanning, speed tests and
-switch-port discovery.
-
-**Description:** MaTools is a set of small desktop widgets for the everyday jobs
-of a network technician. Change adapter addresses, run a quick DHCP, file
-(TFTP, FTP, SFTP) or syslog server, scan for devices, check ports, ping and
-traceroute, test speed with iperf3, and see which switch port you are plugged
-into with CDP, LLDP, EDP, FDP, SONMP and MNDP. See and change the PC's routes and
-firewall rules without a command line. Windows asks before each change that needs
-administrator rights. Free and open source, with no accounts, analytics or telemetry.
-
-**Features:**
-- IP Config: switch adapters between DHCP and fixed addresses, with presets
-- DHCP Server with options, leases and reservations
-- File Server over TFTP, FTP or SFTP, and a Syslog receiver
-- IP Scanner, Port Check, Ping & Trace, DNS Lookup
-- Speed Test (iperf3), Traffic, Wi-Fi channels
-- Neighbors: which switch and port you're on (CDP/LLDP and more)
-- Packet Capture with tcpdump filters, packet details, conversations and statistics
