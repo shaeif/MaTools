@@ -75,14 +75,12 @@ describe('Toolbox', () => {
     ]);
   });
 
-  it('leaves Internet Sharing out without the service', async () => {
+  it('has every tool without the service too', async () => {
     const service = new FakeServiceClient({ state: 'connected', version: '1.0.0', inApp: true });
     renderWidgetWindow(tools.toolbox, 'large', { service });
 
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Internet Sharing' })).toBeNull(),
-    );
-    expect(screen.getByRole('button', { name: 'Routing' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Internet Sharing' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Routing' })).toHaveLength(1);
   });
 
   it("opens a built tool's large widget", async () => {

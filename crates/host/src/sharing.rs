@@ -6,6 +6,8 @@
 use std::io;
 use std::net::Ipv4Addr;
 
+use crate::adapters::Ipv4Settings;
+
 /// The address Windows gives the adapter it shares to, by default.
 pub const SHARED_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 137, 1);
 
@@ -28,7 +30,10 @@ pub trait Sharing {
     /// to `address`/24 and hands out the rest of that /24.
     fn share(&self, from: &str, to: &str, address: Ipv4Addr) -> io::Result<()>;
 
-    fn stop_sharing(&self) -> io::Result<()>;
+    /// Ends sharing, then gives an adapter (by id) these settings back, if
+    /// any. One call, so that Windows asks once where it asks. After an
+    /// error, sharing can have ended all the same.
+    fn stop_sharing(&self, give_back: Option<(&str, &Ipv4Settings)>) -> io::Result<()>;
 
     /// The IPv4 neighbors the adapter has heard from lately (its ARP
     /// table, without broadcast and multicast entries).

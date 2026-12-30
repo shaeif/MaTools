@@ -185,6 +185,10 @@
     {/if}
   </p>
 
+  {#if on && service.inApp}
+    <p class="hint">{t.beforeUninstalling}</p>
+  {/if}
+
   {#if problem}
     <p class="problem" role="alert">{problem}</p>
   {/if}
@@ -286,6 +290,11 @@
   }
   .mono {
     font-family: 'JetBrains Mono', Consolas, monospace;
+    color: var(--sub);
+  }
+  .hint {
+    margin: 0;
+    font-size: 12px;
     color: var(--sub);
   }
   .problem {

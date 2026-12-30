@@ -22,7 +22,8 @@ scripts/build-msix.ps1 -TestSign  # signed with a local test certificate, to ins
   can turn it off in Settings > Apps > Startup.
 - **Updates** come from the Store. Builds made on this PC have no updater key,
   so the app's own update check is off.
-- **Not available:** Internet Sharing, and removing firewall rules on uninstall.
+- **Not available:** cleaning up on uninstall. Firewall rules can remain, and Internet
+  Sharing stays on unless it was turned off first (the widget says so).
 - **Next to the setup program's MaTools:** both can be installed, but only one
   app runs at a time. Uninstall one to avoid confusion.
 - **Settings** are in `%LOCALAPPDATA%\MaTools\data`; those of the setup program's
