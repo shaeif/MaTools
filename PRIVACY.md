@@ -61,9 +61,10 @@ your network. Each of these happens only when you use the tool:
 
 ## Updates
 
-Installed releases check
+From 0.2.17, MaTools installed with the setup program checks
 `https://github.com/shaeif/MaTools/releases/latest/download/latest.json`
-once a day for a newer version. GitHub sees that request like any download;
+once a day for a newer version. The Microsoft Store version doesn't: the Store
+updates it. GitHub sees that request like any download;
 see [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 Nothing is installed unless you click "Install and restart".
 

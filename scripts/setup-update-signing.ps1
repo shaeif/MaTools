@@ -9,6 +9,11 @@
 # 2. Gives the release workflow (.github/workflows/release.yml) the key and
 #    its password as repository secrets, and the public half as a
 #    repository variable. Needs the GitHub CLI, signed in (gh auth login).
+#    Only needed when GitHub builds the releases: scripts/build-setup.ps1
+#    uses the key in your profile.
+#
+# The public half belongs in app/src-tauri/tauri.release.conf.json. A new key
+# there cuts off every copy installed with the old one.
 #
 # Then publish a version by pushing a tag that matches Cargo.toml's version:
 #   git tag v0.1.0; git push origin v0.1.0
@@ -35,7 +40,9 @@ $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password))
 
 Get-Content -Raw $key | gh secret set TAURI_SIGNING_PRIVATE_KEY --repo $repo
-$plain | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo $repo
-gh variable set TAURI_UPDATER_PUBKEY --repo $repo --body (Get-Content -Raw "$key.pub").Trim()
+if ($plain) { $plain | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo $repo }
+$public = (Get-Content -Raw "$key.pub").Trim()
+gh variable set TAURI_UPDATER_PUBKEY --repo $repo --body $public
+Write-Host 'Public half:' $public
 
 Write-Host 'Done. Back up' $key 'and its password.'

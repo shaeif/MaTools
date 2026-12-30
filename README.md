@@ -36,10 +36,14 @@ With the setup program:
 3. For CDP, LLDP, EDP, FDP and SONMP in Neighbors, also install [Npcap](https://npcap.com).
    Everything else works without it.
 
-**Updating:** run the newer setup program. It installs over the old version and keeps your
-settings, presets, DHCP leases and File Server keys. Servers that were running start again
-by themselves; the File Server and Syslog saving only if the Windows user who started them is
-signed in.
+Windows may warn about an unknown publisher, because the setup program isn't signed with a
+publisher certificate. The Microsoft Store version doesn't show that warning.
+
+**Updating:** from 0.2.17, MaTools looks for a newer version once a day and the Toolbox says
+when there is one; it installs only when you click. From 0.2.16 or older, run the newer setup
+program once. Updating installs over the old version and keeps your settings, presets, DHCP
+leases and File Server keys. Servers that were running start again by themselves; the File
+Server and Syslog saving only if the Windows user who started them is signed in.
 
 **Uninstalling:** Settings → Apps → MaTools. This removes the service, every firewall rule
 MaTools added, and turns off Internet Sharing that MaTools turned on (giving the adapter its
